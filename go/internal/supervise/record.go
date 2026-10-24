@@ -142,8 +142,12 @@ func (r *Record) StaleDur() time.Duration {
 	return d
 }
 
-// Store is the runs directory.
-type Store struct{ Dir string }
+// Store is the runs directory. OnSave, when set, is called after each save (anfsd's inbox
+// summary, agents/06b).
+type Store struct {
+	Dir    string
+	OnSave func()
+}
 
 // RunDir is one run's directory.
 func (s Store) RunDir(id string) string { return filepath.Join(s.Dir, id) }
@@ -171,7 +175,13 @@ func (s Store) Save(r *Record) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(d, "run.json"))
+	if err := os.Rename(tmp.Name(), filepath.Join(d, "run.json")); err != nil {
+		return err
+	}
+	if s.OnSave != nil {
+		s.OnSave()
+	}
+	return nil
 }
 
 // Load reads one run.json.

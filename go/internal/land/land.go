@@ -56,6 +56,9 @@ type Lander struct {
 	Logf         func(string, ...any)
 	// StepTimeout is one command's limit (ppm install, git push); 30 min
 	StepTimeout time.Duration
+	// Summary is the inbox's summary.json (agents/06b), poked after each Process (a dismissal
+	// renames a file and saves no record); nil: none
+	Summary *Summary
 
 	mu   sync.Mutex
 	wake chan struct{}
@@ -678,6 +681,7 @@ func (l *Lander) Process() {
 		}
 	}
 	l.dismissals()
+	l.Summary.Poke()
 }
 
 // validAnswer: what the inbox path wrote, checked again here

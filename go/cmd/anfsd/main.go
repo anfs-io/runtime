@@ -192,8 +192,11 @@ func daemon(logf func(string, ...any)) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
+	// The inbox's summary (agents/06b): rewritten a moment after any approval or run record is saved
+	summary := &land.Summary{Path: cfg.Paths.InboxSummary, Approvals: land.Store{Dir: cfg.Paths.Approvals},
+		Runs: supervise.Store{Dir: cfg.Paths.Runs}, Logf: logf}
 	sup := &supervise.Supervisor{
-		Store:   supervise.Store{Dir: cfg.Paths.Runs},
+		Store:   supervise.Store{Dir: cfg.Paths.Runs, OnSave: summary.Poke},
 		Events:  cfg.Paths.Events,
 		MaxRuns: cfg.Settings.MaxRuns,
 		Logf:    logf,
@@ -201,8 +204,8 @@ func daemon(logf func(string, ...any)) int {
 		RunEventsMax: cfg.Settings.RunEventsMax,
 		ClaudeBare:   cfg.Settings.ClaudeBare,
 	}
-	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
-		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf}
+	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
+		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary}
 	sup.Lander = lander
 	if err := sup.Start(ctx); err != nil {
 		logf("runs: %v", err)
@@ -213,6 +216,7 @@ func daemon(logf func(string, ...any)) int {
 	d.Reload(ctx)
 	d.Redispatch()
 	lander.Start(ctx)
+	summary.Start(ctx)
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()

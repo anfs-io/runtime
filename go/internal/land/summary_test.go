@@ -1,0 +1,196 @@
+package land
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/anfs-io/runtime/go/internal/supervise"
+)
+
+// The summary of records: pending approvals and unhandled work per space, oldest first, two
+// items, the layout core's claude hook reads (compact, the keys in order)
+func TestComputeSummary(t *testing.T) {
+	rs := supervise.Store{Dir: t.TempDir()}
+	approvals := []*Approval{
+		{ID: "a1", Step: "merge", State: Requested, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T10:00:00.000Z",
+			Repos: []Repo{{Name: "core", Commits: 3}}, Report: "r-20261024-2"},
+		{ID: "a2", Step: "install", State: Requested, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T10:05:00.000Z", Packages: []string{"core/pcm"}},
+		{ID: "a3", Step: "merge", State: Done, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T09:00:00.000Z"},
+		{ID: "a4", Step: "push", State: Requested, Space: "host", SpaceID: "host", Requested: "2026-10-24T11:00:00.000Z",
+			Repos: []Repo{{Name: "core", Remote: "origin main"}}},
+		{ID: "a5", Step: "policy", State: Expired, Space: "cnfs", SpaceID: "cnfs234567", Requested: "2026-10-24T08:00:00.000Z"},
+	}
+	runs := []*supervise.Record{
+		// rejected for stale: work; the oldest of anfs-dev
+		{ID: "r1", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e1", EventType: "report.filed", Subject: "r-1",
+			State: supervise.Rejected, Reason: "stale", Submitted: "2026-10-24T09:30:00.000Z", Ended: "2026-10-24T09:31:00.000Z"},
+		// held for the rate, then a newer record of the same event completed: not work
+		{ID: "r2", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e2", EventType: "report.filed",
+			State: supervise.Submitted, Held: "rate", Submitted: "2026-10-24T09:00:00.000Z"},
+		{ID: "r3", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e2", EventType: "report.filed",
+			State: supervise.Completed, Submitted: "2026-10-24T09:10:00.000Z"},
+		// held: work, in cnfs
+		{ID: "r4", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e3", EventType: "report.filed", Subject: "r-9",
+			State: supervise.Submitted, Held: "queue", Submitted: "2026-10-24T12:00:00.000Z"},
+		// rejected and dismissed: not work
+		{ID: "r5", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e4", EventType: "report.filed",
+			State: supervise.Rejected, Reason: "loop", Submitted: "2026-10-24T07:00:00.000Z"},
+		// rejected as invalid: not work
+		{ID: "r6", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e5", EventType: "report.filed",
+			State: supervise.Rejected, Reason: "invalid", Submitted: "2026-10-24T07:00:00.000Z"},
+	}
+	os.MkdirAll(rs.RunDir("r5"), 0o700)
+	os.WriteFile(filepath.Join(rs.RunDir("r5"), "dismissed.json"), []byte("{}\n"), 0o600)
+	got := ComputeSummary(approvals, runs, rs)
+	if got.Total != 5 {
+		t.Errorf("total %d", got.Total)
+	}
+	b, _ := jsonCompact(got)
+	want := `{"v":1,"total":5,"spaces":{"abcde23456":{"space":"anfs-dev","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.filed r-1 for fix-core-report (stale)","merge core +3 (r-20261024-2)"]},` +
+		`"cnfs234567":{"space":"cnfs","approvals":0,"unhandled":1,"oldest":"2026-10-24T12:00:00.000Z","items":["dispatch report.filed r-9 for triage (held: queue)"]},` +
+		`"host":{"space":"host","approvals":1,"unhandled":0,"oldest":"2026-10-24T11:00:00.000Z","items":["push core: origin main"]}}}`
+	if string(b) != want {
+		t.Errorf("got\n%s\nwant\n%s", b, want)
+	}
+	if b, _ := jsonCompact(ComputeSummary(nil, nil, rs)); string(b) != `{"v":1,"total":0,"spaces":{}}` {
+		t.Errorf("empty: %s", b)
+	}
+}
+
+// The summary follows the records in anfsd: written at start (empty), a merge requested, given
+// (then the install requested), given (nothing waits), each a moment after the save; a dismissal
+// (a renamed file, no save) after Process; rewritten only when it changes, and atomically: a
+// reader never sees it missing or partial
+func TestSummaryFollowsTheRecords(t *testing.T) {
+	r := newRig(t)
+	sum := &Summary{Path: filepath.Join(r.root, "inbox", "summary.json"), Approvals: r.l.Store, Runs: r.sup.Store, Delay: 20 * time.Millisecond, Logf: r.logs.logf}
+	r.sup.Store.OnSave = sum.Poke
+	r.l.RunStore.OnSave = sum.Poke
+	r.l.Store.OnSave = sum.Poke
+	sum.Runs, sum.Approvals = r.sup.Store, r.l.Store
+	r.l.Summary = sum
+	r.origin("core", "pcm")
+	r.script(change("core", "packages/pcm/bin"))
+
+	stop := make(chan struct{})
+	bad := make(chan string, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			b, err := os.ReadFile(sum.Path)
+			if err == nil && (len(b) == 0 || b[len(b)-1] != '\n' || !strings.HasPrefix(string(b), `{"v":1,`)) {
+				select {
+				case bad <- string(b):
+				default:
+				}
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	defer close(stop)
+
+	r.start()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sum.Start(ctx)
+	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	st0, _ := os.Stat(sum.Path)
+
+	rc := r.submit([]string{"merge", "install"}, verifyOK, "core")
+	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
+	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge core +2 (r-1)"]`)
+	r.answer(r.approval(rc.ID, "merge"), "approve", false)
+	r.waitRun(rc.ID, supervise.AuthRequired, "install")
+	waitSummary(t, sum.Path, `"items":["install core/pcm"]`)
+	r.answer(r.approval(rc.ID, "install"), "approve", false)
+	r.waitRun(rc.ID, supervise.Completed, "")
+	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+
+	// unchanged content: not rewritten
+	st1, _ := os.Stat(sum.Path)
+	sum.Write()
+	if st2, _ := os.Stat(sum.Path); !os.SameFile(st1, st2) || os.SameFile(st0, st1) {
+		t.Errorf("rewritten without a change, or never")
+	}
+
+	// unhandled work, then dismissed through the inbox path
+	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e9",
+		EventType: "report.filed", Subject: "r-2", State: supervise.Rejected, Reason: "rate", Submitted: now(), Ended: now()}
+	r.sup.Store.Save(rej)
+	waitSummary(t, sum.Path, `"unhandled":1`, `dispatch report.filed r-2 for fix-core-report (rate)`)
+	WriteAnswer(DismissFile(r.sup.Store, rej.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()})
+	r.l.Wake()
+	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+
+	// a held run that starts (a redispatch released it) leaves by itself
+	held := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e10",
+		EventType: "report.filed", State: supervise.Submitted, Held: "rate", Submitted: now()}
+	r.sup.Store.Save(held)
+	waitSummary(t, sum.Path, `(held: rate)`)
+	held.State, held.Held = supervise.Working, ""
+	r.sup.Store.Save(held)
+	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+
+	select {
+	case b := <-bad:
+		t.Errorf("a reader saw %q", b)
+	default:
+	}
+	if fi, _ := os.Stat(sum.Path); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", fi.Mode())
+	}
+}
+
+// expiry (the job's head moved) takes the merge out of the summary
+func TestSummaryExpiry(t *testing.T) {
+	r := newRig(t)
+	sum := &Summary{Path: filepath.Join(r.root, "inbox", "summary.json"), Delay: 20 * time.Millisecond}
+	r.sup.Store.OnSave = sum.Poke
+	r.l.RunStore.OnSave = sum.Poke
+	r.l.Store.OnSave = sum.Poke
+	sum.Runs, sum.Approvals = r.sup.Store, r.l.Store
+	r.l.Summary = sum
+	r.origin("core")
+	r.script(change("core", "README.md"))
+	r.start()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sum.Start(ctx)
+	rc := r.submit([]string{"merge"}, verifyOK, "core")
+	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
+	waitSummary(t, sum.Path, `"items":["merge core +2 (r-1)"]`)
+	gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "core"), "commit", "-q", "--allow-empty", "-m", "later")
+	r.l.Wake()
+	r.waitRun(rc.ID, supervise.Failed, "")
+	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+}
+
+func waitSummary(t *testing.T, path string, want ...string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		b, _ := os.ReadFile(path)
+		ok := len(b) > 0
+		for _, w := range want {
+			ok = ok && strings.Contains(string(b), w)
+		}
+		if ok {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("summary %s: wanted %q", b, want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func jsonCompact(f *SummaryFile) ([]byte, error) { return json.Marshal(f) }

@@ -115,8 +115,12 @@ type Approval struct {
 // Last8 is the id's last 8 characters (what anfs inbox shows and takes).
 func (a *Approval) Last8() string { return a.ID[len(a.ID)-8:] }
 
-// Store is ~/.local/state/anfsd/approvals: a directory per approval, like run records.
-type Store struct{ Dir string }
+// Store is ~/.local/state/anfsd/approvals: a directory per approval, like run records. OnSave,
+// when set, is called after each save (the inbox summary's Poke).
+type Store struct {
+	Dir    string
+	OnSave func()
+}
 
 // ApprovalDir is one approval's directory.
 func (s Store) ApprovalDir(id string) string { return filepath.Join(s.Dir, id) }
@@ -127,7 +131,11 @@ func (s Store) Save(a *Approval) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(s.ApprovalDir(a.ID), "approval.json"), append(b, '\n'))
+	err = writeAtomic(filepath.Join(s.ApprovalDir(a.ID), "approval.json"), append(b, '\n'))
+	if err == nil && s.OnSave != nil {
+		s.OnSave()
+	}
+	return err
 }
 
 // Load reads one approval.

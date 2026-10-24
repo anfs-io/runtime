@@ -30,8 +30,10 @@ type Paths struct {
 	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (core/nats writes them)
 	// Landing (04): the approvals' records and the policies in force (anfsd's), the sources'
 	// clones ($ANFS_DATA_HOME/sources) and ppm's trackers ($PPM_STATE_HOME/installed)
-	Approvals    string // $XDG_STATE_HOME/anfsd/approvals
-	Policy       string // $XDG_STATE_HOME/anfsd/policy
+	Approvals string // $XDG_STATE_HOME/anfsd/approvals
+	Policy    string // $XDG_STATE_HOME/anfsd/policy
+	// InboxSummary (06b): what waits on the person per space, for core's claude hook
+	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
 	Sources      string
 	PpmInstalled string
 }
@@ -108,6 +110,7 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Runs = filepath.Join(p.State, "runs")
 	p.Approvals = filepath.Join(p.State, "approvals")
 	p.Policy = filepath.Join(p.State, "policy")
+	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
 	p.Sources = filepath.Join(data, "anfs", "sources")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		p.Sources = filepath.Join(v, "sources")
