@@ -33,7 +33,11 @@ each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
-`anfs report __sink`, which renders the report records into the report file. A rule's `on.type` is
+`anfs report __sink`, which renders the report records into the report file; when the render wrote
+it and it is tracked in a git work tree, anfsd commits that one path (`git commit --only --no-verify
+-- <file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer, never pushed; skipped
+with one log line mid-rebase/merge/cherry-pick, on a detached HEAD or an `index.lock`, and then
+named in the next write's commit). A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,

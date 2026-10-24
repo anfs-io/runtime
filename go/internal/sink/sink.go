@@ -1,7 +1,7 @@
 // Package sink renders the report records into the report file (BACKLOG.md as a view): anfsd's
 // durable consumer anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to
-// `anfs report __sink` (core's plumbing) on stdin. anfsd knows nothing of the file: the render is
-// core's, idempotent, under its own lock. A failure is delivered again, at most 5 times in all,
+// `anfs report __sink` (core's plumbing) on stdin. The render is core's, idempotent, under its own
+// lock; when it wrote the file it says so on stdout, and anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,
 // then logged and dropped (the record is still there; the next report.* of it renders it, and so
 // does `anfs report new` or `close` while anfsd is down).
 package sink
@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -33,7 +34,12 @@ type Sink struct {
 	Timeout time.Duration // per event (1 min)
 	Logf    func(string, ...any)
 	// Delay is the wait before delivery n+1 after n failed (5 s, 30 s, 2 min, 5 min)
-	Delay func(n int) time.Duration
+	Delay      func(n int) time.Duration
+	Git        string        // the git program (commit.go)
+	GitTimeout time.Duration // per git call (30 s)
+
+	mu      sync.Mutex
+	pending map[string][]Change // per file: changes whose commit was skipped
 }
 
 // Config is the consumer's.
@@ -57,8 +63,8 @@ func (s *Sink) delay(n int) time.Duration {
 	return []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 5 * time.Minute, 5 * time.Minute}[min(max(n-1, 0), 4)]
 }
 
-// Render runs `anfs report __sink` with the event's line on stdin.
-func (s *Sink) Render(ctx context.Context, line []byte) error {
+// Render runs `anfs report __sink` with the event's line on stdin: what it wrote, if anything.
+func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	anfs := s.Anfs
 	if anfs == "" {
 		anfs = "anfs"
@@ -72,8 +78,8 @@ func (s *Sink) Render(ctx context.Context, line []byte) error {
 	c := exec.CommandContext(ctx, anfs, "report", "__sink")
 	c.Stdin = bytes.NewReader(line)
 	c.Env = append(c.Environ(), "ANFS_EVENTS=off")
-	var errb bytes.Buffer
-	c.Stderr = &errb
+	var out, errb bytes.Buffer
+	c.Stdout, c.Stderr = &out, &errb
 	if err := c.Run(); err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
@@ -81,19 +87,22 @@ func (s *Sink) Render(ctx context.Context, line []byte) error {
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return fmt.Errorf("anfs report __sink: exit %d: %s", ee.ExitCode(), msg)
+			return nil, fmt.Errorf("anfs report __sink: exit %d: %s", ee.ExitCode(), msg)
 		}
-		return fmt.Errorf("anfs report __sink: %s", msg)
+		return nil, fmt.Errorf("anfs report __sink: %s", msg)
 	}
-	return nil
+	return ParseRendered(out.Bytes()), nil
 }
 
-// Handle is one message: rendered and acked; a failure delivered again after a delay, or after
-// the last try logged and dropped.
+// Handle is one message: rendered, acked, and what the render wrote committed (commit.go); a
+// failure delivered again after a delay, or after the last try logged and dropped.
 func (s *Sink) Handle(ctx context.Context, m jetstream.Msg) {
-	err := s.Render(ctx, m.Data())
+	cs, err := s.Render(ctx, m.Data())
 	if err == nil {
 		m.Ack()
+		if len(cs) > 0 {
+			s.commitAll(ctx, cs)
+		}
 		return
 	}
 	n := uint64(1)

@@ -3,8 +3,8 @@
 # a git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
 # holds an origin's path, a worktree of that origin on a new branch <job> from main, and the
 # job's .job.yml as anfs work writes it), anfs report __sink (the event on stdin kept in
-# $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so) and anfs report close (failing
-# while $FAKE_CTL/close-fail exists). Every call is a line in $FAKE_LOG/anfs.log.
+# $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
+# and anfs report close (failing while $FAKE_CTL/close-fail exists). Every call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
@@ -42,7 +42,8 @@ case "$1 $2" in
     if [ -f "$FAKE_CTL/sink-fail" ]; then
       n=$(ls "$FAKE_LOG" | grep -c '^sink\.')
       [ "$n" -gt "$(cat "$FAKE_CTL/sink-fail")" ] || { echo "render failed (as told)" >&2; exit 1; }
-    fi ;;
+    fi
+    [ ! -f "$FAKE_CTL/sink-out" ] || cat "$FAKE_CTL/sink-out" ;;
   "report close")
     [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs report: close failed (as told)" >&2; exit 1; }
     echo "$3: fixed" ;;
