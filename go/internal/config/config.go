@@ -49,6 +49,8 @@ type Settings struct {
 	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the host scope
 	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
+	Notify         bool          // ANFSD_NOTIFY (on): the notify sink, OS notifications (06c)
+	NotifyCmd      []string      // ANFSD_NOTIFY_CMD: the notifier's argv instead of the OS's ({{title}}, {{message}})
 }
 
 // Nats is how anfsd connects: the URL from core/nats's port file, the anfsd user and its password.
@@ -76,6 +78,7 @@ func Defaults() Settings {
 		MaxRuns:        2,
 		Podman:         true,
 		RunEventsMax:   1000,
+		Notify:         true,
 	}
 }
 
@@ -169,7 +172,7 @@ func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]strin
 
 var settingNames = []string{
 	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN",
-	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE",
+	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE", "ANFSD_NOTIFY", "ANFSD_NOTIFY_CMD",
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -269,6 +272,20 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		s.Podman = false
 	default:
 		return s, fmt.Errorf("ANFSD_PODMAN=%s: on or off", v)
+	}
+	switch v := vals["ANFSD_NOTIFY"]; v {
+	case "", "on":
+	case "off":
+		s.Notify = false
+	default:
+		return s, fmt.Errorf("ANFSD_NOTIFY=%s: on or off", v)
+	}
+	// words split on blanks, no quoting: each is one argument, never a shell's
+	if v := vals["ANFSD_NOTIFY_CMD"]; v != "" {
+		s.NotifyCmd = strings.Fields(v)
+		if !strings.Contains(v, "{{title}}") && !strings.Contains(v, "{{message}}") {
+			return s, fmt.Errorf("ANFSD_NOTIFY_CMD=%s: an argv with {{title}} or {{message}} in it", v)
+		}
 	}
 	return s, nil
 }

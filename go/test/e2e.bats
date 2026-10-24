@@ -12,7 +12,8 @@
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
-# host's /usr/bin/podman is never run. Skipped, saying so, when nats-server or the nats CLI is not
+# host's /usr/bin/podman is never run; every one turns the notify sink off (ANFSD_NOTIFY=off), so
+# macOS's /usr/bin/osascript is never run. Skipped, saying so, when nats-server or the nats CLI is not
 # on PATH.
 # Run: bats go/test/e2e.bats </dev/null   (from the repo's root; CI puts the pinned binaries on PATH)
 
@@ -100,7 +101,7 @@ spool() {
 
 # anfsd with the system's PATH only: no wsm, anfs or harness of the person's is ever run; podman off
 start_anfsd() {
-  ANFSD_PODMAN=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
+  ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
 }
 
@@ -226,7 +227,7 @@ YML
   : > "$BATS_TEST_TMPDIR/ctl/commit"
   # the fakes keep their records beside HOME (log/, ctl/, work/: FAKE_* do not pass a run's
   # allow-list); anfsd's PATH holds only the fakes and the system
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   local i
@@ -309,7 +310,7 @@ case "\$subj" in
 esac
 SH
   echo script > "$BATS_TEST_TMPDIR/ctl/mode"
-  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" \
+  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
@@ -364,7 +365,7 @@ SH
   echo "run forever" > "$BATS_TEST_TMPDIR/fctl/podman"
   # the recorded glitchtip lifecycle: its start, and the noise around it
   grep '"Name":"glitchtip_web_1"' "$BATS_TEST_DIRNAME/../internal/podman/testdata/events.jsonl" > "$BATS_TEST_TMPDIR/fctl/podman.lines"
-  FAKE_LOG="$BATS_TEST_TMPDIR/flog" FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
+  ANFSD_NOTIFY=off FAKE_LOG="$BATS_TEST_TMPDIR/flog" FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do

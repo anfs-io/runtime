@@ -23,7 +23,7 @@ go/internal/spool            the month files, complete lines past each cursor, c
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers), publish with Nats-Msg-Id; testdata: core/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's access:, agents:, dispatch:, approvals: and a rule's land:,
+go/internal/space            space.yml's access:, agents:, dispatch:, approvals:, notify: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
                              subjects); Discover: the installed spaces (wsm ls --json)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
@@ -43,6 +43,10 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
 go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event
+go/internal/notify           06c: the consumer anfsd-notify: an OS notification per space for what waits on
+                             the person (approval.requested, notify:'s types), a 10 s window, one a
+                             minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,
+                             osascript, notify-send), never a shell; notify.json
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term
 go/internal/podman           podman events -> container.*, pod.* in the host scope: kept statuses, health
@@ -89,6 +93,9 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 - **Never a real harness in a test.** Every agent CLI, `anfs` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does
   the same. A harness's flags are checked against `--help` only, by hand.
+- **Never a real notification in a test**: `notify`'s tests find the notifiers in a directory of
+  `testfake`'s recorder only; `testfake.Env` sets `ANFSD_NOTIFY_CMD` to the recorder, so an anfsd a
+  test starts never finds `/usr/bin/osascript`; the e2e bats runs with `ANFSD_NOTIFY=off`.
 - **Never the real podman in a test**: `testfake`'s podman (away by default: as a stopped machine),
   and `ANFSD_PODMAN=off` where podman is not the subject (a Linux host's `/usr/bin/podman` is on
   the system PATH). No test starts or stops a container or a podman machine.

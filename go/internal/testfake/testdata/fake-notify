@@ -1,0 +1,13 @@
+#!/bin/sh
+# A fake notifier for anfsd's tests (06c), linked as terminal-notifier, osascript, notify-send and
+# notify (ANFSD_NOTIFY_CMD's): each call its name and argv, NUL-separated, in a new
+# $FAKE_LOG/notify.* file; fails while $FAKE_CTL/notify-fail exists (its text on stderr). Never
+# shows anything: no real notifier is ever run.
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
+f=$(mktemp "$FAKE_LOG/notify.XXXXXX") || exit 1
+{ printf '%s\0' "${0##*/}"; for a in "$@"; do printf '%s\0' "$a"; done; } > "$f"
+if [ -f "$FAKE_CTL/notify-fail" ]; then
+  cat "$FAKE_CTL/notify-fail" >&2
+  exit 1
+fi
+exit 0

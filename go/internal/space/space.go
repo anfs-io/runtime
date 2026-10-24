@@ -181,6 +181,10 @@ type Space struct {
 	// then Approvals is all person. Not in force until the person accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
+	// Notify is the short types anfsd's notify sink pops an OS notification for (06c): notify:,
+	// DefaultNotify when absent or invalid (NotifyErr says why), none for notify: [].
+	Notify    []string
+	NotifyErr error
 }
 
 // Env is what validation needs of the host: HOME, the environment, and which programs exist.
@@ -228,7 +232,7 @@ var skipFlags = []string{
 // Load reads one space.yml. path is the space's wsm path and dir its directory (both for display
 // and for relative paths); a file with no id: or an unreadable one is a Space with Err set.
 func Load(file, spacePath, dir string, env Env) *Space {
-	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
+	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals(), Notify: DefaultNotify()}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		s.Err = err
@@ -239,7 +243,7 @@ func Load(file, spacePath, dir string, env Env) *Space {
 
 // Parse is Load from bytes (tests).
 func Parse(b []byte, spacePath, dir string, env Env) *Space {
-	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}, b, env)
+	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals(), Notify: DefaultNotify()}, b, env)
 }
 
 func parse(s *Space, b []byte, env Env) *Space {
@@ -285,6 +289,7 @@ func parse(s *Space, b []byte, env Env) *Space {
 		}
 	}
 	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
+	s.Notify, s.NotifyErr = parseNotify(m["notify"])
 	accessErr := s.parseAccess(m["access"], env)
 	if accessErr == nil {
 		accessErr = dispErr

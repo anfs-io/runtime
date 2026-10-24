@@ -1,22 +1,24 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
 // anfs work and anfs report __sink), a fake wsm that prints a fixed `wsm ls --json`, and a fake
-// podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), and a
-// fake ppm (testdata/fake-ppm: install recorded, failing when told). No test ever starts a real
-// harness, podman or ppm: PATH is the fakes' directory and the system's own.
+// podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
+// fake ppm (testdata/fake-ppm: install recorded, failing when told), and a fake notifier
+// (testdata/fake-notify: its argv recorded; ANFSD_NOTIFY_CMD in Env). No test ever starts a real
+// harness, podman, ppm or notifier: PATH is the fakes' directory and the system's own.
 package testfake
 
 import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 )
 
 // Fakes is one test's set.
 type Fakes struct {
-	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm
+	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm, notify
 	Anfs string // the fake anfs
 	Log  string // what the fakes record ($FAKE_LOG)
 	Ctl  string // what they are told ($FAKE_CTL)
@@ -48,6 +50,7 @@ func New(t testing.TB) *Fakes {
 	}
 	os.Symlink(filepath.Join(Dir(), "fake-podman"), filepath.Join(f.Bin, "podman"))
 	os.Symlink(filepath.Join(Dir(), "fake-ppm"), filepath.Join(f.Bin, "ppm"))
+	os.Symlink(filepath.Join(Dir(), "fake-notify"), filepath.Join(f.Bin, "notify"))
 	f.Anfs = filepath.Join(f.Bin, "anfs")
 	os.Symlink(filepath.Join(Dir(), "fake-anfs"), f.Anfs)
 	os.WriteFile(filepath.Join(f.Bin, "anfs-work"), []byte("#!/bin/sh\nexec anfs work \"$@\"\n"), 0o755)
@@ -87,12 +90,14 @@ func (f *Fakes) Touch(name, content string) {
 // Path is PATH with the fakes first and nothing of the person's (no real harness can be found).
 func (f *Fakes) Path() string { return f.Bin + ":/usr/bin:/bin:/usr/sbin:/sbin" }
 
-// Env is the environment a supervisor's runs and the fakes get.
+// Env is the environment a supervisor's runs and the fakes get. An anfsd started with it
+// notifies through the fake notifier only (macOS has osascript in /usr/bin).
 func (f *Fakes) Env() []string {
 	return []string{
 		"PATH=" + f.Path(), "HOME=" + f.Home,
 		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_WORK=" + f.Work,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENTS=off", "ANFS_LOG=off",
+		"ANFSD_NOTIFY_CMD=" + filepath.Join(f.Bin, "notify") + " {{title}} {{message}}",
 	}
 }
 
@@ -176,4 +181,31 @@ func (f *Fakes) Calls(name string) []string {
 		return nil
 	}
 	return strings.Split(s, "\n")
+}
+
+// Notifications are the fake notifier's calls, oldest first: its name, then its argv.
+func (f *Fakes) Notifications() [][]string {
+	ents, _ := os.ReadDir(f.Log)
+	type call struct {
+		at   int64
+		argv []string
+	}
+	var calls []call
+	for _, e := range ents {
+		if !strings.HasPrefix(e.Name(), "notify.") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(f.Log, e.Name()))
+		info, ierr := e.Info()
+		if err != nil || ierr != nil || len(b) == 0 {
+			continue
+		}
+		calls = append(calls, call{info.ModTime().UnixNano(), strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")})
+	}
+	sort.SliceStable(calls, func(i, j int) bool { return calls[i].at < calls[j].at })
+	out := make([][]string, 0, len(calls))
+	for _, c := range calls {
+		out = append(out, c.argv)
+	}
+	return out
 }

@@ -492,3 +492,29 @@ dispatch:
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 }
+
+// notify: (06c): approval.requested by default, [] none, types normalised, anything else
+// invalid and the default
+func TestNotify(t *testing.T) {
+	e := env(t)
+	for yml, want := range map[string]string{
+		"":           "approval.requested",
+		"notify: []": "",
+		"notify: [approval.requested, io.anfs.run.rejected, anfs.report.filed, run.rejected]": "approval.requested run.rejected report.filed",
+		"notify: [io.cnfs.partitia.report.filed]":                                             "cnfs.partitia.report.filed",
+	} {
+		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
+		if s.NotifyErr != nil || strings.Join(s.Notify, " ") != want {
+			t.Errorf("%q: %q %v", yml, s.Notify, s.NotifyErr)
+		}
+	}
+	for _, yml := range []string{"notify: approval.requested", "notify: [report.*]", "notify: [{type: x}]", "notify: [Bad]"} {
+		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
+		if s.NotifyErr == nil || strings.Join(s.Notify, " ") != "approval.requested" {
+			t.Errorf("%q: %q %v", yml, s.Notify, s.NotifyErr)
+		}
+	}
+	if s := Load("/nonexistent/space.yml", "x", "/x", e); strings.Join(s.Notify, " ") != "approval.requested" {
+		t.Errorf("unreadable: %q", s.Notify)
+	}
+}

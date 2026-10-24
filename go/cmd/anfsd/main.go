@@ -4,9 +4,10 @@
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
 // anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the report sink (anfsd-sink-report: anfs report __sink renders
-// the report records into the report file), and the recorder (anfsd-recorder: what a layer
-// published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool). It is not a
-// broker: NATS is (core/nats).
+// the report records into the report file), the recorder (anfsd-recorder: what a layer
+// published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
+// notify sink (anfsd-notify, 06c: an OS notification for an approval waiting on the person, and
+// the types a space's notify: lists). It is not a broker: NATS is (core/nats).
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit core/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules again; SIGUSR1 (anfs inbox) has
@@ -39,6 +40,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
 	"github.com/anfs-io/runtime/go/internal/land"
+	"github.com/anfs-io/runtime/go/internal/notify"
 	"github.com/anfs-io/runtime/go/internal/podman"
 	"github.com/anfs-io/runtime/go/internal/recorder"
 	"github.com/anfs-io/runtime/go/internal/shipper"
@@ -55,9 +57,9 @@ const usage = `anfsd: the anfs daemon (the event log to NATS JetStream and what 
 directly back into it; dispatch rules; their runs; podman's container and pod events)
 
 Usage:
-  anfsd run          ship, record, dispatch, supervise, land and follow podman events until
-                     SIGTERM (run by launchd or systemd: anfs bus start); SIGHUP reads
-                     the rules again, SIGUSR1 the inbox's answers
+  anfsd run          ship, record, dispatch, supervise, land, notify and follow podman
+                     events until SIGTERM (run by launchd or systemd: anfs bus start);
+                     SIGHUP reads the rules again, SIGUSR1 the inbox's answers
   anfsd ship --once  ship what is pending, then exit
   anfsd rules [--json] [space.yml...]
                      every rule of the installed spaces (wsm ls --json), or of the
@@ -90,7 +92,7 @@ Usage:
 Reads ~/.config/anfsd/anfsd.env and anfsd.local.env (the environment wins), NATS's
 port and the anfsd user's password from ~/.local/state/nats; keeps its cursors in
 ~/.local/state/anfsd/cursors.json, its runs in ~/.local/state/anfsd/runs/ and
-podman's state in ~/.local/state/anfsd/podman.json, the approvals in
+podman's state in ~/.local/state/anfsd/podman.json, the notifier's in notify.json, the approvals in
 ~/.local/state/anfsd/approvals/ and the policies in force in ~/.local/state/anfsd/policy/.
 Logs to stderr.
 `
@@ -211,8 +213,10 @@ func daemon(logf func(string, ...any)) int {
 		logf("runs: %v", err)
 		return 1
 	}
+	// OS notifications (06c): the sink follows each load's notify:, as the lander its approvals:
+	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"),
-		Loaded: lander.Spaces}
+		Loaded: func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s) }}
 	d.Reload(ctx)
 	d.Redispatch()
 	lander.Start(ctx)
@@ -229,6 +233,12 @@ func daemon(logf func(string, ...any)) int {
 	} else {
 		logf("podman: off (ANFSD_PODMAN=off)")
 		pw.Off()
+	}
+	if cfg.Settings.Notify {
+		wg.Add(1)
+		go func() { defer wg.Done(); ns.Run(ctx, b) }()
+	} else {
+		ns.Off()
 	}
 
 	// SIGHUP (anfs bus reload): the rules again; SIGUSR1 (anfs inbox): the answers

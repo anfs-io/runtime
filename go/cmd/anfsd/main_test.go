@@ -237,3 +237,64 @@ func TestPodmanOff(t *testing.T) {
 		t.Errorf("log:\n%s", stderr.String())
 	}
 }
+
+// the notify sink (06c): on, its consumer anfsd-notify and notify.json ok with the notifier
+// (ANFSD_NOTIFY_CMD: the fake's, never the OS's); ANFSD_NOTIFY=off, no consumer and off
+func TestNotifyOnAndOff(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+		h := home(t, srv, "pw")
+		os.MkdirAll(filepath.Join(h, ".config/anfsd"), 0o755)
+		local := "ANFSD_PODMAN=off\n"
+		if !on {
+			local += "ANFSD_NOTIFY=off\n"
+		}
+		os.WriteFile(filepath.Join(h, ".config/anfsd/anfsd.local.env"), []byte(local), 0o644)
+		cmd := exec.Command(build(t), "run")
+		_, e := env(t, h)
+		cmd.Env = e
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: "pw"}, t.Logf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `"state":"ok","via":"notify"`
+		if !on {
+			want = `"state":"off"`
+		}
+		st := filepath.Join(h, ".local/state/anfsd/notify.json")
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			s, _ := os.ReadFile(st)
+			_, rerr := b.JetStream().Consumer(context.Background(), bus.Stream, "anfsd-sink-report")
+			if strings.Contains(string(s), want) && rerr == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				cmd.Process.Kill()
+				t.Fatalf("notify.json %s; stderr:\n%s", s, stderr.String())
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		time.Sleep(500 * time.Millisecond)
+		c, cerr := b.JetStream().Consumer(context.Background(), bus.Stream, "anfsd-notify")
+		switch {
+		case on && cerr != nil:
+			t.Errorf("no consumer anfsd-notify: %v", cerr)
+		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.approval.>":
+			t.Errorf("filters %v", c.CachedInfo().Config.FilterSubjects)
+		case !on && cerr == nil:
+			t.Error("ANFSD_NOTIFY=off, and a consumer anfsd-notify")
+		}
+		cmd.Process.Signal(syscall.SIGTERM)
+		cmd.Wait()
+		b.Close()
+		if !on && !strings.Contains(stderr.String(), "notify: off (ANFSD_NOTIFY=off)") {
+			t.Errorf("log:\n%s", stderr.String())
+		}
+	}
+}

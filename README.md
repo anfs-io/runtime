@@ -109,6 +109,21 @@ it (temp file, rename) half a second after any approval or run record is saved a
 answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
 the records stay the inbox (`anfs inbox` reads them).
 
+**OS notifications** (agents/06c): the consumer `anfsd-notify` (`anfs.*.anfs.approval.>`, and
+each other type a space's `notify:` lists; deliver new, explicit ack) pops a notification for an
+`approval.requested` to the person, unless the space says `notify: []`. The first event of a space
+opens a 10 s window; what is still unanswered at its end is one notification for the space
+(`anfs-dev: merge core +3 (r-20261024-2)`, or `anfs-dev: 2 approvals waiting`; the message `anfs
+inbox`), so an `auto` approval (requested, then given at once) pops none. At most one a minute per
+space: the rest are counted into the next. The notifier is run with a fixed argv, the text as its
+arguments, never through a shell: `ANFSD_NOTIFY_CMD` (anfsd.env: an argv whose `{{title}}` and
+`{{message}}` are replaced; words split on blanks, no quoting), else on macOS `terminal-notifier`
+when it is on PATH, `osascript` otherwise, on Linux `notify-send -a anfs` with the session bus
+(`DBUS_SESSION_BUS_ADDRESS`, or `$XDG_RUNTIME_DIR/bus`). None: logged once. `notify.json` says
+which (`ok`, `off`, `unavailable`, `failing`; `via`, `error`, how many were sent on `day`), for
+`anfs bus status`. Away or not, anfsd cannot know: the OS's Focus / do-not-disturb is the
+person's switch, `ANFSD_NOTIFY=off` the host's (no consumer).
+
 **A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
 filters; its queued and held runs end `run.canceled by=dispatcher:none` at the reload, working
@@ -124,7 +139,7 @@ child is started again after 5, 10, 30, then every 60 s, with `podman.connected`
 `podman.disconnected` around each connection; nothing polls. `ANFSD_PODMAN=off` turns it off.
 
 ```
-anfsd run          ship, record, dispatch, supervise, land, follow podman until SIGTERM (launchd or
+anfsd run          ship, record, dispatch, supervise, land, notify, follow podman until SIGTERM (launchd or
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
                    reload); SIGUSR1 reads the inbox's answers (anfs inbox)
 anfsd ship --once  ship what is pending, then exit
@@ -145,8 +160,8 @@ anfsd version
 
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `approvals/`, `policy/`, `inbox/summary.json`). It runs `wsm ls
---json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, and to
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`). It runs `wsm ls
+--json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, the notifier, and to
 land `git`, `ppm install` and `anfs report close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
