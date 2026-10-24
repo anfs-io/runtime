@@ -83,7 +83,9 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Bash(anfs bus)",
       "Bash(anfs bus:*)",
       "Bash(anfs agents)",
-      "Bash(anfs agents:*)"
+      "Bash(anfs agents:*)",
+      "Bash(anfs inbox)",
+      "Bash(anfs inbox:*)"
     ]
   },
   "sandbox": {
@@ -113,6 +115,7 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
         "/home/u/.claude/.credentials.json",
         "/home/u/.config/gh",
         "/home/u/.git-credentials",
+        "/home/u/.local/state/anfs/rpc",
         "/home/u/.local/state/nats",
         "/home/u/.netrc",
         "/home/u/.ssh"

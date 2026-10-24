@@ -18,9 +18,9 @@ import (
 	"time"
 )
 
-// Denied are the commands a dispatched agent may not run before 04's approvals (merge, install,
-// push and close are the person's): denied to every harness that can deny, and said in every
-// footer.
+// Denied are the commands a dispatched agent may not run (merge, install, push and close are
+// the person's, or anfsd's on an approval: 04): denied to every harness that can deny, and said in
+// every footer. anfs inbox answers approvals: a run never does (it also refuses with ANFS_RUN set).
 var Denied = []string{
 	"git push",
 	"ppm install", "ppm remove",
@@ -28,7 +28,7 @@ var Denied = []string{
 	"wsm install", "wsm remove",
 	"anfs report close",
 	"gh", "sudo", "launchctl", "systemctl",
-	"anfs bus", "anfs agents",
+	"anfs bus", "anfs agents", "anfs inbox",
 }
 
 // SummaryMax is the most bytes of the final answer run.completed carries.
@@ -61,8 +61,9 @@ type Spec struct {
 }
 
 // Secrets are a host's credential files a run must not read (02d): the SSH keys, gh's and git's
-// tokens, netrc, Claude Code's own credentials, and the bus's passwords in STATE (a run with them
-// could publish past anfsd's stamp). state is XDG_STATE_HOME.
+// tokens, netrc, Claude Code's own credentials, the bus's passwords in STATE (a run with them
+// could publish past anfsd's stamp), and the toolkit API's tokens (04: a run with one could
+// answer through the ui's grant). state is XDG_STATE_HOME.
 func Secrets(home, state string) []string {
 	if state == "" {
 		state = home + "/.local/state"
@@ -74,6 +75,7 @@ func Secrets(home, state string) []string {
 		home + "/.netrc",
 		home + "/.claude/.credentials.json",
 		state + "/nats",
+		state + "/anfs/rpc",
 	}
 }
 

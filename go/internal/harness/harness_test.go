@@ -119,7 +119,7 @@ func TestClaudeSettings(t *testing.T) {
 	}
 	// the person's credential files unreadable by the shell; claude's key unset in it; the
 	// person's CLAUDE.md and rules not loaded
-	if strings.Join(cfg.Sandbox.Filesystem.DenyRead, " ") != "/home/u/.claude/.credentials.json /home/u/.config/gh /home/u/.git-credentials /home/u/.local/state/nats /home/u/.netrc /home/u/.ssh" {
+	if strings.Join(cfg.Sandbox.Filesystem.DenyRead, " ") != "/home/u/.claude/.credentials.json /home/u/.config/gh /home/u/.git-credentials /home/u/.local/state/anfs/rpc /home/u/.local/state/nats /home/u/.netrc /home/u/.ssh" {
 		t.Errorf("denyRead %v", cfg.Sandbox.Filesystem.DenyRead)
 	}
 	var ev []string
