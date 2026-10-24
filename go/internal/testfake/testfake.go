@@ -1,8 +1,9 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
 // anfs work and anfs report __sink), a fake wsm that prints a fixed `wsm ls --json`, and a fake
-// podman (testdata/fake-podman: away unless told to print recorded `podman events` lines). No
-// test ever starts a real harness or podman: PATH is the fakes' directory and the system's own.
+// podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), and a
+// fake ppm (testdata/fake-ppm: install recorded, failing when told). No test ever starts a real
+// harness, podman or ppm: PATH is the fakes' directory and the system's own.
 package testfake
 
 import (
@@ -15,7 +16,7 @@ import (
 
 // Fakes is one test's set.
 type Fakes struct {
-	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman
+	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm
 	Anfs string // the fake anfs
 	Log  string // what the fakes record ($FAKE_LOG)
 	Ctl  string // what they are told ($FAKE_CTL)
@@ -46,6 +47,7 @@ func New(t testing.TB) *Fakes {
 		}
 	}
 	os.Symlink(filepath.Join(Dir(), "fake-podman"), filepath.Join(f.Bin, "podman"))
+	os.Symlink(filepath.Join(Dir(), "fake-ppm"), filepath.Join(f.Bin, "ppm"))
 	f.Anfs = filepath.Join(f.Bin, "anfs")
 	os.Symlink(filepath.Join(Dir(), "fake-anfs"), f.Anfs)
 	os.WriteFile(filepath.Join(f.Bin, "anfs-work"), []byte("#!/bin/sh\nexec anfs work \"$@\"\n"), 0o755)
@@ -152,6 +154,23 @@ func (f *Fakes) Starts() []Started {
 // AnfsCalls are the fake anfs's calls, one per line.
 func (f *Fakes) AnfsCalls() []string {
 	b, _ := os.ReadFile(filepath.Join(f.Log, "anfs.log"))
+	s := strings.TrimSpace(string(b))
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+// Origin makes the fake anfs's work new take repo as a worktree of the git repository at path
+// (landing tests: the origin a merge lands in).
+func (f *Fakes) Origin(repo, path string) {
+	os.MkdirAll(filepath.Join(f.Ctl, "origins"), 0o755)
+	os.WriteFile(filepath.Join(f.Ctl, "origins", repo), []byte(path), 0o644)
+}
+
+// Calls are a fake's calls, one per line ($FAKE_LOG/<name>.log: anfs, ppm).
+func (f *Fakes) Calls(name string) []string {
+	b, _ := os.ReadFile(filepath.Join(f.Log, name+".log"))
 	s := strings.TrimSpace(string(b))
 	if s == "" {
 		return nil

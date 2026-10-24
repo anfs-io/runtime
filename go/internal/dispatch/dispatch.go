@@ -47,6 +47,7 @@ type Submitter interface {
 	Submit(r *supervise.Record, eventLine []byte, prompt, detail string) error
 	Reject(r *supervise.Record, eventLine []byte, reason, detail string) error
 	CancelUnstarted(spaceID, by string) int
+	ReleaseHeld(spaceID, rule, eventID, by string) string
 }
 
 // Dispatcher matches events to rules. Fill the fields, Reload, then Handle each event (Run does

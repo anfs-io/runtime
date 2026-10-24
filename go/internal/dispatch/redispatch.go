@@ -25,7 +25,8 @@ type Request struct {
 // that matches (or the one named), a run is submitted that skips stale, rate and loop (the person
 // asked for it); it may still be held for its role's queue. Refused, and logged: a rule that is
 // disabled or invalid, one that already has a run not ended, and one that handled the event
-// unless again is set. Returns what it did, one line per rule.
+// unless again is set; a run of the event held for the rate is released instead (04). Returns what
+// it did, one line per rule.
 func (d *Dispatcher) Redispatch() []string {
 	if d.RedispatchDir == "" {
 		return nil
@@ -120,6 +121,11 @@ func (d *Dispatcher) redispatchRule(r *space.Rule, ev cloudevent.Event, line []b
 	case !r.Loaded():
 		return "refused: the rule is " + r.Status
 	case d.Sup.Unended(sid, r.Name, ev.ID):
+		// a run held for the rate (overflow: delay) goes now: the rate skipped, its queue still
+		// applies (04, the inbox's delayed work)
+		if id := d.Sup.ReleaseHeld(sid, r.Name, ev.ID, q.By); id != "" {
+			return "run " + id + " released from hold (the rate skipped; it may still wait for the queue)"
+		}
 		return "refused: it has a run for this event that has not ended"
 	case d.Sup.Handled(sid, r.Name, ev.ID) && !q.Again:
 		return "refused: it already handled this event (--again for another run)"

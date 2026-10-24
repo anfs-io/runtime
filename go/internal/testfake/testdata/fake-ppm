@@ -1,0 +1,10 @@
+#!/bin/sh
+# A fake ppm for anfsd's tests (landing, 04): each call a line in $FAKE_LOG/ppm.log with the
+# ANFS_ACTOR it got; ppm install <pkg> fails while $FAKE_CTL/ppm-fail names <pkg>. Never a real ppm.
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
+printf '%s actor=%s\n' "$*" "${ANFS_ACTOR:-}" >> "$FAKE_LOG/ppm.log"
+if [ "$1" = install ] && [ -f "$FAKE_CTL/ppm-fail" ] && [ "$(cat "$FAKE_CTL/ppm-fail")" = "$2" ]; then
+  echo "ppm: $2: install failed (as told)" >&2
+  exit 1
+fi
+echo "ppm: $2 installed"

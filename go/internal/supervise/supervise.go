@@ -48,6 +48,9 @@ type Supervisor struct {
 	RunEventsMax int
 	// ClaudeBare is ANFSD_CLAUDE_BARE=on: claude runs with --bare (an API key, no OAuth)
 	ClaudeBare bool
+	// Lander takes a run whose rule has land: once its harness exited 0 with commits and its
+	// verify: passed (04); nil: such a run completes as one without land:
+	Lander Lander
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -66,6 +69,7 @@ type Supervisor struct {
 	runsOf  map[string]map[string]bool
 	ingest  map[string]*ingester // per working run: its spool's cursors (ingest.go)
 	ended   []*Record            // at Open: the records that say ended (drainRecent)
+	landing []*Record            // at Open: working on a land step (04): not a process to adopt
 	wake    chan struct{}
 	wg      sync.WaitGroup
 }
@@ -119,7 +123,7 @@ func (s *Supervisor) Open() error {
 	s.handled, s.unended, s.held, s.timers = map[string]bool{}, map[string]bool{}, map[string][]*Record{}, map[string]*time.Timer{}
 	s.queue = nil
 	s.wake = make(chan struct{}, 1)
-	s.working, s.ended, s.ingest = nil, nil, map[string]*ingester{}
+	s.working, s.ended, s.landing, s.ingest = nil, nil, nil, map[string]*ingester{}
 	recs, err := s.Store.All()
 	if err != nil {
 		return err
@@ -134,6 +138,11 @@ func (s *Supervisor) Open() error {
 				s.queue = append(s.queue, r)
 			}
 		case Working:
+			if r.Step != "" {
+				// its harness ended: anfsd was verifying or landing it (04), no process to adopt
+				s.landing = append(s.landing, r)
+				continue
+			}
 			s.working = append(s.working, r)
 			s.running[r.roleKey()]++
 			s.total++
@@ -173,6 +182,14 @@ func (s *Supervisor) Start(ctx context.Context) error {
 		s.finishDead(r, false)
 	}
 	s.working = nil
+	// a verify: that anfsd's stop interrupted fails the run; a step being performed is the
+	// lander's (its approval says how far it got)
+	for _, r := range s.landing {
+		if r.Step == "verify" {
+			s.end(r, Failed, "verify", "interrupted: anfsd stopped while it ran", r.Exit, "")
+		}
+	}
+	s.landing = nil
 	if len(s.adopted) > 0 {
 		s.wg.Add(1)
 		go s.watchAdopted()
@@ -767,7 +784,7 @@ func (s *Supervisor) finish(r *Record, code int, timedOut bool) {
 	case timedOut:
 		s.end(r, Failed, "timeout", "after "+r.Timeout, &c, "")
 	case code == 0:
-		s.end(r, Completed, "", "", &c, "")
+		s.complete(r, &c)
 	default:
 		s.end(r, Failed, "exit", "", &c, "")
 	}
@@ -786,6 +803,12 @@ func (s *Supervisor) finishDead(r *Record, timedOut bool) {
 	}
 	if code, ok := s.Store.ExitStatus(r.ID); ok {
 		if code == 0 {
+			if len(r.Land) > 0 && s.Lander != nil {
+				// verify: may take minutes: not in Start's or the adopted check's way
+				s.wg.Add(1)
+				go func() { defer s.wg.Done(); s.complete(r, &code) }()
+				return
+			}
 			s.end(r, Completed, "", "", &code, "")
 		} else {
 			s.end(r, Failed, "exit", "", &code, "")
@@ -799,7 +822,7 @@ func (s *Supervisor) finishDead(r *Record, timedOut bool) {
 // the run wrote into its spool goes into the log first, so its events come before its end.
 func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by string) {
 	s.drainFinal(r)
-	r.State, r.Reason, r.Detail, r.Exit, r.By, r.Ended = state, reason, detail, exit, by, now()
+	r.State, r.Reason, r.Detail, r.Exit, r.By, r.Ended, r.Step = state, reason, detail, exit, by, now(), ""
 	data := map[string]string{"rule": r.Rule}
 	if r.Job != "" {
 		data["job"] = r.Job
@@ -1024,6 +1047,9 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string) strin
 	}
 	fmt.Fprintf(&b, "You may write only in: %s. You may read: %s.\n\n", strings.Join(uniqSorted(write), ", "), strings.Join(uniqSorted(append(append([]string{}, read...), write...)), ", "))
 	b.WriteString("You may not: " + strings.Join(harness.Denied, "; ") + "; or write anywhere else. Merge, install, push and `anfs report close` are the person's.\n\n")
+	if len(r.Land) > 0 {
+		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge, install or close yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
+	}
 	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENTS_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")
 	return b.String()

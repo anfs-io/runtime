@@ -16,6 +16,7 @@ import (
 
 	"github.com/anfs-io/runtime/go/internal/bus"
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
+	"github.com/anfs-io/runtime/go/internal/land"
 	"github.com/anfs-io/runtime/go/internal/supervise"
 	"github.com/anfs-io/runtime/go/internal/testfake"
 	"github.com/anfs-io/runtime/go/internal/testnats"
@@ -35,6 +36,8 @@ dispatch:
     job: {name: "fix-{{subject}}", repos: [core]}
     prompt_file: prompts/report-filed.md
     timeout: 2h
+    land: [merge, install]
+    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all]
   - name: off
     enabled: false
     on: {type: report.filed}
@@ -80,6 +83,11 @@ func TestRulesCommand(t *testing.T) {
 		rows[0].Harness != "claude" || rows[0].SpaceID != "abcde23456" || !strings.Contains(rows[2].Reason, "a run would start runs") || rows[1].Enabled {
 		t.Errorf("%+v", rows)
 	}
+	// 04: land:, verify: as written, the file's approvals: (all person: it has none)
+	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "anfs work run {{job}} core -- packages/anfs/tests/all" ||
+		rows[0].Approvals != "merge=person,install=person,push=person" || rows[0].ApprovalsError != "" || len(rows[1].Land) != 0 {
+		t.Errorf("%+v", rows[0])
+	}
 	// a file named: its space's path from wsm (the id), and the table
 	out.Reset()
 	if c := run([]string{"rules", filepath.Join(dir, "space.yml")}, &out, &errb); c != 0 {
@@ -117,6 +125,8 @@ func TestMatchCommand(t *testing.T) {
 		"job:     anfs work new fix-r-20261023-9 core",
 		"command: claude -p --output-format stream-json --verbose --permission-mode dontAsk --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config ",
 		"--max-budget-usd 2",
+		"  verify:  anfs work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
+		"  land:    merge, install (each an approval: anfs inbox)",
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
 		"anfs-dev/loop (invalid): invalid: ",
@@ -307,7 +317,10 @@ func cpuOf(t *testing.T, pid int) time.Duration {
 
 // redispatch (02d): a request left while anfsd was down is a run at its start (stale skipped);
 // a rate-held run then waits on a timer with anfsd idle (under 0.2 s of CPU in 10 s); a request
-// and SIGHUP is a run though the rate is spent; the requests are removed
+// and SIGHUP is a run though the rate is spent; the requests are removed. 04: the space's
+// approvals: differs from the policy in force (first sight: all person), so a policy approval is
+// requested at start; an answer from a terminal and SIGUSR1 put it in force. A redispatch of the
+// rate-held event releases it.
 func TestRedispatchAndHeldIdle(t *testing.T) {
 	if testing.Short() {
 		t.Skip("10 s idle")
@@ -318,6 +331,7 @@ func TestRedispatchAndHeldIdle(t *testing.T) {
 	dir := filepath.Join(h, "spaces", "anfs-dev")
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(`id: abcde23456
+approvals: {merge: auto}
 agents:
   maintainer: {harness: claude}
 dispatch:
@@ -388,7 +402,8 @@ dispatch:
 		}
 	}
 	// the rate (1/h) is spent by the redispatched run: a new report is held
-	cloudevent.Append(events, cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-new", Actor: "shell:t"})
+	newLine, newEv, _ := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-new", Actor: "shell:t"}, time.Now())
+	cloudevent.AppendLine(events, "abcde23456", newEv.Month(), newLine)
 	waitFor("r-new", "submitted:rate")
 	time.Sleep(time.Second)
 	c0 := cpuOf(t, cmd.Process.Pid)
@@ -408,9 +423,33 @@ dispatch:
 	if ents, _ := os.ReadDir(reqs); len(ents) != 0 {
 		t.Errorf("%d requests left", len(ents))
 	}
+	// the delayed event redispatched: out of the rate's hold, a run
+	b2, _ := json.Marshal(map[string]any{"event": strings.TrimSpace(string(newLine)), "rule": "", "by": "shell:person"})
+	os.WriteFile(filepath.Join(reqs, supervise.NewID()+".json"), b2, 0o600)
+	cmd.Process.Signal(syscall.SIGHUP)
+	waitFor("r-new", "completed")
+	// the policy change asked at start; given at a terminal, then SIGUSR1: in force
+	store := land.Store{Dir: filepath.Join(h, ".local/state/anfsd/approvals")}
+	all, _ := store.All()
+	if len(all) != 1 || all[0].Step != "policy" || all[0].State != land.Requested || all[0].Now != "merge=auto,install=person,push=person" {
+		t.Fatalf("%+v\n%s", all, stderr.String())
+	}
+	land.WriteAnswer(store.AnswerFile(all[0].ID), &land.Answer{Verb: "approve", Actor: "shell:person", Via: "cli", Terminal: true})
+	cmd.Process.Signal(syscall.SIGUSR1)
+	pol := filepath.Join(h, ".local/state/anfsd/policy/abcde23456.json")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if b, _ := os.ReadFile(pol); strings.Contains(string(b), `"approvals": "merge=auto,install=person,push=person"`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			b, _ := os.ReadFile(pol)
+			t.Fatalf("not in force: %s\n%s", b, stderr.String())
+		}
+	}
 	cmd.Process.Signal(syscall.SIGTERM)
 	cmd.Wait()
-	if !strings.Contains(stderr.String(), "redispatch ") || !strings.Contains(stderr.String(), "submitted run ") {
+	if !strings.Contains(stderr.String(), "redispatch ") || !strings.Contains(stderr.String(), "submitted run ") ||
+		!strings.Contains(stderr.String(), "released from hold") || !strings.Contains(stderr.String(), "policy given by shell:person") {
 		t.Errorf("log:\n%s", stderr.String())
 	}
 }

@@ -613,3 +613,6 @@ func msTime(ms int64) string { return time.UnixMilli(ms).UTC().Format("2006-01-0
 func idMillis(u uuid.UUID) int64 {
 	return int64(u[0])<<40 | int64(u[1])<<32 | int64(u[2])<<24 | int64(u[3])<<16 | int64(u[4])<<8 | int64(u[5])
 }
+
+// ValidActor says whether s is an actor the profile takes (<kind>[:<name>], at most 128 bytes).
+func ValidActor(s string) bool { return actorRE.MatchString(s) && len(s) <= 128 }

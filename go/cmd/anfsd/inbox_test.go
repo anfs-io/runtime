@@ -1,0 +1,193 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/anfs-io/runtime/go/internal/land"
+	"github.com/anfs-io/runtime/go/internal/supervise"
+	"github.com/anfs-io/runtime/go/internal/testfake"
+)
+
+// the inbox's state under a temp HOME (XDG_* there too)
+func inboxHome(t *testing.T) (*testfake.Fakes, string) {
+	f := testfake.New(t)
+	f.Setenv(t)
+	for k, d := range map[string]string{"XDG_STATE_HOME": ".local/state", "XDG_CONFIG_HOME": ".config", "XDG_DATA_HOME": ".local/share", "XDG_CACHE_HOME": ".cache"} {
+		t.Setenv(k, filepath.Join(f.Home, d))
+	}
+	for _, k := range []string{"ANFS_RUN", "ANFS_RPC", "ANFS_ACTOR", "ANFSD_STATE_HOME", "PPM_STATE_HOME", "ANFS_DATA_HOME"} {
+		t.Setenv(k, "")
+	}
+	return f, filepath.Join(f.Home, ".local/state/anfsd")
+}
+
+func inbox(args ...string) (int, string, string) {
+	var out, errb bytes.Buffer
+	c := run(append([]string{"inbox"}, args...), &out, &errb)
+	return c, out.String(), errb.String()
+}
+
+// anfsd inbox answer: refused in a run (ANFS_RUN, the run's process group); an answer is
+// answer.json, made once; a policy (and --through push) never with -y nor through the toolkit
+// API (77); anfsd woken with SIGUSR1; dismiss only for unhandled work
+func TestInboxAnswer(t *testing.T) {
+	_, state := inboxHome(t)
+	store := land.Store{Dir: filepath.Join(state, "approvals")}
+	runs := supervise.Store{Dir: filepath.Join(state, "runs")}
+	m := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: supervise.NewID(), Policy: "person"}
+	p := &land.Approval{ID: supervise.NewID(), Step: "policy", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Policy: "person", Terminal: true,
+		Was: "merge=person,install=person,push=person", Now: "merge=auto,install=person,push=person"}
+	for _, a := range []*land.Approval{m, p} {
+		if err := store.Save(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// inside a run
+	t.Setenv("ANFS_RUN", "0199")
+	if c, _, e := inbox("answer", m.Last8(), "approve"); c != 1 || !strings.Contains(e, "a run cannot answer") {
+		t.Errorf("ANFS_RUN: %d %s", c, e)
+	}
+	t.Setenv("ANFS_RUN", "")
+	w := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Working, Pid: os.Getpid(), Pgid: syscall.Getpgrp()}
+	runs.Save(w)
+	if c, _, e := inbox("answer", m.Last8(), "approve"); c != 1 || !strings.Contains(e, "process group: a run cannot answer") {
+		t.Errorf("group: %d %s", c, e)
+	}
+	w.State = supervise.Completed
+	runs.Save(w)
+	// usage
+	for _, args := range [][]string{{"answer", m.Last8()}, {"answer", m.Last8(), "maybe"}, {"answer", m.Last8(), "approve", "--actor", "anfsd"},
+		{"answer", m.Last8(), "approve", "--via", "mail"}, {"answer", m.Last8(), "refuse", "--through", "install"}, {"bogus"}} {
+		if c, _, _ := inbox(args...); c != 64 {
+			t.Errorf("%v: %d", args, c)
+		}
+	}
+	if c, _, _ := inbox("answer", "ffffffff", "approve"); c != 2 {
+		t.Errorf("unknown: %d", c)
+	}
+	// a policy: only at a terminal
+	t.Setenv("ANFS_RPC", "1")
+	if c, _, e := inbox("answer", p.Last8(), "approve"); c != 77 || !strings.Contains(e, "only at a terminal") {
+		t.Errorf("rpc: %d %s", c, e)
+	}
+	t.Setenv("ANFS_RPC", "")
+	if c, _, e := inbox("answer", p.Last8(), "approve", "-y"); c != 77 || !strings.Contains(e, "-y does not answer") {
+		t.Errorf("-y: %d %s", c, e)
+	}
+	if c, _, _ := inbox("answer", m.Last8(), "approve", "--through", "push", "-y"); c != 77 {
+		t.Errorf("--through push -y: %d", c)
+	}
+	// refusing a policy needs no terminal
+	if c, _, e := inbox("answer", p.Last8(), "refuse", "--reason", "no"); c != 0 {
+		t.Errorf("refuse policy: %d %s", c, e)
+	}
+	// anfsd woken: a process standing in for it, ended by SIGUSR1's default
+	stand := exec.Command("sleep", "30")
+	stand.Start()
+	defer stand.Process.Kill()
+	os.MkdirAll(state, 0o700)
+	os.WriteFile(filepath.Join(state, "anfsd.pid"), []byte(strconv.Itoa(stand.Process.Pid)+"\n"), 0o600)
+	c, out, e := inbox("answer", m.Last8(), "approve", "--actor", "claude:5a52abcd", "--as", "abcde23456/maintainer", "--through", "install", "--json")
+	if c != 0 || !strings.Contains(out, `"status":"sent"`) {
+		t.Fatalf("%d %s %s", c, out, e)
+	}
+	ans, err := land.ReadAnswer(store.AnswerFile(m.ID))
+	if err != nil || ans.Verb != "approve" || ans.Actor != "claude:5a52abcd" || ans.ActorSpace != "abcde23456" || ans.ActorRole != "maintainer" ||
+		ans.Via != "cli" || ans.Through != "install" || ans.Terminal {
+		t.Errorf("%+v %v", ans, err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- stand.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Error("anfsd not signaled")
+	}
+	if c, _, e := inbox("answer", m.Last8(), "refuse"); c != 1 || !strings.Contains(e, "answered already") {
+		t.Errorf("twice: %d %s", c, e)
+	}
+	// an approval that does not wait
+	m.State = land.Done
+	store.Save(m)
+	if c, _, e := inbox("answer", m.Last8(), "refuse"); c != 1 || !strings.Contains(e, "is done, not waiting") {
+		t.Errorf("done: %d %s", c, e)
+	}
+	// dismiss: unhandled work only, once
+	stale := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Rejected, Reason: "stale"}
+	held := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Submitted, Held: "rate"}
+	ok := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Completed}
+	for _, r := range []*supervise.Record{stale, held, ok} {
+		runs.Save(r)
+	}
+	for _, r := range []*supervise.Record{stale, held} {
+		c, out, e := inbox("answer", r.Last8(), "dismiss", "--reason", "nobody will", "--via", "ui", "--json")
+		if c != 0 || !strings.Contains(out, `"answer":"dismiss"`) {
+			t.Errorf("%s: %d %s %s", r.State, c, out, e)
+		}
+		a, err := land.ReadAnswer(land.DismissFile(runs, r.ID))
+		if err != nil || a.Verb != "dismiss" || a.Via != "ui" || a.Reason != "nobody will" {
+			t.Errorf("%+v %v", a, err)
+		}
+	}
+	if c, _, e := inbox("answer", stale.Last8(), "dismiss"); c != 1 || !strings.Contains(e, "dismissed already") {
+		t.Errorf("twice: %d %s", c, e)
+	}
+	if c, _, e := inbox("answer", ok.Last8(), "dismiss"); c != 1 || !strings.Contains(e, "not unhandled work") {
+		t.Errorf("completed: %d %s", c, e)
+	}
+}
+
+// anfsd inbox request: a merge of a job worked in by hand, recorded and requested (anfsd's
+// event), the person's; refused inside a run
+func TestInboxRequest(t *testing.T) {
+	f, state := inboxHome(t)
+	src := filepath.Join(f.Home, ".local/share/anfs/sources/core")
+	os.MkdirAll(src, 0o755)
+	g := func(dir string, args ...string) {
+		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	g(src, "init", "-q", "-b", "main")
+	g(src, "commit", "-q", "--allow-empty", "-m", "first")
+	f.Origin("core", src)
+	if out, err := exec.Command(f.Anfs, "work", "new", "hand-1", "core").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	g(filepath.Join(f.Work, "hand-1", "core"), "commit", "-q", "--allow-empty", "-m", "by hand")
+	t.Setenv("ANFS_RUN", "x")
+	if c, _, _ := inbox("request", "merge", "--job", "hand-1"); c != 1 {
+		t.Errorf("in a run: %d", c)
+	}
+	t.Setenv("ANFS_RUN", "")
+	if c, _, _ := inbox("request", "merge"); c != 64 {
+		t.Errorf("no job: %d", c)
+	}
+	c, out, e := inbox("request", "merge", "--job", "hand-1", "--actor", "claude:5a52abcd", "--json")
+	if c != 0 {
+		t.Fatalf("%d %s", c, e)
+	}
+	var res struct{ ID, Step, State string }
+	json.Unmarshal([]byte(out), &res)
+	a, err := land.Store{Dir: filepath.Join(state, "approvals")}.Load(res.ID)
+	if err != nil || a.Step != "merge" || a.State != land.Requested || a.RequestedBy != "claude:5a52abcd" || a.Repos[0].Source != "core" || a.Repos[0].Commits != 1 {
+		t.Fatalf("%+v %v", a, err)
+	}
+	b, _ := os.ReadFile(filepath.Join(f.Home, ".local/state/anfs/events/host", time.Now().UTC().Format("2006-01")+".jsonl"))
+	if !strings.Contains(string(b), `"type":"io.anfs.approval.requested","subject":"`+a.ID+`"`) || !strings.Contains(string(b), `"actor":"anfsd"`) {
+		t.Errorf("%s", b)
+	}
+	if c, _, e := inbox("request", "install", "--job", "hand-1"); c != 1 || !strings.Contains(e, "changes no installed package") {
+		t.Errorf("install: %d %s", c, e)
+	}
+}

@@ -1,8 +1,10 @@
 #!/bin/sh
 # A fake anfs for anfsd's tests: anfs work path|new|env over $FAKE_WORK/<job> (new makes each repo
-# a git repo on main with one commit, then on the job's branch), and anfs report __sink (the event
-# on stdin kept in $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so). Every call is
-# a line in $FAKE_LOG/anfs.log.
+# a git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
+# holds an origin's path, a worktree of that origin on a new branch <job> from main, and the
+# job's .job.yml as anfs work writes it), anfs report __sink (the event on stdin kept in
+# $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so) and anfs report close (failing
+# while $FAKE_CTL/close-fail exists). Every call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
@@ -16,6 +18,14 @@ case "$1 $2" in
     j=$3; shift 3
     [ ! -e "$FAKE_WORK/$j" ] || { echo "anfs work: job '$j' exists" >&2; exit 73; }
     for r in "$@"; do
+      if [ -f "$FAKE_CTL/origins/$r" ]; then
+        o=$(cat "$FAKE_CTL/origins/$r")
+        mkdir -p "$FAKE_WORK/$j"
+        [ -f "$FAKE_WORK/$j/.job.yml" ] || printf 'branch: %s\nnumber: 7\nrepos:\n' "$j" > "$FAKE_WORK/$j/.job.yml"
+        git -C "$o" worktree add -q -b "$j" "$FAKE_WORK/$j/$r" main || exit 1
+        printf '  - {name: %s, origin: "%s", base: %s, main: main}\n' "$r" "$o" "$(git -C "$o" rev-parse main)" >> "$FAKE_WORK/$j/.job.yml"
+        continue
+      fi
       git init -q -b main "$FAKE_WORK/$j/$r" &&
         git -C "$FAKE_WORK/$j/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first &&
         git -C "$FAKE_WORK/$j/$r" checkout -q -b "$j" || exit 1
@@ -33,5 +43,8 @@ case "$1 $2" in
       n=$(ls "$FAKE_LOG" | grep -c '^sink\.')
       [ "$n" -gt "$(cat "$FAKE_CTL/sink-fail")" ] || { echo "render failed (as told)" >&2; exit 1; }
     fi ;;
+  "report close")
+    [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs report: close failed (as told)" >&2; exit 1; }
+    echo "$3: fixed" ;;
   *) echo "fake anfs: $*" >&2; exit 64 ;;
 esac

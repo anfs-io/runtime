@@ -28,6 +28,12 @@ type Paths struct {
 	Runs      string // $XDG_STATE_HOME/anfsd/runs: one directory per run (02b)
 	Events    string // $XDG_STATE_HOME/anfs/events: the spool (lib/anfs/events.sh writes it)
 	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (core/nats writes them)
+	// Landing (04): the approvals' records and the policies in force (anfsd's), the sources'
+	// clones ($ANFS_DATA_HOME/sources) and ppm's trackers ($PPM_STATE_HOME/installed)
+	Approvals    string // $XDG_STATE_HOME/anfsd/approvals
+	Policy       string // $XDG_STATE_HOME/anfsd/policy
+	Sources      string
+	PpmInstalled string
 }
 
 // Settings are anfsd.env's values.
@@ -85,6 +91,7 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	}
 	cfg := xdg("XDG_CONFIG_HOME", ".config")
 	state := xdg("XDG_STATE_HOME", ".local/state")
+	data := xdg("XDG_DATA_HOME", ".local/share")
 	p := Paths{
 		Home:      home,
 		Config:    filepath.Join(cfg, "anfsd"),
@@ -99,6 +106,16 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 		p.State = v
 	}
 	p.Runs = filepath.Join(p.State, "runs")
+	p.Approvals = filepath.Join(p.State, "approvals")
+	p.Policy = filepath.Join(p.State, "policy")
+	p.Sources = filepath.Join(data, "anfs", "sources")
+	if v := getenv("ANFS_DATA_HOME"); v != "" {
+		p.Sources = filepath.Join(v, "sources")
+	}
+	p.PpmInstalled = filepath.Join(state, "ppm", "installed")
+	if v := getenv("PPM_STATE_HOME"); v != "" {
+		p.PpmInstalled = filepath.Join(v, "installed")
+	}
 	return p, nil
 }
 

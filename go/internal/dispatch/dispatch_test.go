@@ -489,3 +489,31 @@ func TestDispatcherNone(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// 04 (the inbox's delayed work): a redispatch of an event whose run is held for the rate takes it
+// out of that hold (the rate skipped, marked redispatched); one held for the queue stays refused
+func TestRedispatchReleasesRateHeld(t *testing.T) {
+	yml := strings.Replace(strings.Replace(spaceYML, "rate: 2/h", "rate: 1/h", 1), "queue: 1", "queue: 5", 1)
+	r := newRig(t, yml)
+	r.d.RedispatchDir = filepath.Join(t.TempDir(), "redispatch")
+	a, b := filed(t, r, "r-1", "shell:me", 0), filed(t, r, "r-2", "shell:me", 0)
+	r.d.Handle(a)
+	ds, _ := r.d.Handle(b)
+	if actions(ds) != "fix-core-report:held(rate)" {
+		t.Fatalf("%s", actions(ds))
+	}
+	held := ds[0].Record
+	request(t, r.d.RedispatchDir, b, "", false)
+	got := r.d.Redispatch()
+	if len(got) == 0 || got[0] != "anfs-dev/fix-core-report: run "+held.ID+" released from hold (the rate skipped; it may still wait for the queue)" {
+		t.Errorf("%v", got)
+	}
+	if rec, _ := r.sup.Store.Load(held.ID); rec.RedispatchBy != "shell:person" {
+		t.Errorf("%+v", rec)
+	}
+	// again: it is released already
+	request(t, r.d.RedispatchDir, b, "", false)
+	if got := r.d.Redispatch(); len(got) == 0 || !strings.Contains(got[0], "refused: it has a run for this event that has not ended") {
+		t.Errorf("%v", got)
+	}
+}
