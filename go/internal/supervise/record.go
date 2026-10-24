@@ -25,10 +25,13 @@ import (
 const (
 	Submitted = "submitted"
 	Working   = "working"
-	Completed = "completed"
-	Failed    = "failed"
-	Canceled  = "canceled"
-	Rejected  = "rejected"
+	// AuthRequired: the harness ended with commits and a land: step waits on an approval (04,
+	// A2A's auth-required); the run holds no slot. Not final.
+	AuthRequired = "auth-required"
+	Completed    = "completed"
+	Failed       = "failed"
+	Canceled     = "canceled"
+	Rejected     = "rejected"
 )
 
 // Ended says whether a state is final.
@@ -101,6 +104,18 @@ type Record struct {
 	// what the run wrote into its spool (02d): lines moved into the log, lines refused
 	EventsIngested int `json:"events_ingested,omitempty"`
 	EventsRefused  int `json:"events_refused,omitempty"`
+
+	// Landing (04): the rule's land: steps and its verify: (rendered); Step is what anfsd does for
+	// the run after its harness ended (verify, or a step while it is performed or awaited); the
+	// run's approvals (ids), the steps landed and skipped; Usage is run.completed's usage data, kept
+	// from the harness's end until the run completes
+	Land      []string          `json:"land,omitempty"`
+	Verify    []string          `json:"verify,omitempty"`
+	Step      string            `json:"step,omitempty"`
+	Approvals []string          `json:"approvals,omitempty"`
+	Landed    []string          `json:"landed,omitempty"`
+	Skipped   []string          `json:"skipped,omitempty"`
+	Usage     map[string]string `json:"usage,omitempty"`
 }
 
 // Last8 is the run id's last 8 characters: ANFS_ACTOR's part, and what `anfs agents` accepts.

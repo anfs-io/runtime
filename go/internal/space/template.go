@@ -183,3 +183,13 @@ func isStruct(v any) bool {
 	}
 	return t.Kind() == reflect.Struct
 }
+
+// RenderArgv renders each element of an argv (verify:), as Render does a prompt: one element is
+// one argument whatever the values hold.
+func RenderArgv(argv []string, v Vars) []string {
+	out := make([]string, len(argv))
+	for i, a := range argv {
+		out[i] = Render(a, v)
+	}
+	return out
+}

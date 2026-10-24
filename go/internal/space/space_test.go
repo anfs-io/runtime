@@ -395,3 +395,100 @@ func TestDispatcherNone(t *testing.T) {
 		t.Errorf("%+v", s.Rules[0])
 	}
 }
+
+func TestApprovalsAndLand(t *testing.T) {
+	const base = `id: abcde23456
+agents:
+  maintainer: {harness: claude}
+%s
+dispatch:
+  - name: fix
+    on: {type: report.filed}
+    as: maintainer
+    job: {name: "fix-{{subject}}", repos: [core, stack]}
+    prompt: x
+%s
+`
+	parse := func(approvals, rule string) *Space {
+		return Parse([]byte(fmt.Sprintf(base, approvals, rule)), "anfs-dev", "/s", env(t))
+	}
+	// none: all person, no land
+	s := parse("", "")
+	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Rules[0].Land != nil {
+		t.Fatalf("%v %v %v", s.ApprovalsErr, s.Approvals, s.Rules[0].Land)
+	}
+	// some auto; land and verify (templates rendered per argument)
+	s = parse("approvals: {merge: auto, push: person}", `    land: [merge, install]
+    verify: [anfs, work, run, "{{job}}", core, --, sh, -c, 'bats "packages/${1#core/}/tests"', sh, "{{data.package}}"]`)
+	r := s.Rules[0]
+	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=auto,install=person,push=person" || r.Status != StatusOK {
+		t.Fatalf("%v %v %s %s", s.ApprovalsErr, s.Approvals, r.Status, r.Reason)
+	}
+	if strings.Join(r.Land, ",") != "merge,install" || len(r.Verify) != 11 {
+		t.Errorf("%v %v", r.Land, r.Verify)
+	}
+	ev := cloudevent.Event{Data: map[string]string{"package": "core/pcm"}}
+	got := RenderArgv(r.Verify, Vars{Event: ev, Job: "fix-r-1"})
+	if got[3] != "fix-r-1" || got[10] != "core/pcm" || got[8] != `bats "packages/${1#core/}/tests"` {
+		t.Errorf("%q", got)
+	}
+	if a, err := ParseApprovals(s.Approvals.String()); err != nil || a.String() != s.Approvals.String() {
+		t.Errorf("%v %v", a, err)
+	}
+	if _, err := ParseApprovals("merge=sometimes"); err == nil {
+		t.Error("parsed")
+	}
+	// an invalid approvals: is all person, said, and the rules still load
+	for _, bad := range []string{"approvals: {merge: yes}", "approvals: {deploy: auto}", "approvals: [merge]"} {
+		s = parse(bad, "")
+		if s.ApprovalsErr == nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Rules[0].Status != StatusOK {
+			t.Errorf("%s: %v %v %s", bad, s.ApprovalsErr, s.Approvals, s.Rules[0].Status)
+		}
+	}
+	// invalid rules
+	for rule, want := range map[string]string{
+		"    land: [merge, install]":                           "land: needs verify:",
+		"    land: [install]\n    verify: [true]":              "land: starts with merge",
+		"    land: [merge, merge]\n    verify: [true]":         "named twice or out of order",
+		"    land: [install, merge]\n    verify: [true]":       "named twice or out of order",
+		"    land: [merge, deploy]\n    verify: [true]":        `"deploy" is not a step`,
+		"    land: [merge, policy]\n    verify: [true]":        `"policy" is not a step`,
+		"    verify: [true]":                                   "verify: is land:'s check",
+		"    land: [merge]\n    verify: [\"{{bogus}}\"]":       "{{bogus}} is not a template name",
+		"    land: [merge]\n    verify: [\"{{data.x}}\", a]":   "its program is not a template",
+		"    land: [merge]\n    verify: ['']":                  "land: needs verify:",
+		"    land: [merge]\n    verify: [nosuch]":              "verify: nosuch is not on anfsd's PATH",
+		"    land: [merge, push]\n    verify: [/bin/true]":     "",
+		"    land: [merge, install, push]\n    verify: [true]": "",
+	} {
+		s := Parse([]byte(fmt.Sprintf(base, "", rule)), "anfs-dev", "/s", env(t, "nosuch"))
+		r := s.Rules[0]
+		if want == "" {
+			if r.Status != StatusOK {
+				t.Errorf("%s: %s %s", rule, r.Status, r.Reason)
+			}
+			continue
+		}
+		if r.Status != StatusInvalid || !strings.Contains(r.Reason, want) {
+			t.Errorf("%s: %s %q, want %q", rule, r.Status, r.Reason, want)
+		}
+	}
+	// land: with job: none
+	s = Parse([]byte(`id: abcde23456
+agents: {maintainer: {harness: claude}}
+dispatch:
+  - {name: x, on: {type: report.filed}, as: maintainer, job: none, prompt: x, land: [merge], verify: ["true"]}
+`), "anfs-dev", "/s", env(t))
+	if r := s.Rules[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "land: needs a job") {
+		t.Errorf("%s %s", r.Status, r.Reason)
+	}
+	// a rule on run.auth-required would start runs
+	s = Parse([]byte(`id: abcde23456
+agents: {maintainer: {harness: claude}}
+dispatch:
+  - {name: x, on: {type: run.auth-required}, as: maintainer, prompt: x}
+`), "anfs-dev", "/s", env(t))
+	if r := s.Rules[0]; r.Status != StatusInvalid {
+		t.Errorf("%s %s", r.Status, r.Reason)
+	}
+}

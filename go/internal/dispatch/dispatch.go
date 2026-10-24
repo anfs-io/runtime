@@ -58,6 +58,9 @@ type Dispatcher struct {
 	Now  func() time.Time
 	// RedispatchDir holds anfs agents redispatch's requests (empty: none are read)
 	RedispatchDir string
+	// Loaded is told the spaces after each load (04: the lander compares their approvals: with
+	// the policy in force); nil in anfsd match
+	Loaded func([]*space.Space)
 
 	mu     sync.Mutex
 	spaces []*space.Space
@@ -125,6 +128,9 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	d.spaces, d.rules, d.paths = spaces, loaded, paths
 	d.mu.Unlock()
 	d.logf("rules: %d loaded, %d disabled, %d off (dispatcher: none), %d invalid, from %d spaces", len(loaded), disabled, off, invalid, len(spaces))
+	if d.Loaded != nil {
+		d.Loaded(spaces)
+	}
 	return nil
 }
 
@@ -352,6 +358,9 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 		rec.Job = space.JobName(r.Job.Name, vars)
 		rec.Repos = r.Job.Repos
 		vars.Job = rec.Job
+	}
+	if len(r.Land) > 0 {
+		rec.Land, rec.Verify = append([]string(nil), r.Land...), space.RenderArgv(r.Verify, vars)
 	}
 	dec.Record = rec
 	dec.Prompt = space.Render(r.Prompt, vars)

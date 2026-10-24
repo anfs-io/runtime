@@ -112,9 +112,14 @@ type ruleRow struct {
 	Enabled  bool     `json:"enabled"`
 	Overflow string   `json:"overflow"` // delay or reject (02d)
 	Hold     int      `json:"hold"`
-	Reason   string   `json:"reason"`
-	Warnings []string `json:"warnings"`
-	File     string   `json:"file"`
+	Land     []string `json:"land"`   // the steps after a run with commits (04)
+	Verify   []string `json:"verify"` // the check before them, as written
+	// the space's approvals: as the file says (not what is in force: anfs inbox, the policy)
+	Approvals      string   `json:"approvals"`
+	ApprovalsError string   `json:"approvals_error"`
+	Reason         string   `json:"reason"`
+	Warnings       []string `json:"warnings"`
+	File           string   `json:"file"`
 }
 
 func onString(r *space.Rule) string {
@@ -139,7 +144,11 @@ func onString(r *space.Rule) string {
 func rowOf(r *space.Rule) ruleRow {
 	row := ruleRow{Rule: r.Name, Status: r.Status, Space: r.Space.Path, SpaceID: r.Space.ID, On: onString(r),
 		As: r.As, Harness: r.Harness, Enabled: r.Enabled, Reason: r.Reason, Warnings: r.Warnings, File: r.Space.File,
-		Overflow: r.Overflow, Hold: r.Hold}
+		Overflow: r.Overflow, Hold: r.Hold, Land: append([]string{}, r.Land...), Verify: append([]string{}, r.Verify...),
+		Approvals: r.Space.Approvals.String()}
+	if r.Space.ApprovalsErr != nil {
+		row.ApprovalsError = r.Space.ApprovalsErr.Error()
+	}
 	if row.Warnings == nil {
 		row.Warnings = []string{}
 	}
@@ -209,6 +218,8 @@ type matchRow struct {
 	Env     []string `json:"env"`    // what anfsd sets
 	Passed  []string `json:"passed"` // the names of its own environment that pass (the allow-list)
 	Prompt  string   `json:"prompt"`
+	Land    []string `json:"land"`   // the steps after the run, when it ends with commits (04)
+	Verify  []string `json:"verify"` // the check before them, rendered
 }
 
 // the event to match: a line from a file or stdin, or one built from the options
@@ -308,7 +319,8 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	rows := []matchRow{}
 	for _, s := range spaces {
 		for _, r := range s.Rules {
-			row := matchRow{Rule: r.Name, Status: r.Status, Space: s.Path, Harness: r.Harness, Repos: []string{}, Argv: []string{}, Env: []string{}, Passed: []string{}}
+			row := matchRow{Rule: r.Name, Status: r.Status, Space: s.Path, Harness: r.Harness, Repos: []string{}, Argv: []string{}, Env: []string{}, Passed: []string{},
+				Land: append([]string{}, r.Land...), Verify: []string{}}
 			if r.Status == space.StatusInvalid {
 				row.Result, row.Why = "invalid", r.Reason
 				rows = append(rows, row)
@@ -366,6 +378,10 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "  job:     %s\n  cwd:     %s\n  env:     %s\n  passes:  %s (of anfsd's environment; nothing else)\n  command: %s\n",
 			job, row.Cwd, strings.Join(row.Env, " "), strings.Join(row.Passed, " "), shellJoin(row.Argv))
+		if len(row.Land) > 0 {
+			fmt.Fprintf(stdout, "  verify:  %s (in the job, after the run exits 0 with commits)\n  land:    %s (each an approval: anfs inbox)\n",
+				shellJoin(row.Verify), strings.Join(row.Land, ", "))
+		}
 	}
 	return 0
 }
@@ -375,6 +391,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool) {
 	r := dec.Record
 	row.Job, row.Repos, row.Prompt = r.Job, append([]string{}, r.Repos...), dec.Prompt
+	row.Verify = append([]string{}, r.Verify...)
 	cwd := r.SpaceDir
 	tmp := "<run dir>/tmp"
 	if r.Job != "" {

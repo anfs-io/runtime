@@ -36,7 +36,7 @@ var Harnesses = map[string]string{
 }
 
 // RunTypes are anfsd's own events; a rule on them is refused (a run would start runs).
-var RunTypes = []string{"run.submitted", "run.working", "run.completed", "run.failed", "run.canceled", "run.rejected"}
+var RunTypes = []string{"run.submitted", "run.working", "run.auth-required", "run.completed", "run.failed", "run.canceled", "run.rejected"}
 
 // Statuses of a rule.
 const (
@@ -142,6 +142,10 @@ type Rule struct {
 	Retries    int
 	Overflow   string // delay (default) or reject
 	Hold       int    // most runs of this rule held at once
+	// Land is the steps that follow a run that ends with commits (04: merge, install, push), and
+	// Verify the check anfsd runs in the job first (an argv, templates allowed); both empty: none
+	Land   []string
+	Verify []string
 
 	Space    *Space
 	Role     *Role
@@ -173,6 +177,10 @@ type Space struct {
 	Err    error // the file could not be read or parsed: no rule loads
 	// Dispatcher is who acts on the space's rules: anfsd, or none (its rules are shown, off)
 	Dispatcher string
+	// Approvals is what approvals: says (04), every step set; ApprovalsErr why it is invalid, and
+	// then Approvals is all person. Not in force until the person accepts it (internal/land).
+	Approvals    Approvals
+	ApprovalsErr error
 }
 
 // Env is what validation needs of the host: HOME, the environment, and which programs exist.
@@ -220,7 +228,7 @@ var skipFlags = []string{
 // Load reads one space.yml. path is the space's wsm path and dir its directory (both for display
 // and for relative paths); a file with no id: or an unreadable one is a Space with Err set.
 func Load(file, spacePath, dir string, env Env) *Space {
-	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}}
+	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		s.Err = err
@@ -231,7 +239,7 @@ func Load(file, spacePath, dir string, env Env) *Space {
 
 // Parse is Load from bytes (tests).
 func Parse(b []byte, spacePath, dir string, env Env) *Space {
-	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}}, b, env)
+	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}, b, env)
 }
 
 func parse(s *Space, b []byte, env Env) *Space {
@@ -276,6 +284,7 @@ func parse(s *Space, b []byte, env Env) *Space {
 			dispErr = fmt.Errorf("dispatcher: %q is anfsd or none (another tool's name waits for the tools: slots; until then, none)", n.Value)
 		}
 	}
+	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
 	accessErr := s.parseAccess(m["access"], env)
 	if accessErr == nil {
 		accessErr = dispErr
@@ -422,6 +431,8 @@ type rawRule struct {
 	Retries    *int      `yaml:"retries"`
 	Overflow   string    `yaml:"overflow"`
 	Hold       *int      `yaml:"hold"`
+	Land       []string  `yaml:"land"`
+	Verify     []string  `yaml:"verify"`
 }
 
 func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
@@ -647,7 +658,7 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 	if r.Hold < 0 || r.Hold > MaxHold {
 		return fmt.Errorf("hold: %d is 0 to %d", r.Hold, MaxHold)
 	}
-	return nil
+	return checkLand(r, raw.Land, raw.Verify, env)
 }
 
 func mapValues(m map[string]string) []string {
