@@ -64,6 +64,41 @@ checked against `stale` again when they would start. `rate:` counts runs as they
 An event rejected for `queue` or `rate` is unhandled; `anfs agents redispatch` leaves a request in
 `~/.local/state/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
 
+**Landing** (agents/04): a rule may say which steps follow a run that ends with commits,
+`land: [merge, install]` (merge first; then install, push), and the check anfsd runs in the job
+first, `verify:` (an argv, templates allowed; required with `land:`). When the harness exits 0
+with commits, anfsd runs `verify:` (`run.working`, data `step: verify`); a failure is `run.failed
+reason=verify`, nothing requested. Then it records an **approval** for the merge
+(`~/.local/state/anfsd/approvals/<id>/`: `approval.json` with the shas, the counts and **the exact
+commands approve will run**, `commits.txt`, `diffstat.txt`, `verify.log`) and emits
+`approval.requested`; the run is `auth-required` and holds no slot. Given, anfsd performs the step
+with those fixed argv and no shell (merge: checks, then `git -C <origin> merge --ff-only <head>`
+per repo, `source.updated` for each source that moved; install: `ppm install <source>/<name> -y`
+for each installed package the merge changed, never `anfsd` or `nats`, which restart the bus
+under it; push: `git -C <origin> push origin main:main`), emits `approval.done` or
+`approval.failed`, and requests the next step; the run completes when every step is done or
+skipped (`run.completed`, data `landed`). When the trigger is a report, `anfs report close` runs
+after install (after merge when install is skipped or not in `land:`; never after push).
+Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
+branch moved, main diverged, the job gone, the run stopped (`anfs agents stop`), a newer policy.
+
+**Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
+`person`), but what is in force is the policy the person last accepted
+(`~/.local/state/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
+load a file that differs keeps the old policy in force and requests a `policy` approval, once per
+distinct content. A policy change, and a push under `push: person`, is answered only at a
+terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
+`space.yml` is the person's anyway. **An answer arrives only through the inbox path**: `anfsd
+inbox answer` (core's `anfs inbox`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
+the run's process group or session, a process below it), asks at the terminal for what needs one,
+writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
+`approval.given`/`.refused` with that actor, and acts. An `approval.*` line in any spool is a
+record, never an answer. `anfsd inbox request merge|install|push --job J` records a request for a
+job worked in by hand (the person's, host scope). Unhandled dispatch work (a run rejected for
+stale, loop, queue or rate, or one held) can be dismissed through the same path
+(`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
+held for the rate is released from that hold).
+
 **A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
 filters; its queued and held runs end `run.canceled by=dispatcher:none` at the reload, working
@@ -79,8 +114,9 @@ child is started again after 5, 10, 30, then every 60 s, with `podman.connected`
 `podman.disconnected` around each connection; nothing polls. `ANFSD_PODMAN=off` turns it off.
 
 ```
-anfsd run          ship, record, dispatch, supervise, follow podman until SIGTERM (launchd or systemd
-                   runs it: anfs bus start); SIGHUP reads the rules again (anfs bus reload)
+anfsd run          ship, record, dispatch, supervise, land, follow podman until SIGTERM (launchd or
+                   systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
+                   reload); SIGUSR1 reads the inbox's answers (anfs inbox)
 anfsd ship --once  ship what is pending, then exit
 anfsd rules [--json] [space.yml...]       the rules and their status (anfs agents rules)
 anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --event FILE
@@ -88,13 +124,21 @@ anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --even
 anfsd render HARNESS                      a run's output as text (anfs agents logs)
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
                    a spool file's scope and month too; exit 1 on an invalid line (anfs events validate)
+anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
+                   [--reason T] [--through install|push] [-y] [--json]
+                                          an answer through the inbox path (anfs inbox); 77 when it
+                                          needs a terminal and has none
+anfsd inbox request merge|install|push --job J [--repo R]... [--json]
+                                          a request for a job worked in by hand (anfs inbox request)
 anfsd version
 ```
 
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`). It runs `wsm ls --json`, `anfs work
-new|path|env`, `anfs report __sink`, the harnesses and `podman events` from its service's PATH. It is installed and run by core's `core/anfsd` package; a person
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `approvals/`, `policy/`). It runs `wsm ls
+--json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, and to
+land `git`, `ppm install` and `anfs report close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
+with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
 
 ## Build and test
