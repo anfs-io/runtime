@@ -93,7 +93,14 @@ inbox answer` (core's `anfs inbox`, the ui through its grant) refuses inside a r
 the run's process group or session, a process below it), asks at the terminal for what needs one,
 writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
 `approval.given`/`.refused` with that actor, and acts. An `approval.*` line in any spool is a
-record, never an answer. `anfsd inbox request merge|install|push --job J` records a request for a
+record, never an answer. With `--wait SECONDS` (core's `anfs inbox approve|refuse` passes 60)
+`anfsd inbox answer` then reads the record until anfsd **settled** it and prints what happened per
+step (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-…`, the
+failure and its `step.log`), what is left by hand, and what follows (the next approval and its id,
+or the run's end); exit 1 when a step failed or expired. The record carries this for it:
+`closed` (the report close's outcome), `next_id` (the approval requested after it), `skipped`
+(the run's steps skipped after it) and `settled` (written last, once the step is performed and the
+next step requested or the run ended). `anfsd inbox request merge|install|push --job J` records a request for a
 job worked in by hand (the person's, host scope). Unhandled dispatch work (a run rejected for
 stale, loop, queue or rate, or one held) can be dismissed through the same path
 (`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
@@ -150,9 +157,9 @@ anfsd render HARNESS                      a run's output as text (anfs agents lo
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
                    a spool file's scope and month too; exit 1 on an invalid line (anfs events validate)
 anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
-                   [--reason T] [--through install|push] [-y] [--json]
+                   [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]
                                           an answer through the inbox path (anfs inbox); 77 when it
-                                          needs a terminal and has none
+                                          needs a terminal and has none; --wait: what it led to
 anfsd inbox request merge|install|push --job J [--repo R]... [--json]
                                           a request for a job worked in by hand (anfs inbox request)
 anfsd version

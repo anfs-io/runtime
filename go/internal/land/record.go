@@ -110,6 +110,16 @@ type Approval struct {
 	Detail      string  `json:"detail,omitempty"`
 	Result      string  `json:"result,omitempty"` // done
 	Event       string  `json:"event,omitempty"`  // the approval.requested event's id
+
+	// What the answer led to, for anfs inbox approve|refuse to report (agents/04 feedback):
+	// Closed the report close's outcome ("closed r-1", or what failed); NextID the approval
+	// requested after this one (the run's next step); Skipped the run's steps skipped after it;
+	// Settled when anfsd finished acting on the answer (this step, and the next step requested
+	// or the run ended), written last
+	Closed  string   `json:"closed,omitempty"`
+	NextID  string   `json:"next_id,omitempty"`
+	Skipped []string `json:"skipped,omitempty"`
+	Settled string   `json:"settled,omitempty"`
 }
 
 // Last8 is the id's last 8 characters (what anfs inbox shows and takes).

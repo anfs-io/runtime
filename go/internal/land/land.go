@@ -432,6 +432,7 @@ func (l *Lander) next(a *Approval) {
 			b.Packages, b.ByHand = l.installs(a.Repos)
 			if len(b.Packages) == 0 {
 				l.Runs.LandNote(a.Run, func(r *supervise.Record) { r.Skipped = append(r.Skipped, step) })
+				a.Skipped = append(a.Skipped, step+": skipped (the merge changes no installed package)")
 				l.logf("run %s: install skipped: the merge changes no installed package", a.Run)
 				continue
 			}
@@ -453,6 +454,7 @@ func (l *Lander) next(a *Approval) {
 			}
 			if len(b.Repos) == 0 {
 				l.Runs.LandNote(a.Run, func(r *supervise.Record) { r.Skipped = append(r.Skipped, step) })
+				a.Skipped = append(a.Skipped, step+": skipped (no repo has a remote origin)")
 				continue
 			}
 			b.Terminal = b.Policy == space.PolicyPerson
@@ -460,7 +462,9 @@ func (l *Lander) next(a *Approval) {
 			l.logf("run %s: land step %q unknown, skipped", a.Run, step)
 			continue
 		}
+		a.NextID = b.ID
 		if err := l.request(b); err != nil {
+			a.NextID = ""
 			l.logf("run %s: %s not requested: %v", a.Run, step, err)
 			l.Runs.LandEnd(a.Run, supervise.Failed, step, "not requested: "+err.Error(), "")
 		}
@@ -578,6 +582,7 @@ func (l *Lander) refuse(a *Approval, ans *Answer) {
 	if a.Run != "" && l.Runs != nil {
 		l.Runs.LandEnd(a.Run, supervise.Canceled, "refused", a.Reason, ans.Actor)
 	}
+	l.settle(a)
 }
 
 // expire: what was asked no longer holds (moved, diverged, gone, canceled, superseded)
@@ -586,6 +591,7 @@ func (l *Lander) expire(a *Approval, reason, detail string) {
 	l.Store.Save(a)
 	l.emit(a, "approval.expired", nil, map[string]string{"reason": reason, "detail": a.Detail})
 	l.logf("approval %s: %s expired (%s)", a.ID, a.Step, reason)
+	defer l.settle(a)
 	if a.Run == "" || l.Runs == nil {
 		return
 	}
@@ -606,6 +612,7 @@ func (l *Lander) fail(a *Approval, reason, detail string) {
 	if a.Run != "" && l.Runs != nil {
 		l.Runs.LandEnd(a.Run, supervise.Failed, a.Step, detail, "")
 	}
+	l.settle(a)
 }
 
 // check: why a requested approval no longer holds, or ""

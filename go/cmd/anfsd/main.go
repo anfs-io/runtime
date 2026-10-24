@@ -77,10 +77,13 @@ Usage:
                      lines' scope and month; noncanonical is said, not failed.
                      Exit 1 when a line is invalid
   anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE]
-              [--via cli|ui] [--reason T] [--through install|push] [-y] [--json]
+              [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS]
+              [-y] [--json]
                      an answer, through the inbox path (anfs inbox): refused inside a
                      run; policy, a person's push and --through push are typed back
-                     at the terminal (77 without one); answer.json, then SIGUSR1
+                     at the terminal (77 without one); answer.json, then SIGUSR1.
+                     --wait: until anfsd settled it, then what it led to per step
+                     (exit 1 when a step failed or expired)
   anfsd inbox request merge|install|push --job J [--repo R]... [--json]
                      a step for a job worked in by hand: recorded and requested,
                      the person's to answer

@@ -191,3 +191,114 @@ func TestInboxRequest(t *testing.T) {
 		t.Errorf("install: %d %s", c, e)
 	}
 }
+
+// anfsd inbox answer --wait: the answer sent, then what anfsd recorded once it settled: per step
+// (merged, installed, by hand, closed), what follows (the next approval and its id), the run's
+// end; exit 1 when a step failed (its log named); still running past the wait says so. A
+// stand-in anfsd (SIGUSR1 ignored) and the records written here as anfsd would.
+func TestInboxAnswerWait(t *testing.T) {
+	_, state := inboxHome(t)
+	store := land.Store{Dir: filepath.Join(state, "approvals")}
+	runs := supervise.Store{Dir: filepath.Join(state, "runs")}
+	stand := exec.Command("sh", "-c", `trap "" USR1; sleep 30`)
+	if err := stand.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer stand.Process.Kill()
+	os.MkdirAll(state, 0o700)
+	os.WriteFile(filepath.Join(state, "anfsd.pid"), []byte(strconv.Itoa(stand.Process.Pid)+"\n"), 0o600)
+	waitTick = 20 * time.Millisecond
+
+	run := &supervise.Record{ID: supervise.NewID(), Rule: "fix", State: supervise.AuthRequired}
+	runs.Save(run)
+	base, head := "f98e452aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "6d5753bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	m := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: run.ID, Policy: "person",
+		Repos: []land.Repo{{Name: "core", Base: base, Head: head, Commits: 2}}, ByHand: []string{"ppm install core/anfsd -y (it restarts anfsd under anfsd: by hand)"}}
+	store.Save(m)
+	// anfsd, when the answer comes: merged, the install requested, settled
+	inst := &land.Approval{ID: supervise.NewID(), Step: "install", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: run.ID,
+		Packages: []string{"core/pcm"}}
+	go func() {
+		for i := 0; i < 200; i++ {
+			if _, err := os.Stat(store.AnswerFile(m.ID)); err == nil {
+				time.Sleep(100 * time.Millisecond)
+				store.Save(inst)
+				m.State, m.Result, m.NextID, m.Settled = land.Done, "core=f98e452..6d5753b", inst.ID, "now"
+				m.Repos[0].Result = "f98e452..6d5753b"
+				store.Save(m)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	c, out, e := inbox("answer", m.Last8(), "approve", "--wait", "5")
+	want := "merged core f98e452..6d5753b (fast-forward)\nby hand: ppm install core/anfsd -y (it restarts anfsd under anfsd: by hand)\n" +
+		"next: install core/pcm waits for you: anfs inbox show " + inst.Last8() + "; anfs inbox approve " + inst.Last8() + "\n"
+	if c != 0 || out != want || strings.Contains(e, "\r") {
+		t.Errorf("%d\n%s\nwant\n%s\nstderr %q", c, out, want, e)
+	}
+
+	// the install fails: exit 1, the log named, the run's end
+	go func() {
+		for i := 0; i < 200; i++ {
+			if _, err := os.Stat(store.AnswerFile(inst.ID)); err == nil {
+				run.State, run.Detail = supervise.Failed, "ppm install core/pcm -y: boom"
+				runs.Save(run)
+				inst.State, inst.Detail, inst.Settled = land.Failed, "ppm install core/pcm -y: boom", "now"
+				store.Save(inst)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	c, out, _ = inbox("answer", inst.Last8(), "approve", "--wait", "5", "--json")
+	var j struct {
+		Status string   `json:"status"`
+		Failed bool     `json:"failed"`
+		Lines  []string `json:"lines"`
+	}
+	json.Unmarshal([]byte(out), &j)
+	if c != 1 || j.Status != "settled" || !j.Failed || len(j.Lines) != 3 || j.Lines[0] != "install failed: ppm install core/pcm -y: boom" ||
+		j.Lines[1] != "log: "+filepath.Join(store.ApprovalDir(inst.ID), "step.log") || j.Lines[2] != "run "+run.Last8()+" failed" {
+		t.Errorf("%d %s", c, out)
+	}
+
+	// nobody settles it: still running after the wait, how to check; exit 0
+	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host", Repos: []land.Repo{{Name: "core"}}}
+	store.Save(p)
+	c, out, _ = inbox("answer", p.Last8(), "approve", "--wait", "1")
+	if c != 0 || !strings.HasPrefix(out, "still running after 1s: the answer of merge "+p.Last8()+" (anfs inbox show "+p.Last8()+"; anfs bus logs anfsd") {
+		t.Errorf("%d %s", c, out)
+	}
+
+	// refused: said, the run canceled
+	run2 := &supervise.Record{ID: supervise.NewID(), Rule: "fix", State: supervise.AuthRequired}
+	runs.Save(run2)
+	r := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: run2.ID}
+	store.Save(r)
+	go func() {
+		for i := 0; i < 200; i++ {
+			if _, err := os.Stat(store.AnswerFile(r.ID)); err == nil {
+				run2.State = supervise.Canceled
+				runs.Save(run2)
+				r.State, r.Reason, r.Settled = land.Refused, "not now", "now"
+				store.Save(r)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	c, out, _ = inbox("answer", r.Last8(), "refuse", "--reason", "not now", "--wait", "5")
+	if want := "refused merge " + r.Last8() + ": not now\nrun " + run2.Last8() + " canceled\n"; c != 0 || out != want {
+		t.Errorf("%d %q want %q", c, out, want)
+	}
+
+	// anfsd not running: no wait, the answer recorded for its start
+	stand.Process.Kill()
+	stand.Wait()
+	q := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host"}
+	store.Save(q)
+	if c, out, e := inbox("answer", q.Last8(), "approve", "--wait", "5"); c != 0 || out != "" || !strings.Contains(e, "anfsd is not running") {
+		t.Errorf("%d %q %q", c, out, e)
+	}
+}

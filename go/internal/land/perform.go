@@ -53,16 +53,17 @@ func (l *Lander) perform(a *Approval) {
 	if len(a.Close) > 0 {
 		o, cerr := l.run(log, a.Close)
 		if cerr != nil {
-			result += "; " + strings.Join(a.Close[:3], " ") + " failed: " + strings.TrimSpace(lastOf(o, cerr))
+			a.Closed = strings.Join(a.Close[:3], " ") + " failed: " + strings.TrimSpace(lastOf(o, cerr))
 		} else {
-			result += "; closed " + a.Report
+			a.Closed = "closed " + a.Report
 		}
+		result += "; " + a.Closed
 	}
 	fmt.Fprintf(log, "done: %s\n", result)
 	l.finishDone(a, result)
 }
 
-// finishDone: approval.done, the run's step landed, its next step
+// finishDone: approval.done, the run's step landed, its next step; then settled
 func (l *Lander) finishDone(a *Approval, result string) {
 	a.State, a.Result, a.Ended = Done, result, now()
 	l.Store.Save(a)
@@ -72,6 +73,13 @@ func (l *Lander) finishDone(a *Approval, result string) {
 		l.Runs.LandNote(a.Run, func(r *supervise.Record) { r.Landed = append(r.Landed, a.Step) })
 		l.next(a)
 	}
+	l.settle(a)
+}
+
+// settle: anfsd is done with what the answer to a led to (written last: anfs inbox waits for it)
+func (l *Lander) settle(a *Approval) {
+	a.Settled = now()
+	l.Store.Save(a)
 }
 
 // run one command into the step's log; its output, and an error naming it

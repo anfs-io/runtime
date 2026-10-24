@@ -294,8 +294,14 @@ func TestMergeThenInstall(t *testing.T) {
 	if calls := r.f.Calls("anfs"); strings.Contains(strings.Join(calls, "\n"), "report close") {
 		t.Errorf("closed after the merge: %v", calls)
 	}
+	if mm, _ := r.l.Store.Load(m.ID); mm.NextID != i.ID || mm.Settled == "" || mm.Repos[0].Result != base[:7]+".."+head[:7] {
+		t.Errorf("the merge's outcome: next %q settled %q %+v", mm.NextID, mm.Settled, mm.Repos)
+	}
 	r.answer(i, "approve", false)
 	done := r.waitRun(rc.ID, supervise.Completed, "")
+	if ii, _ := r.l.Store.Load(i.ID); ii.Closed != "closed r-1" || ii.Settled == "" || ii.NextID != "" {
+		t.Errorf("the install's outcome: closed %q settled %q next %q", ii.Closed, ii.Settled, ii.NextID)
+	}
 	if strings.Join(done.Landed, ",") != "merge,install" || len(done.Approvals) != 2 {
 		t.Errorf("%+v", done)
 	}
@@ -338,6 +344,9 @@ func TestAutoAndSkippedInstall(t *testing.T) {
 	}
 	ev := r.evs("step", "via", "actor", "landed", "skipped")
 	has(t, ev, "approval.given actor=anfsd step=merge via=auto", "run.completed actor=anfsd landed=merge skipped=install")
+	if m := r.approval(rc.ID, "merge"); strings.Join(m.Skipped, "|") != "install: skipped (the merge changes no installed package)" || m.Settled == "" || m.Closed != "closed r-1" {
+		t.Errorf("skipped %q settled %q closed %q", m.Skipped, m.Settled, m.Closed)
+	}
 	hasNo(t, ev, "run.auth-required")
 	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "report close r-1 --commit "+head+" --source core") {
 		t.Errorf("not closed after the merge: %v", calls)
@@ -407,6 +416,9 @@ func TestRefused(t *testing.T) {
 		t.Error("the job went")
 	}
 	has(t, r.evs("actor", "reason", "by"), "approval.refused actor=shell:person reason=not this way", "run.canceled actor=anfsd by=shell:person reason=refused")
+	if a := r.approval(rc.ID, "merge"); a.Settled == "" {
+		t.Error("refused, not settled")
+	}
 }
 
 // expiry, never by time: the head moved, main diverged, the job gone, the run stopped
@@ -796,6 +808,9 @@ func TestRequestManual(t *testing.T) {
 		t.Errorf("push without a remote: %v", err)
 	}
 	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=host step=merge", "approval.done actor=anfsd scope=host step=merge")
+	if b, _ := r.l.Store.Load(a.ID); b.Settled == "" {
+		t.Error("not settled")
+	}
 }
 
 // unhandled work: a dismissal from the inbox is inbox.dismissed with the answerer; a held run is

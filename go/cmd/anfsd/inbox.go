@@ -156,23 +156,43 @@ func atTerminal(what, last8 string, yes bool, stderr io.Writer) (int, bool) {
 	return 0, true
 }
 
-// wake anfsd (SIGUSR1) when it runs; whether it was told
-func wakeAnfsd(cfg *config.Config) bool {
+// anfsd's pid from its pid file, 0 when there is none
+func anfsdPid(cfg *config.Config) int {
 	b, err := os.ReadFile(filepath.Join(cfg.Paths.State, "anfsd.pid"))
 	if err != nil {
-		return false
+		return 0
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
 	if err != nil || pid <= 1 {
-		return false
+		return 0
 	}
-	return syscall.Kill(pid, syscall.SIGUSR1) == nil
+	return pid
+}
+
+// anfsdRuns: its pid file names a live process
+func anfsdRuns(cfg *config.Config) bool {
+	pid := anfsdPid(cfg)
+	return pid > 0 && syscall.Kill(pid, 0) == nil
+}
+
+// wake anfsd (SIGUSR1) when it runs; whether it was told
+func wakeAnfsd(cfg *config.Config) bool {
+	pid := anfsdPid(cfg)
+	return pid > 0 && syscall.Kill(pid, syscall.SIGUSR1) == nil
 }
 
 func answerCmd(args []string, stdout, stderr io.Writer) int {
-	o, err := parseOpts(args, []string{"--json", "-y", "--yes"}, []string{"--actor", "--as", "--via", "--reason", "--through"})
+	o, err := parseOpts(args, []string{"--json", "-y", "--yes"}, []string{"--actor", "--as", "--via", "--reason", "--through", "--wait"})
+	var wait time.Duration
+	if err == nil && o.value("--wait") != "" {
+		n, aerr := strconv.Atoi(o.value("--wait"))
+		if aerr != nil || n < 0 {
+			err = fmt.Errorf("--wait takes seconds")
+		}
+		wait = time.Duration(n) * time.Second
+	}
 	if err != nil || len(o.rest) != 2 {
-		fmt.Fprintln(stderr, "anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui] [--reason T] [--through install|push] [-y] [--json]")
+		fmt.Fprintln(stderr, "anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]")
 		return exitUsage
 	}
 	id, verb := o.rest[0], o.rest[1]
@@ -240,7 +260,7 @@ func answerCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
 		return 1
 	}
-	return said(cfg, a.ID, verb, o.flags["--json"], stdout, stderr)
+	return report(cfg, store, runs, a.ID, verb, wait, o.flags["--json"], stdout, stderr)
 }
 
 func said(cfg *config.Config, id, verb string, asJSON bool, stdout, stderr io.Writer) int {
