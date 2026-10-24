@@ -99,6 +99,16 @@ stale, loop, queue or rate, or one held) can be dismissed through the same path
 (`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
 held for the rate is released from that hold).
 
+**The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
+the person per space, so a Claude session's prompt hook (core's `lib/anfs/claude/hook`) can show
+one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs-dev",
+"approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge core +3 (r-1)","install core/pcm"]}}}`
+(compact, keys in that order; the first two items, oldest first, as `anfs inbox ls`'s STEP and
+WHAT; a request with no space under `host`; a space with nothing waiting left out). anfsd rewrites
+it (temp file, rename) half a second after any approval or run record is saved and after each
+answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
+the records stay the inbox (`anfs inbox` reads them).
+
 **A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
 filters; its queued and held runs end `run.canceled by=dispatcher:none` at the reload, working
@@ -135,7 +145,7 @@ anfsd version
 
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `approvals/`, `policy/`). It runs `wsm ls
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `approvals/`, `policy/`, `inbox/summary.json`). It runs `wsm ls
 --json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, and to
 land `git`, `ppm install` and `anfs report close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person

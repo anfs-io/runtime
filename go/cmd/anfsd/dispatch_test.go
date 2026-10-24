@@ -25,6 +25,9 @@ import (
 
 const spaceYML = `id: abcde23456
 ---
+# 06b: a space with an interactive coordinator; its runs still load no settings file (match's
+# command keeps --setting-sources=), and anfsd does not read the key
+coordinator: {harness: claude, wake: [report.filed, approval.requested], arm: hooks}
 access:
   - {path: ~/notes, mode: write}
 agents:

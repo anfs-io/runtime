@@ -38,7 +38,8 @@ go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, 
                              lander, a landing run's states (land.go)
 go/internal/land             04: approvals (approvals/<id>/), requests, auto, the answers (answer.json,
                              SIGUSR1), performing merge/install/push with fixed argv, expiry, the
-                             restart; the policy in force per space (policy/<id>.json); dismissals
+                             restart; the policy in force per space (policy/<id>.json); dismissals;
+                             06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
 go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event
