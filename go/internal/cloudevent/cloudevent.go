@@ -616,3 +616,6 @@ func idMillis(u uuid.UUID) int64 {
 
 // ValidActor says whether s is an actor the profile takes (<kind>[:<name>], at most 128 bytes).
 func ValidActor(s string) bool { return actorRE.MatchString(s) && len(s) <= 128 }
+
+// ValidSpaceID says whether s is a space id (a scope other than host).
+func ValidSpaceID(s string) bool { return spaceRE.MatchString(s) }

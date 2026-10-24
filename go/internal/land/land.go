@@ -476,8 +476,9 @@ func (l *Lander) next(a *Approval) {
 // RequestManual is anfs inbox request: a step for a job a session worked in by hand, with no run,
 // no rule and no verify:, always the person's. merge: the job's repos (or those named) with
 // commits; install: the installed packages the job's branches change since they were cut; push:
-// the origins' main as it is now.
-func (l *Lander) RequestManual(step, job string, names []string, by string) (*Approval, error) {
+// the origins' main as it is now. Its events are in the space the request was made from (sid and
+// spath, the requester's space: its coordinator hears the outcome), else the host's ("").
+func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath string) (*Approval, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	o, err := l.out(time.Minute, "", "anfs", "work", "path", job)
@@ -497,6 +498,12 @@ func (l *Lander) RequestManual(step, job string, names []string, by string) (*Ap
 	}
 	a := &Approval{ID: newID(), Step: step, Space: "host", SpaceID: "host", Job: job, JobDir: dir, RequestedBy: by,
 		Policy: space.PolicyPerson + " (a request: anfs inbox request)"}
+	if sid != "" && sid != "host" {
+		a.SpaceID, a.Space = sid, spath
+		if a.Space == "" {
+			a.Space = sid
+		}
+	}
 	switch step {
 	case space.StepMerge:
 		if err := l.mergeRepos(a, repos, names); err != nil {

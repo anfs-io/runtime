@@ -320,9 +320,13 @@ func dismiss(cfg *config.Config, runs supervise.Store, q string, ans *land.Answe
 }
 
 func requestCmd(args []string, stdout, stderr io.Writer) int {
-	o, err := parseOpts(args, []string{"--json"}, []string{"--job", "--repo", "--actor"})
+	o, err := parseOpts(args, []string{"--json"}, []string{"--job", "--repo", "--actor", "--space", "--space-path"})
 	if err != nil || len(o.rest) != 1 || o.value("--job") == "" {
-		fmt.Fprintln(stderr, "anfsd inbox request merge|install|push --job J [--repo R]... [--actor A] [--json]")
+		fmt.Fprintln(stderr, "anfsd inbox request merge|install|push --job J [--repo R]... [--actor A] [--space ID [--space-path P]] [--json]")
+		return exitUsage
+	}
+	if sid := o.value("--space"); sid != "" && !cloudevent.ValidSpaceID(sid) {
+		fmt.Fprintf(stderr, "anfsd inbox: --space %q: a space id\n", sid)
 		return exitUsage
 	}
 	cfg, store, runs, err := inboxPaths()
@@ -341,7 +345,7 @@ func requestCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	l := &land.Lander{Store: store, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events, RunStore: runs,
 		Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled}
-	a, err := l.RequestManual(o.rest[0], o.value("--job"), o.values["--repo"], ans.Actor)
+	a, err := l.RequestManual(o.rest[0], o.value("--job"), o.values["--repo"], ans.Actor, o.value("--space"), o.value("--space-path"))
 	if err != nil {
 		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
 		return 1
@@ -351,7 +355,7 @@ func requestCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, string(b))
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s: %s of %s requested (anfs inbox show %s)\n", a.Last8(), a.Step, a.Job, a.Last8())
+	fmt.Fprintf(stdout, "%s: %s of %s requested in %s (anfs inbox show %s)\n", a.Last8(), a.Step, a.Job, a.Space, a.Last8())
 	return 0
 }
 

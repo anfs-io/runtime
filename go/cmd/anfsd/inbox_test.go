@@ -190,6 +190,19 @@ func TestInboxRequest(t *testing.T) {
 	if c, _, e := inbox("request", "install", "--job", "hand-1"); c != 1 || !strings.Contains(e, "changes no installed package") {
 		t.Errorf("install: %d %s", c, e)
 	}
+	// from a space: recorded in it, its events there
+	if c, _, _ := inbox("request", "merge", "--job", "hand-1", "--space", "Not/an-id"); c != 64 {
+		t.Errorf("a bad space id: %d", c)
+	}
+	os.RemoveAll(filepath.Join(state, "approvals"))
+	c, out, e = inbox("request", "merge", "--job", "hand-1", "--space", "abcde23456", "--space-path", "anfs-dev")
+	if c != 0 || !strings.Contains(out, "requested in anfs-dev") {
+		t.Fatalf("%d %s %s", c, out, e)
+	}
+	b, _ = os.ReadFile(filepath.Join(f.Home, ".local/state/anfs/events/abcde23456", time.Now().UTC().Format("2006-01")+".jsonl"))
+	if !strings.Contains(string(b), `"type":"io.anfs.approval.requested"`) || !strings.Contains(string(b), `"spacepath":"anfs-dev"`) {
+		t.Errorf("%s", b)
+	}
 }
 
 // anfsd inbox answer --wait: the answer sent, then what anfsd recorded once it settled: per step

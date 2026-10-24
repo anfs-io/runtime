@@ -84,9 +84,10 @@ Usage:
                      at the terminal (77 without one); answer.json, then SIGUSR1.
                      --wait: until anfsd settled it, then what it led to per step
                      (exit 1 when a step failed or expired)
-  anfsd inbox request merge|install|push --job J [--repo R]... [--json]
+  anfsd inbox request merge|install|push --job J [--repo R]... [--space ID
+              [--space-path P]] [--json]
                      a step for a job worked in by hand: recorded and requested,
-                     the person's to answer
+                     the person's to answer; its events in that space (else host)
   anfsd render HARNESS
                      a run's out.log on stdin as text (anfs agents logs)
   anfsd version      print the version

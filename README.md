@@ -100,8 +100,10 @@ failure and its `step.log`), what is left by hand, and what follows (the next ap
 or the run's end); exit 1 when a step failed or expired. The record carries this for it:
 `closed` (the report close's outcome), `next_id` (the approval requested after it), `skipped`
 (the run's steps skipped after it) and `settled` (written last, once the step is performed and the
-next step requested or the run ended). `anfsd inbox request merge|install|push --job J` records a request for a
-job worked in by hand (the person's, host scope). Unhandled dispatch work (a run rejected for
+next step requested or the run ended). `anfsd inbox request merge|install|push --job J [--space
+ID --space-path P]` records a request for a job worked in by hand (the person's), in the space it
+was asked from (core passes the space at `.`; its coordinator hears the outcome), else the host
+scope. Unhandled dispatch work (a run rejected for
 stale, loop, queue or rate, or one held) can be dismissed through the same path
 (`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
 held for the rate is released from that hold).
@@ -160,7 +162,7 @@ anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [
                    [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]
                                           an answer through the inbox path (anfs inbox); 77 when it
                                           needs a terminal and has none; --wait: what it led to
-anfsd inbox request merge|install|push --job J [--repo R]... [--json]
+anfsd inbox request merge|install|push --job J [--repo R]... [--space ID [--space-path P]] [--json]
                                           a request for a job worked in by hand (anfs inbox request)
 anfsd version
 ```

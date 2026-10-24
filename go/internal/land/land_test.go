@@ -771,7 +771,7 @@ func TestRequestManual(t *testing.T) {
 	r := newRig(t)
 	core := r.origin("core", "pcm")
 	r.start()
-	if _, err := r.l.RequestManual("merge", "nope", nil, "shell:t"); err == nil {
+	if _, err := r.l.RequestManual("merge", "nope", nil, "shell:t", "", ""); err == nil {
 		t.Error("no job")
 	}
 	// a job with a commit, made by the fake anfs
@@ -782,10 +782,10 @@ func TestRequestManual(t *testing.T) {
 	wt := filepath.Join(r.f.Work, "hand-1", "core")
 	os.WriteFile(filepath.Join(wt, "packages", "pcm", "bin"), []byte("new\n"), 0o644)
 	gitIn(t, wt, "commit", "-q", "-am", "by hand")
-	if _, err := r.l.RequestManual("install", "hand-1", nil, "shell:t"); err != nil {
+	if _, err := r.l.RequestManual("install", "hand-1", nil, "shell:t", "", ""); err != nil {
 		t.Errorf("install: %v", err)
 	}
-	a, err := r.l.RequestManual("merge", "hand-1", nil, "claude:5a52abcd")
+	a, err := r.l.RequestManual("merge", "hand-1", nil, "claude:5a52abcd", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -804,12 +804,38 @@ func TestRequestManual(t *testing.T) {
 	if gitIn(t, core, "rev-parse", "main") != gitIn(t, core, "rev-parse", "hand-1") {
 		t.Error("not merged")
 	}
-	if _, err := r.l.RequestManual("push", "hand-1", nil, "shell:t"); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
+	if _, err := r.l.RequestManual("push", "hand-1", nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
 		t.Errorf("push without a remote: %v", err)
 	}
 	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=host step=merge", "approval.done actor=anfsd scope=host step=merge")
 	if b, _ := r.l.Store.Load(a.ID); b.Settled == "" {
 		t.Error("not settled")
+	}
+	// made from a space (the requester's): its events in that space, the space's path on them
+	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "more by hand")
+	s, err := r.l.RequestManual("merge", "hand-1", nil, "claude:5a52abcd", sid, "anfs-dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Space != "anfs-dev" || s.SpaceID != sid {
+		t.Errorf("%s %s", s.Space, s.SpaceID)
+	}
+	r.answer(s, "refuse", false)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if b, _ := r.l.Store.Load(s.ID); b.Settled != "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not settled\n%s", r.logs)
+		}
+	}
+	has(t, r.evs("step", "scope"), "approval.requested scope="+sid+" step=merge", "approval.refused scope="+sid+" step=merge")
+	files, _ := filepath.Glob(filepath.Join(r.events, sid, "*.jsonl"))
+	if len(files) == 0 {
+		t.Fatal("no events in the space")
+	}
+	if b, _ := os.ReadFile(files[0]); !strings.Contains(string(b), `"spacepath":"anfs-dev"`) {
+		t.Errorf("no spacepath: %s", b)
 	}
 }
 
