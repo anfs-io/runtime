@@ -64,6 +64,10 @@ func TestOutcomeFixedLands(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	hasNo(t, r.evs(), "run.resolved")
+	// the footer of a land: rule asks for the verdict line
+	if st := r.f.Starts(); len(st) != 1 || !strings.Contains(st[0].Argv[len(st[0].Argv)-1], "Your answer's last line is the verdict: `VERDICT: fixed | already-fixed | not-a-bug | needs-decision: <one-line reason>`") {
+		t.Errorf("no verdict in the footer: %+v", st)
+	}
 }
 
 // verify: fails the first time: run.failed reason=verify, then one redispatch by anfsd, the
