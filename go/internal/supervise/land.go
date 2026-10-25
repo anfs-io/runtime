@@ -20,17 +20,22 @@ import (
 // then hands the run to the Lander, which requests the first step's approval (run.auth-required:
 // the run holds no slot) and performs each step given (run.working, data step). The Lander ends
 // the run through LandEnd: completed (every step done or skipped, data landed), canceled (a step
-// refused, or anfs agents stop), failed (reason verify, merge, install, push, expired). While the
+// refused, or anfs agents stop), failed (reason merge, install, push, expired). A failed verify:
+// is run.failed reason=verify, then its outcome (outcome.go). While the
 // harness has ended and the run is not, its record says working with a step, or auth-required;
 // such a record is never adopted as a process.
 
-// Lander is what takes a run over after its verify: passed (internal/land).
+// Lander is what takes a run over after its verify: passed (internal/land), and closes a run's
+// report for its verdict (already-fixed, not-a-bug: the reason, and the commit when it names one
+// in a source of the job): what it did, or why not.
 type Lander interface {
 	Hand(r *Record) error
+	CloseReport(r *Record, reason, commit string) (string, error)
 }
 
-// complete: a run whose harness exited 0. Without land: (or no lander, or no commits) it is
-// completed as in 02b; else verify:, then the hand-over.
+// complete: a run whose harness exited 0. Without land: (or no lander) it is completed as in
+// 02b; else its verdict, and with commits and fixed verify:, then the hand-over; anything else
+// is resolved (outcome.go).
 func (s *Supervisor) complete(r *Record, exit *int) {
 	if len(r.Land) == 0 || s.Lander == nil {
 		s.end(r, Completed, "", "", exit, "")
@@ -47,16 +52,17 @@ func (s *Supervisor) complete(r *Record, exit *int) {
 	for _, n := range r.Commits {
 		any = any || n > 0
 	}
-	if !any {
-		// nothing to land: completed as a run without land:
-		s.end(r, Completed, "", "", exit, "")
+	verdictOf(r, any)
+	if !any || r.Verdict != VerdictFixed {
+		// nothing to land, or the agent says it is not landed work: the outcome (outcome.go)
+		s.resolve(r, exit, any)
 		return
 	}
 	r.Step = "verify"
 	s.save(r)
 	s.emit(r, "run.working", map[string]string{"rule": r.Rule, "job": r.Job, "step": "verify"})
 	if ok, detail := s.verify(r); !ok {
-		s.end(r, Failed, "verify", detail, exit, "")
+		s.verifyFailed(r, exit, detail, false)
 		return
 	}
 	if err := s.Lander.Hand(r); err != nil {
@@ -259,6 +265,10 @@ func (s *Supervisor) LandEnd(id, state, reason, detail, by string) error {
 		}
 		if len(r.Skipped) > 0 {
 			data["skipped"] = strings.Join(r.Skipped, ",")
+		}
+		if r.Verdict != "" {
+			data["verdict"] = r.Verdict
+			data["verdict_reason"] = harness.Cut(r.VerdictReason, 300)
 		}
 	case Failed:
 		data["reason"] = reason

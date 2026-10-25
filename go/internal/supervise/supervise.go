@@ -51,6 +51,9 @@ type Supervisor struct {
 	// Lander takes a run whose rule has land: once its harness exited 0 with commits and its
 	// verify: passed (04); nil: such a run completes as one without land:
 	Lander Lander
+	// Redispatch is the dispatcher's: a verify: that failed for the first time is redispatched
+	// through it (outcome.go); nil: such a run goes to the inbox
+	Redispatch RedispatchFunc
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -63,6 +66,7 @@ type Supervisor struct {
 	byEvent map[string]string      // <rule key>|<event id> -> run id (any record: Seen)
 	handled map[string]bool        // <rule key>|<event id> with a run not rejected for queue or rate
 	unended map[string]bool        // <rule key>|<event id> with a run not ended
+	auto    map[string]bool        // <rule key>|<event id> with a run anfsd redispatched (outcome.go)
 	starts  map[string][]time.Time // rule key -> runs entering the queue (rate:)
 	held    map[string][]*Record   // rule key -> runs held for its rate or its role's queue, oldest first
 	timers  map[string]*time.Timer // rule key -> the rate timer while it holds runs
@@ -121,6 +125,7 @@ func (s *Supervisor) Open() error {
 	s.running, s.conc, s.adopted = map[string]int{}, map[string]int{}, map[string]*adoptee{}
 	s.byEvent, s.starts, s.runsOf = map[string]string{}, map[string][]time.Time{}, map[string]map[string]bool{}
 	s.handled, s.unended, s.held, s.timers = map[string]bool{}, map[string]bool{}, map[string][]*Record{}, map[string]*time.Timer{}
+	s.auto = map[string]bool{}
 	s.queue = nil
 	s.wake = make(chan struct{}, 1)
 	s.working, s.ended, s.landing, s.ingest = nil, nil, nil, map[string]*ingester{}
@@ -186,7 +191,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 	// lander's (its approval says how far it got)
 	for _, r := range s.landing {
 		if r.Step == "verify" {
-			s.end(r, Failed, "verify", "interrupted: anfsd stopped while it ran", r.Exit, "")
+			s.verifyFailed(r, r.Exit, "interrupted: anfsd stopped while it ran", true)
 		}
 	}
 	s.landing = nil
@@ -211,6 +216,9 @@ func (s *Supervisor) index(r *Record) {
 	}
 	if !Ended(r.State) {
 		s.unended[k] = true
+	}
+	if r.RedispatchBy == AutoBy {
+		s.auto[k] = true
 	}
 	// rate: counts a run when it entered the queue (a record from before 02d: when submitted)
 	when := r.Queued
@@ -370,6 +378,7 @@ func (s *Supervisor) SetConcurrency(spaceID, role string, n int) {
 // The dispatcher acks the event after this.
 func (s *Supervisor) Submit(r *Record, eventLine []byte, prompt, detail string) error {
 	r.State, r.Submitted, r.Attempt = Submitted, now(), 1
+	s.inheritJob(r)
 	if r.Held != "" {
 		r.HeldSince = r.Submitted
 	} else {
@@ -399,6 +408,23 @@ func (s *Supervisor) Submit(r *Record, eventLine []byte, prompt, detail string) 
 	s.emit(r, "run.submitted", data)
 	s.signal()
 	return nil
+}
+
+// inheritJob: a redispatched run continues in the job the rule's last run of the event made (a
+// verify: that failed, a needs-decision: its commits and notes stay), when it is the same job
+func (s *Supervisor) inheritJob(r *Record) {
+	if r.RedispatchBy == "" || r.Job == "" {
+		return
+	}
+	s.mu.Lock()
+	prev := s.byEvent[r.ruleKey()+"|"+r.Event]
+	s.mu.Unlock()
+	if prev == "" {
+		return
+	}
+	if p, err := s.Store.Load(prev); err == nil && p.Job == r.Job && p.JobMade {
+		r.JobMade = true
+	}
 }
 
 // Reject records a run that is not started (stale, rate, queue, loop) and emits run.rejected.
@@ -836,6 +862,13 @@ func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by 
 		data["summary"] = r.Summary
 		// the run usage (anfs-io/events REGISTRY.md): what the harness reports, the model else the rule's
 		harness.UsageOf(r.Harness, out).Data(data, r.Model)
+		if r.Verdict != "" {
+			data["verdict"] = r.Verdict
+			data["verdict_reason"] = harness.Cut(r.VerdictReason, 300)
+		}
+		if r.Outcome != "" {
+			data["outcome"] = r.Outcome
+		}
 	case Failed:
 		// the usage when the harness got far enough to report it
 		if u := harness.UsageOf(r.Harness, s.output(r)); u.Known() {
@@ -1052,6 +1085,10 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string) strin
 	}
 	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENTS_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")
+	if len(r.Land) > 0 {
+		// the outcomes (outcome.go): what anfsd does next depends on it
+		b.WriteString("\nYour answer's last line is the verdict: `VERDICT: fixed | already-fixed | not-a-bug | needs-decision: <one-line reason>` (already-fixed: the commit that fixed it). fixed with commits is checked and landed; already-fixed and not-a-bug close the report; needs-decision puts your reason in front of the person.\n")
+	}
 	return b.String()
 }
 

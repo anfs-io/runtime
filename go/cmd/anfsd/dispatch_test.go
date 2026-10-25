@@ -184,7 +184,7 @@ func TestRenderCommand(t *testing.T) {
 }
 
 // anfsd run with a rule: a report.filed line in the spool is a run (the fake harness), and its
-// run.submitted, run.working, run.completed are in the spool and on the bus; the report sink got
+// run.submitted, run.working, run.completed, run.resolved are in the spool and on the bus; the report sink got
 // the report.filed; SIGTERM leaves anfsd with exit 0
 func TestRunDispatches(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
@@ -228,7 +228,8 @@ func TestRunDispatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the run.* on the bus
-	want := []string{"run.submitted", "run.working", "run.completed"}
+	// (a run of a rule with land: that ends with no commits and no verdict: the inbox's, outcomes)
+	want := []string{"run.submitted", "run.working", "run.completed", "run.resolved"}
 	var got []string
 	deadline = time.Now().Add(20 * time.Second)
 	for {
@@ -284,8 +285,8 @@ func TestRunDispatches(t *testing.T) {
 		n++
 	}
 	fh.Close()
-	if n != 4 {
-		t.Errorf("%d lines in the spool, want 4", n)
+	if n != 5 {
+		t.Errorf("%d lines in the spool, want 5", n)
 	}
 	cmd.Process.Signal(syscall.SIGTERM)
 	if err := cmd.Wait(); err != nil {

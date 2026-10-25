@@ -281,7 +281,8 @@ func said(cfg *config.Config, id, verb string, asJSON bool, stdout, stderr io.Wr
 	return 0
 }
 
-// dismiss: an unhandled run (rejected for stale, loop, queue or rate; or held) nobody will handle
+// dismiss: an unhandled run (rejected for stale, loop, queue or rate; held; an outcome in the
+// inbox: a verify: that failed again, needs-decision) nobody will handle
 func dismiss(cfg *config.Config, runs supervise.Store, q string, ans *land.Answer, asJSON bool, stdout, stderr io.Writer) int {
 	recs, _ := runs.All()
 	var r *supervise.Record
@@ -298,9 +299,7 @@ func dismiss(cfg *config.Config, runs supervise.Store, q string, ans *land.Answe
 		fmt.Fprintf(stderr, "anfs inbox: no unhandled item %s (anfs inbox ls)\n", q)
 		return 2
 	}
-	unhandled := (r.State == supervise.Rejected && (r.Reason == "stale" || r.Reason == "loop" || r.Reason == "queue" || r.Reason == "rate")) ||
-		(r.State == supervise.Submitted && r.Held != "")
-	if !unhandled {
+	if _, ok := r.Unhandled(); !ok {
 		fmt.Fprintf(stderr, "anfs inbox: run %s is %s: not unhandled work\n", r.Last8(), r.State)
 		return exitRefused
 	}

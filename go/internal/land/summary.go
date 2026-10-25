@@ -219,8 +219,8 @@ func approvalWhat(a *Approval) string {
 }
 
 // unhandled is anfs inbox ls's unhandled work (core's anfs-inbox, _ib_unhandled): per space, rule
-// and event the newest record, when it was rejected for stale, loop, queue or rate, or is still
-// held, and nobody dismissed it
+// and event the newest record, when it is unhandled (rejected for stale, loop, queue or rate,
+// still held, or an outcome in the inbox: Record.Unhandled) and nobody dismissed it
 func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
 	newest := map[string]*supervise.Record{}
 	var keys []string
@@ -237,13 +237,8 @@ func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
 	var out []pending
 	for _, k := range keys {
 		r := newest[k]
-		var what string
-		switch {
-		case r.State == supervise.Rejected && (r.Reason == "stale" || r.Reason == "loop" || r.Reason == "queue" || r.Reason == "rate"):
-			what = "(" + r.Reason + ")"
-		case r.State == supervise.Submitted && r.Held != "":
-			what = "(held: " + r.Held + ")"
-		default:
+		what, ok := r.Unhandled()
+		if !ok {
 			continue
 		}
 		if exists(DismissFile(rs, r.ID)) || exists(rs.RunDir(r.ID)+"/dismissed.json") {

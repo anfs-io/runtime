@@ -71,8 +71,8 @@ An event rejected for `queue` or `rate` is unhandled; `anfs agents redispatch` l
 **Landing** (agents/04): a rule may say which steps follow a run that ends with commits,
 `land: [merge, install]` (merge first; then install, push), and the check anfsd runs in the job
 first, `verify:` (an argv, templates allowed; required with `land:`). When the harness exits 0
-with commits, anfsd runs `verify:` (`run.working`, data `step: verify`); a failure is `run.failed
-reason=verify`, nothing requested. Then it records an **approval** for the merge
+with commits and the verdict fixed, anfsd runs `verify:` (`run.working`, data `step: verify`); a
+failure is `run.failed reason=verify`, nothing requested, then its outcome (below). Then it records an **approval** for the merge
 (`~/.local/state/anfsd/approvals/<id>/`: `approval.json` with the shas, the counts and **the exact
 commands approve will run**, `commits.txt`, `diffstat.txt`, `verify.log`) and emits
 `approval.requested`; the run is `auth-required` and holds no slot. Given, anfsd performs the step
@@ -85,6 +85,8 @@ skipped (`run.completed`, data `landed`). When the trigger is a report, `anfs re
 after install (after merge when install is skipped or not in `land:`; never after push).
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
 branch moved, main diverged, the job gone, the run stopped (`anfs agents stop`), a newer policy.
+
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed and not-a-bug close the report (`anfs report close <id> --reason <verdict>: <reason>`, as anfsd, with `--commit` and `--source` when the reason names a commit on the main of a source among the job's repos); needs-decision, a `verify:` that failed again, a close that failed, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run), `closed` or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `report`, `next`, `detail`), which the coordinator wakes on and the notify sink pops by default. `anfs agents redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
 **Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
 `person`), but what is in force is the policy the person last accepted
@@ -108,7 +110,7 @@ next step requested or the run ended). `anfsd inbox request merge|install|push -
 ID --space-path P]` records a request for a job worked in by hand (the person's), in the space it
 was asked from (core passes the space at `.`; its coordinator hears the outcome), else the host
 scope. Unhandled dispatch work (a run rejected for
-stale, loop, queue or rate, or one held) can be dismissed through the same path
+stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed through the same path
 (`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
 held for the rate is released from that hold).
 
@@ -124,7 +126,7 @@ the records stay the inbox (`anfs inbox` reads them).
 
 **OS notifications** (agents/06c): the consumer `anfsd-notify` (`anfs.*.anfs.approval.>`, and
 each other type a space's `notify:` lists; deliver new, explicit ack) pops a notification for an
-`approval.requested` to the person, unless the space says `notify: []`. The first event of a space
+`approval.requested` to the person and a `run.resolved` (`anfs-dev: r-1 closed (not-a-bug)`, `r-1 waits on you (verify failed)`: the message `anfs inbox` then), unless the space says `notify: []`. The first event of a space
 opens a 10 s window; what is still unanswered at its end is one notification for the space
 (`anfs-dev: merge core +3 (r-20261024-2)`, or `anfs-dev: 2 approvals waiting`; the message `anfs
 inbox`), so an `auto` approval (requested, then given at once) pops none. At most one a minute per

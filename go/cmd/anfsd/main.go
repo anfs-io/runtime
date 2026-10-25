@@ -213,14 +213,18 @@ func daemon(logf func(string, ...any)) int {
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary}
 	sup.Lander = lander
-	if err := sup.Start(ctx); err != nil {
-		logf("runs: %v", err)
-		return 1
-	}
 	// OS notifications (06c): the sink follows each load's notify:, as the lander its approvals:
 	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"),
 		Loaded: func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s) }}
+	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
+	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
+		return d.RedispatchNow(dispatch.Request{Event: string(line), Rule: rule, By: by, Again: true, Note: note})
+	}
+	if err := sup.Start(ctx); err != nil {
+		logf("runs: %v", err)
+		return 1
+	}
 	d.Reload(ctx)
 	d.Redispatch()
 	lander.Start(ctx)

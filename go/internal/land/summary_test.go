@@ -40,6 +40,12 @@ func TestComputeSummary(t *testing.T) {
 		// rejected and dismissed: not work
 		{ID: "r5", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e4", EventType: "report.filed",
 			State: supervise.Rejected, Reason: "loop", Submitted: "2026-10-24T07:00:00.000Z"},
+		// a verify: that failed again (outcomes): work; one redispatched: not
+		{ID: "r7", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e6", EventType: "report.filed", Subject: "r-8",
+			State: supervise.Failed, Reason: "verify", Outcome: supervise.OutcomeInbox, OutcomeDetail: "verify failed again: exit 3",
+			Submitted: "2026-10-24T12:30:00.000Z", Ended: "2026-10-24T12:40:00.000Z"},
+		{ID: "r8", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e7", EventType: "report.filed",
+			State: supervise.Failed, Reason: "verify", Outcome: supervise.OutcomeRedispatched, Submitted: "2026-10-24T12:30:00.000Z"},
 		// rejected as invalid: not work
 		{ID: "r6", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e5", EventType: "report.filed",
 			State: supervise.Rejected, Reason: "invalid", Submitted: "2026-10-24T07:00:00.000Z"},
@@ -47,12 +53,12 @@ func TestComputeSummary(t *testing.T) {
 	os.MkdirAll(rs.RunDir("r5"), 0o700)
 	os.WriteFile(filepath.Join(rs.RunDir("r5"), "dismissed.json"), []byte("{}\n"), 0o600)
 	got := ComputeSummary(approvals, runs, rs)
-	if got.Total != 5 {
+	if got.Total != 6 {
 		t.Errorf("total %d", got.Total)
 	}
 	b, _ := jsonCompact(got)
-	want := `{"v":1,"total":5,"spaces":{"abcde23456":{"space":"anfs-dev","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.filed r-1 for fix-core-report (stale)","merge core +3 (r-20261024-2)"]},` +
-		`"cnfs234567":{"space":"cnfs","approvals":0,"unhandled":1,"oldest":"2026-10-24T12:00:00.000Z","items":["dispatch report.filed r-9 for triage (held: queue)"]},` +
+	want := `{"v":1,"total":6,"spaces":{"abcde23456":{"space":"anfs-dev","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.filed r-1 for fix-core-report (stale)","merge core +3 (r-20261024-2)"]},` +
+		`"cnfs234567":{"space":"cnfs","approvals":0,"unhandled":2,"oldest":"2026-10-24T12:00:00.000Z","items":["dispatch report.filed r-9 for triage (held: queue)","dispatch report.filed r-8 for triage (verify failed again: exit 3)"]},` +
 		`"host":{"space":"host","approvals":1,"unhandled":0,"oldest":"2026-10-24T11:00:00.000Z","items":["push core: origin main"]}}}`
 	if string(b) != want {
 		t.Errorf("got\n%s\nwant\n%s", b, want)

@@ -116,6 +116,40 @@ type Record struct {
 	Landed    []string          `json:"landed,omitempty"`
 	Skipped   []string          `json:"skipped,omitempty"`
 	Usage     map[string]string `json:"usage,omitempty"`
+
+	// The outcome (agents/04 outcomes): the agent's verdict (its answer's last VERDICT: line, or
+	// what its commits make it: fixed with commits, needs-decision without) and the reason; then
+	// what anfsd did with a run of a rule with land: that did not go to its approvals: Outcome
+	// redispatched (its verify: failed; Next is the new run), closed (the report, for
+	// already-fixed and not-a-bug) or inbox (the person's: redispatch or dismiss), with why
+	Verdict       string `json:"verdict,omitempty"`
+	VerdictReason string `json:"verdict_reason,omitempty"`
+	Outcome       string `json:"outcome,omitempty"`
+	OutcomeDetail string `json:"outcome_detail,omitempty"`
+	Next          string `json:"next,omitempty"`
+}
+
+// Outcomes of a run anfsd resolved without the approvals.
+const (
+	OutcomeRedispatched = "redispatched"
+	OutcomeClosed       = "closed"
+	OutcomeInbox        = "inbox"
+)
+
+// Unhandled says whether the record is work that waits on the person in anfs inbox (STEP
+// dispatch), and what it is: rejected for stale, loop, queue or rate, still held, or an outcome
+// anfsd put in the inbox (a verify: that failed again, needs-decision). The caller takes only a
+// rule's newest record for an event, and leaves out the dismissed.
+func (r *Record) Unhandled() (string, bool) {
+	switch {
+	case r.State == Rejected && (r.Reason == "stale" || r.Reason == "loop" || r.Reason == "queue" || r.Reason == "rate"):
+		return "(" + r.Reason + ")", true
+	case r.State == Submitted && r.Held != "":
+		return "(held: " + r.Held + ")", true
+	case Ended(r.State) && r.Outcome == OutcomeInbox:
+		return "(" + r.OutcomeDetail + ")", true
+	}
+	return "", false
 }
 
 // Last8 is the run id's last 8 characters: ANFS_ACTOR's part, and what `anfs agents` accepts.

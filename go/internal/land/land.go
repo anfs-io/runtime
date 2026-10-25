@@ -413,6 +413,47 @@ func (l *Lander) closeCmd(a *Approval, byHand []string) ([]string, []string) {
 	return nil, append(byHand, "anfs report close "+a.Report+" --commit <sha> --source <source>: no merged repo is a source")
 }
 
+// CloseReport closes a run's report for its verdict (supervise's outcomes: already-fixed,
+// not-a-bug): anfs report close <id> --reason R as anfsd, with --commit and --source when the
+// reason names a commit on the main of a source among the job's repos (a commit named that is
+// not: an error, the person's). What it did, or why not.
+func (l *Lander) CloseReport(r *supervise.Record, reason, commit string) (string, error) {
+	argv := []string{"anfs", "report", "close", r.Subject, "--reason", reason}
+	said := "closed " + r.Subject
+	if commit != "" {
+		src, full, err := l.commitSource(r, commit)
+		if err != nil {
+			return "", err
+		}
+		argv = append(argv, "--commit", full, "--source", src)
+		said += " (" + src + " " + short(full) + ")"
+	}
+	if _, err := l.out(l.stepTimeout(), "", argv...); err != nil {
+		return "", err
+	}
+	l.logf("run %s (%s): %s", r.ID, r.Rule, said)
+	return said, nil
+}
+
+// commitSource: the source among the job's repos whose main has the commit, and its full sha
+func (l *Lander) commitSource(r *supervise.Record, commit string) (string, string, error) {
+	repos, err := readJob(r.Cwd)
+	if err != nil {
+		return "", "", fmt.Errorf("commit %s: %v", commit, err)
+	}
+	for _, name := range r.Repos {
+		jr, ok := repos[name]
+		if !ok || l.Sources == "" || filepath.Clean(filepath.Dir(jr.Origin)) != filepath.Clean(l.Sources) {
+			continue
+		}
+		full := l.rev(jr.Origin, commit)
+		if full != "" && l.isAncestor(jr.Origin, full, "refs/heads/"+jr.Main) {
+			return filepath.Base(jr.Origin), full, nil
+		}
+	}
+	return "", "", fmt.Errorf("commit %s is not on the main of a source of the job (%s)", commit, strings.Join(r.Repos, ", "))
+}
+
 // next requests the run's next step after a (or completes the run); l.mu held
 func (l *Lander) next(a *Approval) {
 	if a.Run == "" || l.Runs == nil {
@@ -759,7 +800,8 @@ func DismissFile(runs supervise.Store, id string) string {
 }
 
 // dismissals: each dismiss.json not yet recorded: inbox.dismissed (actor the answerer), a run
-// still held or queued canceled by the answerer; then it is dismissed.json
+// still held or queued canceled by the answerer (an ended one, an outcome in the inbox, stays as
+// it is); then it is dismissed.json
 func (l *Lander) dismissals() {
 	files, _ := filepath.Glob(filepath.Join(l.RunStore.Dir, "*", "dismiss.json"))
 	for _, f := range files {
@@ -772,7 +814,7 @@ func (l *Lander) dismissals() {
 		if err == nil && (ans.Verb != "dismiss" || (ans.Via != "cli" && ans.Via != "ui") || !cloudevent.ValidActor(ans.Actor) || ans.Actor == actorAnfsd) {
 			err = errors.New("not a dismissal from the inbox")
 		}
-		if err == nil && !(r.State == supervise.Rejected || r.State == supervise.Submitted) {
+		if _, ok := r.Unhandled(); err == nil && !ok {
 			err = fmt.Errorf("run %s is %s: not unhandled work", id, r.State)
 		}
 		if err != nil {

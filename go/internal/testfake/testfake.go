@@ -8,6 +8,7 @@
 package testfake
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -80,6 +81,17 @@ func (f *Fakes) Podman(mode, lines string) {
 func (f *Fakes) PodmanStarts() int {
 	b, _ := os.ReadFile(filepath.Join(f.Log, "podman.log"))
 	return strings.Count(string(b), "\n")
+}
+
+// Result sets the fake harness's final answer (the result line's result; "" the default one).
+func (f *Fakes) Result(text string) {
+	p := filepath.Join(f.Ctl, "result-line")
+	if text == "" {
+		os.Remove(p)
+		return
+	}
+	b, _ := json.Marshal(map[string]any{"type": "result", "subtype": "success", "num_turns": 2, "result": text})
+	os.WriteFile(p, append(b, '\n'), 0o644)
 }
 
 // Touch makes a control file (commit, sink-fail).

@@ -121,14 +121,17 @@ func TestInboxAnswer(t *testing.T) {
 	if c, _, e := inbox("answer", m.Last8(), "refuse"); c != 1 || !strings.Contains(e, "is done, not waiting") {
 		t.Errorf("done: %d %s", c, e)
 	}
-	// dismiss: unhandled work only, once
+	// dismiss: unhandled work only (outcomes in the inbox too), once
 	stale := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Rejected, Reason: "stale"}
 	held := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Submitted, Held: "rate"}
 	ok := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Completed}
-	for _, r := range []*supervise.Record{stale, held, ok} {
+	// outcomes in the inbox: a verify: that failed again, needs-decision
+	again := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Failed, Reason: "verify", Outcome: supervise.OutcomeInbox, OutcomeDetail: "verify failed again: exit 1"}
+	decide := &supervise.Record{ID: supervise.NewID(), Rule: "x", State: supervise.Completed, Outcome: supervise.OutcomeInbox, OutcomeDetail: "needs-decision: which?"}
+	for _, r := range []*supervise.Record{stale, held, ok, again, decide} {
 		runs.Save(r)
 	}
-	for _, r := range []*supervise.Record{stale, held} {
+	for _, r := range []*supervise.Record{stale, held, again, decide} {
 		c, out, e := inbox("answer", r.Last8(), "dismiss", "--reason", "nobody will", "--via", "ui", "--json")
 		if c != 0 || !strings.Contains(out, `"answer":"dismiss"`) {
 			t.Errorf("%s: %d %s %s", r.State, c, out, e)

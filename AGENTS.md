@@ -28,18 +28,23 @@ go/internal/space            space.yml's access:, agents:, dispatch:, approvals:
                              subjects); Discover: the installed spaces (wsm ls --json)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
                              loop, then rate and queue: held under overflow: delay, up to hold:), one
-                             record per rule and event id; Decide (anfsd match); redispatch requests;
+                             record per rule and event id; Decide (anfsd match); redispatch requests
+                             (a note appended to the prompt; RedispatchNow: anfsd's own, at once);
                              a space's dispatcher: none
 go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per role and host,
                              start (anfs work new/env, setsid, a wrapper that keeps the exit status),
                              timeout, cancel marker, adoption after a restart, run.* events; the
                              run's environment (env.go: the allow-list); its spool (ingest.go); held
                              runs and their rate timers (hold.go); verify: and the hand-over to the
-                             lander, a landing run's states (land.go)
+                             lander, a landing run's states (land.go); the agent's verdict
+                             (verdict.go) and the outcomes: one automatic redispatch after a failed
+                             verify:, the report closed, the inbox, run.resolved (outcome.go)
 go/internal/land             04: approvals (approvals/<id>/), requests, auto, the answers (answer.json,
                              SIGUSR1), performing merge/install/push with fixed argv, expiry, the
                              restart; the policy in force per space (policy/<id>.json); dismissals;
                              06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
+                             outcomes: CloseReport (already-fixed, not-a-bug); dismissals take
+                             Record.Unhandled (an outcome in the inbox too)
                              feedback: an answer's outcome on the record (closed, next_id, skipped,
                              settled: written last), read by anfsd inbox answer --wait (outcome.go)
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
@@ -48,7 +53,7 @@ go/internal/sink             the consumer anfsd-sink-report: anfs report __sink 
                              commit.go: the path-limited commit of what __sink says it wrote (its
                              `rendered` lines), skips (busy repo, detached, index.lock) kept for the next write
 go/internal/notify           06c: the consumer anfsd-notify: an OS notification per space for what waits on
-                             the person (approval.requested, notify:'s types), a 10 s window, one a
+                             the person (approval.requested, run.resolved: notify:'s default), a 10 s window, one a
                              minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,
                              osascript, notify-send), never a shell; notify.json
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
