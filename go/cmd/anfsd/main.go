@@ -7,7 +7,8 @@
 // the report records into the report file), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify, 06c: an OS notification for an approval waiting on the person, and
-// the types a space's notify: lists). It is not a broker: NATS is (core/nats).
+// the types a space's notify: lists), and the post-merge suite (a space's post_merge: run on a
+// source's main each time it moves, in the background). It is not a broker: NATS is (core/nats).
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit core/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules again; SIGUSR1 (anfs inbox) has
@@ -37,11 +38,13 @@ import (
 	"time"
 
 	"github.com/anfs-io/runtime/go/internal/bus"
+	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
 	"github.com/anfs-io/runtime/go/internal/land"
 	"github.com/anfs-io/runtime/go/internal/notify"
 	"github.com/anfs-io/runtime/go/internal/podman"
+	"github.com/anfs-io/runtime/go/internal/postmerge"
 	"github.com/anfs-io/runtime/go/internal/recorder"
 	"github.com/anfs-io/runtime/go/internal/shipper"
 	"github.com/anfs-io/runtime/go/internal/sink"
@@ -97,7 +100,8 @@ Reads ~/.config/anfsd/anfsd.env and anfsd.local.env (the environment wins), NATS
 port and the anfsd user's password from ~/.local/state/nats; keeps its cursors in
 ~/.local/state/anfsd/cursors.json, its runs in ~/.local/state/anfsd/runs/ and
 podman's state in ~/.local/state/anfsd/podman.json, the notifier's in notify.json, the approvals in
-~/.local/state/anfsd/approvals/ and the policies in force in ~/.local/state/anfsd/policy/.
+~/.local/state/anfsd/approvals/, the policies in force in ~/.local/state/anfsd/policy/ and
+the post-merge suite's runs (post_merge:) in ~/.local/state/anfsd/post-merge/<source>/.
 Logs to stderr.
 `
 
@@ -215,8 +219,11 @@ func daemon(logf func(string, ...any)) int {
 	sup.Lander = lander
 	// OS notifications (06c): the sink follows each load's notify:, as the lander its approvals:
 	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf}
+	// the full suite on a source's main after main moves (post_merge:, on source.updated)
+	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"),
-		Loaded: func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s) }}
+		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
+		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
 		return d.RedispatchNow(dispatch.Request{Event: string(line), Rule: rule, By: by, Again: true, Note: note})
@@ -227,6 +234,7 @@ func daemon(logf func(string, ...any)) int {
 	}
 	d.Reload(ctx)
 	d.Redispatch()
+	pm.Start(ctx)
 	lander.Start(ctx)
 	summary.Start(ctx)
 	var wg sync.WaitGroup
@@ -280,6 +288,7 @@ func daemon(logf func(string, ...any)) int {
 	stop()
 	wg.Wait()
 	sup.Wait()
+	pm.Wait()
 	logf("stopped (%d shipped since start)", sh.Shipped())
 	if err != nil {
 		logf("writing the cursors: %v", err)

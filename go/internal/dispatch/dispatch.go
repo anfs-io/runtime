@@ -11,7 +11,8 @@
 // anfs agents redispatch (02d) leaves a request in ~/.local/state/anfsd/redispatch/: read at start
 // and after each reload (SIGHUP), it submits a run skipping stale, rate and loop.
 //
-// The rules are read at start, on SIGHUP (anfs bus reload) and on a source.updated event.
+// The rules are read at start, on SIGHUP (anfs bus reload) and on a source.updated event, which
+// is also handed to SourceUpdated (anfsd's post-merge suite).
 package dispatch
 
 import (
@@ -62,6 +63,8 @@ type Dispatcher struct {
 	// Loaded is told the spaces after each load (04: the lander compares their approvals: with
 	// the policy in force); nil in anfsd match
 	Loaded func([]*space.Space)
+	// SourceUpdated is told each source.updated (the post-merge suite); nil: nothing
+	SourceUpdated func(ev cloudevent.Event)
 
 	mu     sync.Mutex
 	spaces []*space.Space
@@ -247,6 +250,9 @@ func (d *Dispatcher) Handle(line []byte) ([]Decision, error) {
 	}
 	if ev.NatsSubject() == SourceUpdated {
 		d.askReload()
+		if d.SourceUpdated != nil {
+			d.SourceUpdated(ev)
+		}
 	}
 	var out []Decision
 	for _, r := range d.Rules() {

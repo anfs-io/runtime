@@ -546,3 +546,20 @@ func TestRedispatchNow(t *testing.T) {
 		t.Errorf("prompt %q", p)
 	}
 }
+
+// a source.updated is handed to SourceUpdated (the post-merge suite); other events are not
+func TestSourceUpdatedHook(t *testing.T) {
+	r := newRig(t, spaceYML)
+	r.now = time.Now()
+	var got []string
+	r.d.SourceUpdated = func(ev cloudevent.Event) { got = append(got, ev.Subject+" "+ev.Data["to"]) }
+	if _, err := r.d.Handle(filed(t, r, "r-1", "shell:me", 0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.d.Handle(event(t, "host", "source.updated", "core", "anfsd", r.now, map[string]string{"from": "a", "to": "b"})); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "core b" {
+		t.Errorf("%q", got)
+	}
+}
