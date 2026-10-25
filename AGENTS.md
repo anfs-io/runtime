@@ -23,7 +23,7 @@ go/internal/spool            the month files, complete lines past each cursor, c
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers), publish with Nats-Msg-Id; testdata: core/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's access:, agents:, dispatch:, approvals:, notify: and a rule's land:,
+go/internal/space            space.yml's access:, agents:, dispatch:, approvals:, notify:, post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
                              subjects); Discover: the installed spaces (wsm ls --json)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
@@ -47,6 +47,10 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              Record.Unhandled (an outcome in the inbox too)
                              feedback: an answer's outcome on the record (closed, next_id, skipped,
                              settled: written last), read by anfsd inbox answer --wait (outcome.go)
+go/internal/postmerge        the full suite after a merge (post_merge:): on each source.updated a
+                             scratch clone of main's commit, the suite with a temp HOME, one running and
+                             one queued per source, tests.passed/tests.failed, anfs report new or note
+                             on a failure; post-merge/<source>/ (status.json, reports.json, <commit>/)
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
 go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event;
@@ -64,7 +68,8 @@ go/internal/podman           podman events -> container.*, pod.* in the host sco
                              (testdata/events.jsonl: recorded on a Mac, podman 6.1.1)
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
-                             pi, agy), anfs (work, with origins as worktrees; report __sink, close),
+                             pi, agy), anfs (work, with origins as worktrees; report __sink, close,
+                             new, note, status),
                              wsm, podman (away, or recorded lines), ppm (install recorded)
 go/test/e2e.bats             the real nats-server and the built anfsd in a temp HOME
 .github/workflows            ci.yml (push, PR), release.yml (v* tags)
@@ -117,6 +122,10 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 - **Held runs never poll**: they leave hold on the scheduler's wake-ups and one timer per rule
   while its rate holds them (`supervise/hold.go`); `cmd/anfsd`'s test holds anfsd under 0.2 s of
   CPU in 10 s with a run held on a rate timer.
+- **Never the live checkout in a post-merge run**: anfsd clones the commit (`git clone --shared`)
+  into a scratch directory and removes it after; never `git worktree add` on a source, never its
+  working tree. Tests use a temp git repository as the source and a script committed in it as the
+  suite.
 - **No spinning on a failing harness**: a run is never restarted but for `retries:` (at most 2,
   30 s then 2 min apart), and `rate:` caps starts per rule; the adopted runs' 10 s check runs only
   while one is adopted.
