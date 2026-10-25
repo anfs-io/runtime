@@ -10,11 +10,12 @@ import (
 )
 
 // Notifications (agents/06c): notify: is the list of event types anfsd's notify sink pops an OS
-// notification for, approval.requested (to the person) by default; notify: [] is none. Types, not
+// notification for, approval.requested (to the person) and run.resolved by default; notify: [] is none. Types, not
 // globs: each is a subject of the sink's consumer.
 
-// DefaultNotify is what a space without notify: (or with an invalid one) gets.
-func DefaultNotify() []string { return []string{"approval.requested"} }
+// DefaultNotify is what a space without notify: (or with an invalid one) gets: what waits on the
+// person, and the notices of runs anfsd resolved by itself (run.resolved, agents/04 outcomes).
+func DefaultNotify() []string { return []string{"approval.requested", "run.resolved"} }
 
 var notifyTypeRE = regexp.MustCompile(`^io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
 

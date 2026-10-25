@@ -89,6 +89,7 @@ type spaceInfo struct {
 type item struct {
 	id       string
 	approval string // approval.requested's subject: an answer to it drops the item
+	inbox    bool   // it waits in anfs inbox (an approval, a run.resolved outcome inbox)
 	what     string
 	msgs     []jetstream.Msg
 }
@@ -276,7 +277,10 @@ func (s *Sink) Handle(m jetstream.Msg) {
 	}
 	it := &item{id: ev.ID, what: what(ev), msgs: []jetstream.Msg{m}}
 	if short == "approval.requested" {
-		it.approval = ev.Subject
+		it.approval, it.inbox = ev.Subject, true
+	}
+	if short == "run.resolved" && ev.Data["outcome"] == "inbox" {
+		it.inbox = true
 	}
 	b.items = append(b.items, it)
 	if b.timer == nil {
@@ -322,6 +326,27 @@ func (s *Sink) flush(scope string) {
 // short type and the subject
 func what(ev cloudevent.Event) string {
 	d := ev.Data
+	if ev.Short() == "run.resolved" {
+		// the report (or the run) and what came of it: "r-1 closed (not-a-bug)", "r-1
+		// redispatched (verify failed)", "r-1 waits on you (needs-decision)"
+		who := d["report"]
+		if who == "" {
+			who = "run " + ev.Subject
+		}
+		switch d["outcome"] {
+		case "closed":
+			return who + " closed (" + d["verdict"] + ")"
+		case "redispatched":
+			return who + " redispatched (verify failed)"
+		case "inbox":
+			why := d["verdict"]
+			if strings.HasPrefix(d["detail"], "verify") {
+				why = "verify failed"
+			}
+			return who + " waits on you (" + why + ")"
+		}
+		return strings.TrimSpace(who + " " + d["outcome"])
+	}
 	if ev.Short() != "approval.requested" {
 		return strings.TrimSpace(ev.Short() + " " + ev.Subject)
 	}
@@ -367,14 +392,17 @@ func pairs(s string) map[string]string {
 }
 
 func text(name string, items []*item) (title, msg string) {
-	approvals := 0
+	approvals, inbox := 0, 0
 	for _, it := range items {
 		if it.approval != "" {
 			approvals++
 		}
+		if it.inbox {
+			inbox++
+		}
 	}
 	msg = "anfs events ls"
-	if approvals > 0 {
+	if inbox > 0 {
 		msg = "anfs inbox"
 	}
 	switch {

@@ -147,7 +147,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	start(t, ctx, b, s)
 	c, _ := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 	ci, _ := c.Info(ctx)
-	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.run.rejected" ||
+	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.run.rejected anfs.*.anfs.run.resolved" ||
 		ci.Config.DeliverPolicy != jetstream.DeliverNewPolicy || ci.Config.AckPolicy != jetstream.AckExplicitPolicy {
 		t.Errorf("config %+v", ci.Config)
 	}
@@ -339,5 +339,31 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 	s.Spaces(sp)
 	if strings.Count(g.all(), "space quiet: notify: is a list") != 1 {
 		t.Errorf("log:\n%s", g.all())
+	}
+}
+
+// run.resolved (agents/04 outcomes), a notice by default: what came of the report; one that
+// waits in the inbox says anfs inbox, the others anfs events ls
+func TestResolvedText(t *testing.T) {
+	ev := func(d map[string]string) cloudevent.Event {
+		return cloudevent.Event{Type: "io.anfs.run.resolved", Subject: "0190-run", Data: d}
+	}
+	for _, c := range []struct {
+		d         map[string]string
+		what, msg string
+	}{
+		{map[string]string{"outcome": "closed", "verdict": "not-a-bug", "report": "r-1"}, "r-1 closed (not-a-bug)", "anfs events ls"},
+		{map[string]string{"outcome": "redispatched", "verdict": "fixed", "report": "r-1"}, "r-1 redispatched (verify failed)", "anfs events ls"},
+		{map[string]string{"outcome": "inbox", "verdict": "fixed", "report": "r-1", "detail": "verify failed again: exit 3"}, "r-1 waits on you (verify failed)", "anfs inbox"},
+		{map[string]string{"outcome": "inbox", "verdict": "needs-decision"}, "run 0190-run waits on you (needs-decision)", "anfs inbox"},
+	} {
+		e := ev(c.d)
+		if w := what(e); w != c.what {
+			t.Errorf("%v: %q", c.d, w)
+		}
+		it := &item{what: what(e), inbox: c.d["outcome"] == "inbox"}
+		if title, msg := text("anfs-dev", []*item{it}); title != "anfs-dev: "+c.what || msg != c.msg {
+			t.Errorf("%v: %q %q", c.d, title, msg)
+		}
 	}
 }
