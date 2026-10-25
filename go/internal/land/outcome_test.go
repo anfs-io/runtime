@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,9 +24,9 @@ func (r *rig) record(land, verify, repos []string) *supervise.Record {
 
 // the dispatcher's part, as RedispatchNow does it: a run of the event by by, the note after the
 // prompt; the calls counted
-func (r *rig) redispatcher(calls *int) {
+func (r *rig) redispatcher(calls *atomic.Int32) {
 	r.sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
-		*calls++
+		calls.Add(1)
 		rc := r.record([]string{"merge"}, failing, []string{"core"})
 		rc.RedispatchBy = by
 		err := r.sup.Submit(rc, line, "Fix r-1.\n\n---\n\nRedispatched by "+by+", with a note:\n\n"+note+"\n", "")
@@ -77,7 +78,7 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 	r := newRig(t)
 	r.origin("core")
 	r.script(change("core", "README.md"))
-	calls := 0
+	var calls atomic.Int32
 	r.redispatcher(&calls)
 	r.start()
 	first := r.record([]string{"merge"}, failing, []string{"core"})
@@ -100,8 +101,8 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 	if what, ok := g2.Unhandled(); !ok || what != "(verify failed again: exit 3: the tests broke)" {
 		t.Errorf("%q %v", what, ok)
 	}
-	if calls != 1 {
-		t.Errorf("%d redispatches", calls)
+	if n := calls.Load(); n != 1 {
+		t.Errorf("%d redispatches", n)
 	}
 	p, _ := os.ReadFile(filepath.Join(r.sup.Store.RunDir(g2.ID), "prompt.md"))
 	for _, w := range []string{"Redispatched by anfsd, with a note:", "Run " + first.ID + " of this rule ended with commits in the job fix-r-1",
