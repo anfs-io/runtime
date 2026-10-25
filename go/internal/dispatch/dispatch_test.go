@@ -517,3 +517,32 @@ func TestRedispatchReleasesRateHeld(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// anfsd's own redispatch (outcomes): at once, no file; the note after the rule's prompt; the
+// new run's id, or why not
+func TestRedispatchNow(t *testing.T) {
+	r := newRig(t, spaceYML)
+	a := filed(t, r, "r-1", "shell:me", 0)
+	ds, _ := r.d.Handle(a)
+	first := ds[0].Record
+	if _, err := r.d.RedispatchNow(Request{Event: string(a), Rule: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"}); err == nil ||
+		!strings.Contains(err.Error(), "refused: it has a run for this event that has not ended") {
+		t.Errorf("unended: %v", err)
+	}
+	// the first run ended (as a verify: failure would)
+	first.State = supervise.Failed
+	r.sup.Store.Save(first)
+	r.sup.Open()
+	id, err := r.d.RedispatchNow(Request{Event: string(a), Rule: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"})
+	if err != nil || id == "" || id == first.ID {
+		t.Fatalf("%q %v", id, err)
+	}
+	rc, _ := r.sup.Store.Load(id)
+	if rc.RedispatchBy != "anfsd" || rc.Job != "fix-r-1" {
+		t.Errorf("%+v", rc)
+	}
+	p, _ := os.ReadFile(filepath.Join(r.sup.Store.RunDir(id), "prompt.md"))
+	if want := "Fix r-1: It broke (fix-r-1)\n\n---\n\nRedispatched by anfsd, with a note:\n\nthe check failed:\nboom\n"; string(p) != want {
+		t.Errorf("prompt %q", p)
+	}
+}
