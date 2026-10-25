@@ -71,6 +71,8 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Bash(wsm remove:*)",
       "Bash(anfs report close)",
       "Bash(anfs report close:*)",
+      "Bash(anfs report reopen)",
+      "Bash(anfs report reopen:*)",
       "Bash(gh)",
       "Bash(gh:*)",
       "Bash(sudo)",

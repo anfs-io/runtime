@@ -26,7 +26,7 @@ var Denied = []string{
 	"ppm install", "ppm remove",
 	"anfs install", "anfs remove", "anfs implode", "anfs src update",
 	"wsm install", "wsm remove",
-	"anfs report close",
+	"anfs report close", "anfs report reopen",
 	"gh", "sudo", "launchctl", "systemctl",
 	"anfs bus", "anfs agents", "anfs inbox",
 }
