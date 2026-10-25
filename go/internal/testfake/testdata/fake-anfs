@@ -4,7 +4,10 @@
 # holds an origin's path, a worktree of that origin on a new branch <job> from main, and the
 # job's .job.yml as anfs work writes it), anfs report __sink (the event on stdin kept in
 # $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
-# and anfs report close (failing while $FAKE_CTL/close-fail exists). Every call is a line in $FAKE_LOG/anfs.log.
+# and anfs report close (failing while $FAKE_CTL/close-fail exists); anfs report new (the body on
+# stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
+# body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
+# --json does). Every call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
@@ -47,5 +50,18 @@ case "$1 $2" in
   "report close")
     [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs report: close failed (as told)" >&2; exit 1; }
     echo "$3: fixed" ;;
+  "report new")
+    n=$(( $(ls "$FAKE_LOG" | grep -c '^report-new\.') + 1 ))
+    cat > "$FAKE_LOG/report-new.$n"
+    printf '{"id":"r-20261024-%s","to":"file","filed":true}\n' "$n" ;;
+  "report note")
+    n=$(( $(ls "$FAKE_LOG" | grep -c '^report-note\.') + 1 ))
+    cat > "$FAKE_LOG/report-note.$n"
+    echo "$3: noted" ;;
+  "report status")
+    st=open
+    [ ! -f "$FAKE_CTL/status-$3" ] || st=$(cat "$FAKE_CTL/status-$3")
+    printf '{"id":"%s","status":"%s"}\n' "$3" "$st"
+    [ "$st" = available ] || exit 1 ;;
   *) echo "fake anfs: $*" >&2; exit 64 ;;
 esac

@@ -1,6 +1,7 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
-// anfs work and anfs report __sink), a fake wsm that prints a fixed `wsm ls --json`, and a fake
+// anfs work, anfs report __sink, close, new, note and status), a fake wsm that prints a fixed
+// `wsm ls --json`, and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
 // fake ppm (testdata/fake-ppm: install recorded, failing when told), and a fake notifier
 // (testdata/fake-notify: its argv recorded; ANFSD_NOTIFY_CMD in Env). No test ever starts a real
