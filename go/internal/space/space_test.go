@@ -518,3 +518,34 @@ func TestNotify(t *testing.T) {
 		t.Errorf("unreadable: %q", s.Notify)
 	}
 }
+
+// post_merge: (dev-speed post-merge): a source's argv, a path inside the checkout or a program on
+// anfsd's PATH; anything else is none, with the reason, and the rules still load
+func TestPostMerge(t *testing.T) {
+	e := env(t, "nosuch")
+	s := Parse([]byte("id: abcde23456\npost_merge: {core: [packages/anfs/tests/all, --slow, --rerun], other: [make, test]}\n"), "x", "/x", e)
+	if s.PostMergeErr != nil || strings.Join(s.PostMerge["core"], " ") != "packages/anfs/tests/all --slow --rerun" ||
+		strings.Join(s.PostMergeSources(), " ") != "core other" {
+		t.Errorf("%q %v", s.PostMerge, s.PostMergeErr)
+	}
+	if s := Parse([]byte("id: abcde23456\n"), "x", "/x", e); s.PostMerge != nil || s.PostMergeErr != nil {
+		t.Errorf("absent: %q %v", s.PostMerge, s.PostMergeErr)
+	}
+	for yml, want := range map[string]string{
+		"post_merge: [core]":                          "is a map",
+		"post_merge: {core: packages/anfs/tests/all}": "an argv",
+		"post_merge: {core: []}":                      "an argv",
+		"post_merge: {core: [[a]]}":                   "non-empty strings",
+		"post_merge: {Bad/x: [a/b]}":                  "not a source's name",
+		"post_merge: {core: [/bin/sh, -c, x]}":        "a path inside the checkout",
+		"post_merge: {core: [../core/x]}":             "a path inside the checkout",
+		"post_merge: {core: [./x]}":                   "a path inside the checkout",
+		"post_merge: {core: [nosuch]}":                "not on anfsd's PATH",
+		"post_merge: {core: [a/b, \"{{job}}\"]}":      "no templates",
+	} {
+		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
+		if s.PostMerge != nil || s.PostMergeErr == nil || !strings.Contains(s.PostMergeErr.Error(), want) {
+			t.Errorf("%q: %q %v (want %q)", yml, s.PostMerge, s.PostMergeErr, want)
+		}
+	}
+}

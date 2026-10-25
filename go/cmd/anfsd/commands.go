@@ -115,11 +115,14 @@ type ruleRow struct {
 	Land     []string `json:"land"`   // the steps after a run with commits (04)
 	Verify   []string `json:"verify"` // the check before them, as written
 	// the space's approvals: as the file says (not what is in force: anfs inbox, the policy)
-	Approvals      string   `json:"approvals"`
-	ApprovalsError string   `json:"approvals_error"`
-	Reason         string   `json:"reason"`
-	Warnings       []string `json:"warnings"`
-	File           string   `json:"file"`
+	Approvals      string `json:"approvals"`
+	ApprovalsError string `json:"approvals_error"`
+	// the space's post_merge: (a source's suite after its main moves), and why it is invalid
+	PostMerge      map[string][]string `json:"post_merge"`
+	PostMergeError string              `json:"post_merge_error"`
+	Reason         string              `json:"reason"`
+	Warnings       []string            `json:"warnings"`
+	File           string              `json:"file"`
 }
 
 func onString(r *space.Rule) string {
@@ -148,6 +151,13 @@ func rowOf(r *space.Rule) ruleRow {
 		Approvals: r.Space.Approvals.String()}
 	if r.Space.ApprovalsErr != nil {
 		row.ApprovalsError = r.Space.ApprovalsErr.Error()
+	}
+	row.PostMerge = map[string][]string{}
+	for k, v := range r.Space.PostMerge {
+		row.PostMerge[k] = v
+	}
+	if r.Space.PostMergeErr != nil {
+		row.PostMergeError = r.Space.PostMergeErr.Error()
 	}
 	if row.Warnings == nil {
 		row.Warnings = []string{}

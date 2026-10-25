@@ -185,6 +185,10 @@ type Space struct {
 	// DefaultNotify when absent or invalid (NotifyErr says why), none for notify: [].
 	Notify    []string
 	NotifyErr error
+	// PostMerge is post_merge: (dev-speed post-merge), a source's suite run on its main after main
+	// moves: source -> argv; nil when absent or invalid (PostMergeErr says why)
+	PostMerge    map[string][]string
+	PostMergeErr error
 }
 
 // Env is what validation needs of the host: HOME, the environment, and which programs exist.
@@ -290,6 +294,7 @@ func parse(s *Space, b []byte, env Env) *Space {
 	}
 	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
 	s.Notify, s.NotifyErr = parseNotify(m["notify"])
+	s.PostMerge, s.PostMergeErr = parsePostMerge(m["post_merge"], env)
 	accessErr := s.parseAccess(m["access"], env)
 	if accessErr == nil {
 		accessErr = dispErr
