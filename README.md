@@ -115,7 +115,7 @@ stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismiss
 held for the rate is released from that hold).
 
 **The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
-the person per space, so a Claude session's prompt hook (stack/claude's adapter, `~/.local/lib/anfs.d/claude/hook`) can show
+the person per space, so a Claude session's prompt hook (stack/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
 one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs-dev",
 "approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge core +3 (r-1)","install core/pcm"]}}}`
 (compact, keys in that order; the first two items, oldest first, as `anfs inbox ls`'s STEP and
