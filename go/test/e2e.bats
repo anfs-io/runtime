@@ -7,7 +7,7 @@
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.host.anfs.container.started. A run's own events (02d): the fake harness emits into
-# $ANFS_EVENTS_SPOOL through core's anfs_emit when ANFS_CORE_LIB names a core checkout's lib/anfs
+# $ANFS_EVENTS_SPOOL through core's anfs_publish when ANFS_CORE_LIB names a core checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
@@ -284,7 +284,7 @@ dispatch:
 YML
   local how=printf
   if [[ -n "${ANFS_CORE_LIB:-}" ]]; then
-    how=anfs_emit
+    how=anfs_publish
     mkdir -p "$HOME/.local/lib"
     ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   fi
@@ -292,8 +292,8 @@ YML
   cat > "$BATS_TEST_TMPDIR/ctl/script" <<SH
 subj=\$(sed -n 's/.*"subject":"\([^"]*\)".*/\1/p' "\$ANFS_EVENT")
 emit() {
-  if [ $how = anfs_emit ]; then
-    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_emit report.closed "\$1" to=file' _ "\$subj"
+  if [ $how = anfs_publish ]; then
+    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_publish report.closed "\$1" to=file' _ "\$subj"
   else
     mkdir -p "\$ANFS_EVENTS_SPOOL/abcde23456"
     s=\$(date -u +%s)
@@ -341,7 +341,7 @@ SH
   # forged: the stamp is the identity, the claim kept
   [[ "$(yq -p json -oy -r '.actor' <<< "$forged")" == claude:???????? ]]
   [[ -n "$(yq -p json -oy -r '.actorrun' <<< "$forged")" ]]
-  if [[ "$how" == anfs_emit ]]; then
+  if [[ "$how" == anfs_publish ]]; then
     [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person as abcde23456/person" ] || { echo "$forged"; false; }
   else
     [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person" ] || { echo "$forged"; false; }

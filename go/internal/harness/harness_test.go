@@ -111,7 +111,7 @@ func TestClaudeSettings(t *testing.T) {
 		strings.Join(cfg.Sandbox.Filesystem.AllowWrite, " ") != "/notes/anfs /state/runs/r1/events /tmp/anfs-work-501-3 /work/fix-r-1" {
 		t.Errorf("sandbox %+v", cfg.Sandbox)
 	}
-	// the run's spool: its shell may write there (anfs_emit), its file tools may not
+	// the run's spool: its shell may write there (anfs_publish), its file tools may not
 	for _, a := range p.Allow {
 		if strings.Contains(a, "/state/runs/r1/events") {
 			t.Errorf("the spool in a file tool's allow: %s", a)

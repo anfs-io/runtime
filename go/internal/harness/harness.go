@@ -48,7 +48,7 @@ type Spec struct {
 	Read      []string      // absolute: the space's directory, access: read paths
 	Args      []string      // the rule's args:
 	// Spool is the run's own events directory ($ANFS_EVENTS_SPOOL, 02d): writable by its shell
-	// only (anfs_emit), never by a harness's file tools
+	// only (anfs_publish), never by a harness's file tools
 	Spool string
 	// Home is the HOME the run gets: claude's settings name the person's own files under it (the
 	// user CLAUDE.md excluded, the credential files unreadable)
