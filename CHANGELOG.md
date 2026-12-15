@@ -1,0 +1,82 @@
+# Changelog
+
+anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
+its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
+
+## v0.5.0
+
+Everything since v0.4.0 (0cef342). Spec: anfs-io/events 1.3.0 (vendored; was 1.0.0).
+
+### Landing and the inbox (agents/04a)
+
+- A dispatch rule's `land:` steps (merge, install, push) become approvals, with `approvals:`
+  (`person` or `auto` per step) and `verify:` in `space.yml`. `anfsd rules` and `anfsd match`
+  show them.
+- The lander performs merge, install and push with fixed argv, once an approval is answered,
+  only through the inbox path (`anfsd inbox`; refused inside a run). The policy in force is kept
+  per space; requests expire and survive a restart.
+- A run may not use `anfs inbox`, and cannot read the toolkit API's tokens.
+- Inbox feedback: an answer's outcome is on the record; `anfsd inbox answer --wait` says what it
+  led to, and `anfsd inbox request --space` shows a request's events in its space.
+
+### The inbox's summary (agents/06b)
+
+- `~/.local/state/anfsd/inbox/summary.json`: what waits on the person per space, rewritten half a
+  second after any approval or run record is saved. stack/claude's adapter reads it.
+- A space with `coordinator: claude` still dispatches runs with `--setting-sources=`.
+
+### OS notifications (agents/06c)
+
+- The notify sink, the consumer `anfsd-notify`: an OS notification for an `approval.requested` to
+  the person and each type of a space's `notify:` (default: `approval.requested`,
+  `run.resolved`). A 10 s window per space drops what was answered meanwhile; at most one a minute
+  per space.
+- The notifier runs with a fixed argv, never a shell: `ANFSD_NOTIFY_CMD`, else
+  `terminal-notifier` or `osascript` on macOS, `notify-send` on Linux. `ANFSD_NOTIFY=off` turns it
+  off; `notify.json` holds its state for `anfs bus status`.
+
+### Outcomes
+
+- Every run's outcome is handled from the agent's verdict line (`VERDICT: fixed | already-fixed |
+  not-a-bug | needs-decision`): fixed goes on to `verify:` and the approvals; a failed `verify:` is
+  redispatched once by anfsd; already-fixed and not-a-bug close the report; the rest go to the
+  inbox.
+- Each outcome is a `run.resolved` event, notified by default.
+- A redispatch request's `note:` is appended to the new run's prompt. A dispatched agent may not
+  run `anfs report close` or `reopen`.
+- The report sink commits what it writes (`anfs report __sink`'s rendered lines): a path-limited
+  `git commit --only --no-verify`, never pushed, skipped while the repo is busy and named in the
+  next write's commit.
+
+### The full suite after a merge (post-merge)
+
+- A space's `post_merge: {<source>: [argv...]}` runs that source's suite each time its main moves
+  (`source.updated`): in a scratch `clone --shared` of the commit, with a temp HOME and every
+  `XDG_*`; one running and one queued per source.
+- The outcome is `tests.passed` or `tests.failed`. A failure files `anfs report new` as anfsd, or
+  notes an open report for the same tests. State is in `~/.local/state/anfsd/post-merge/`.
+
+### Several hosts, one bus (remote-agents/03, spec 1.3.0)
+
+- The `host` extension on anfsd's own events: `ANFS_HOST`, else link.env's host, else its
+  JetStream domain, else the OS's short host name. `Parse` checks `host.form`.
+- core/nats's `link.env` (alone, hub, leaf) is read. A hub's `ANFS` sources each leaf's through
+  its JetStream domain (a star: nothing loops); a leaf records the hub's `ANFS` with the durable
+  consumer `anfsd-recorder-<host>` on the hub, so it catches up after a sleep.
+- Only this host's events act: dispatch, the report sink and the notify sink skip events another
+  host wrote (the recorder records them all).
+- Notifications have one owner per event type: anfsd's notify sink for `approval.requested`,
+  `run.resolved` and a space's `notify:` types, on the host that wrote them; stack/chorus's
+  `chorus-notify` for `report.filed`, `report.closed` and `site.failed` from every host (README,
+  "Several hosts, one bus").
+
+### Docs
+
+- Comments and README: core's writer is `anfs_publish` (ADR anfs-001 step 2).
+
+### Upgrading
+
+- core/anfsd pins v0.5.0 (`packages/anfsd/pins.yml`). A host on a hub or leaf needs core/nats 0.3.0
+  for `link.env`; alone, nothing changes.
+- A host on anfsd v0.4.0 writes no `host`; a hub treats such events as its own. Upgrade every
+  host of a bus.
