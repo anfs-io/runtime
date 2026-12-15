@@ -21,7 +21,7 @@ var stamped = map[string]bool{"actor": true, "actorspace": true, "actorrole": tr
 // order is the profile's attribute order (the bash writer's); the stamp goes where actor is, and
 // data stays last, which the bash reader relies on
 var order = []string{"specversion", "id", "source", "type", "subject", "time", "datacontenttype",
-	"actor", "actorspace", "actorrole", "actorrun", "actorclaimed", "spacepath", "anfsv"}
+	"actor", "actorspace", "actorrole", "actorrun", "actorclaimed", "spacepath", "host", "anfsv"}
 
 // StampLine rewrites a valid line's actor, actorspace, actorrole and actorrun from st, and sets
 // actorclaimed when the line's own actor, actorspace or actorrole differs from the stamp: its

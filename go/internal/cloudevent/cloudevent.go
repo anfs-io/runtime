@@ -9,7 +9,8 @@
 // /<layer>/spaces/<space id>[/...] or /<layer>/host[/...], type io.<namespace>.<segment>(.<segment>)+,
 // optional subject, time (UTC, exactly milliseconds, Z), datacontenttype application/json, the
 // extensions actor (always), actorclaimed, actorspace (only with actorrole), actorrole, actorrun,
-// spacepath, traceparent, tracestate (only with traceparent), anfsv 1, and data, a JSON object
+// spacepath, host (the host it was written on, a lower-case DNS label: spec 1.3.0), traceparent,
+// tracestate (only with traceparent), anfsv 1, and data, a JSON object
 // (flat strings for io.anfs.*). No attribute is null; attribute strings hold no control
 // characters; member names are unique; integers in data stay within 2^53 - 1. Readers ignore
 // attributes they do not know; other extensions are a string, a 32-bit integer or a boolean.
@@ -60,7 +61,37 @@ var (
 	tracestateRE  = regexp.MustCompile(`^[ -~]{1,512}$`)
 	controlRE     = regexp.MustCompile(`[\x00-\x1f\x{7f}-\x{9f}]`)
 	monthRE       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
+	// HostRE is the host extension's value (spec 1.3.0, host.form): a lower-case DNS label
+	HostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
+
+// HostName is a host's name as the host extension writes it, from a raw name (ANFS_HOST, or the
+// OS's host name): the part before the first dot, lower-cased, every character that is not
+// a-z, 0-9 or - turned into -, leading and trailing - dropped, at most 63 characters; "" when
+// nothing is left. core's events.sh (_anfs_ev_host) does the same.
+func HostName(raw string) string {
+	raw, _, _ = strings.Cut(strings.TrimSpace(raw), ".")
+	b := []byte(strings.ToLower(raw))
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			b[i] = '-'
+		}
+	}
+	h := strings.Trim(string(b), "-")
+	if len(h) > 63 {
+		h = strings.TrimRight(h[:63], "-")
+	}
+	if !HostRE.MatchString(h) {
+		return ""
+	}
+	return h
+}
+
+// Foreign says whether the event was written on another host than host: it names a host, and
+// not this one. An event with no host (written before spec 1.3.0) is this host's. What acts on
+// events (dispatch, the report sink, notifications) acts only on its own host's; the recorder
+// records every host's.
+func (e Event) Foreign(host string) bool { return e.Host != "" && host != "" && e.Host != host }
 
 // Error is an event the profile refuses: the rule it breaks (SPEC.md, "Conformance") and why.
 type Error struct {
@@ -92,6 +123,9 @@ type Event struct {
 	ActorSpace string
 	ActorRole  string
 	SpacePath  string
+	// Host is the host the event was written on (spec 1.3.0); "" for an event written before it,
+	// which a reader takes as its own host's
+	Host string
 	// ActorRun is the run id anfsd stamped on a line a run wrote (agents/02d); ActorClaimed what
 	// that line said of its actor when it differed from the stamp: a claim, never an identity
 	ActorRun     string
@@ -172,7 +206,7 @@ func SubjectParts(subject string) (scope, typ string, ok bool) {
 // known attributes and the profile's extensions; anything else is an extension a reader ignores
 var known = map[string]bool{"specversion": true, "id": true, "source": true, "type": true, "subject": true,
 	"time": true, "datacontenttype": true, "dataschema": true, "data": true, "actor": true, "actorclaimed": true,
-	"actorspace": true, "actorrole": true, "actorrun": true, "spacepath": true, "traceparent": true,
+	"actorspace": true, "actorrole": true, "actorrun": true, "spacepath": true, "host": true, "traceparent": true,
 	"tracestate": true, "anfsv": true, "commitment": true}
 
 // Parse validates one event as one line (without or with its newline) against the profile: the
@@ -342,6 +376,14 @@ func Parse(line []byte) (Event, error) {
 		return e, fail("spacepath.form", "spacepath is empty (leave it out)")
 	} else {
 		e.SpacePath = s
+	}
+	if s, has, err := str("host", "host.form"); err != nil {
+		return e, err
+	} else if has {
+		if !HostRE.MatchString(s) {
+			return e, fail("host.form", "host %q is not a lower-case DNS label", s)
+		}
+		e.Host = s
 	}
 	if s, has, err := str("traceparent", "traceparent.form"); err != nil {
 		return e, err

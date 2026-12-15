@@ -65,6 +65,10 @@ type Dispatcher struct {
 	Loaded func([]*space.Space)
 	// SourceUpdated is told each source.updated (the post-merge suite); nil: nothing
 	SourceUpdated func(ev cloudevent.Event)
+	// Host is this host's name (config.Host): an event another host wrote (its host extension,
+	// spec 1.3.0, names another), which a hub's stream holds once it sources that host's, starts
+	// nothing here: the rule runs on the host that wrote it, where its record and checkouts are
+	Host string
 
 	mu     sync.Mutex
 	spaces []*space.Space
@@ -247,6 +251,9 @@ func (d *Dispatcher) Handle(line []byte) ([]Decision, error) {
 	ev, err := cloudevent.Parse(line)
 	if err != nil {
 		return nil, err
+	}
+	if ev.Foreign(d.Host) {
+		return nil, nil
 	}
 	if ev.NatsSubject() == SourceUpdated {
 		d.askReload()

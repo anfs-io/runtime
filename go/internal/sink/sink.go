@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -37,6 +38,10 @@ type Sink struct {
 	Delay      func(n int) time.Duration
 	Git        string        // the git program (commit.go)
 	GitTimeout time.Duration // per git call (30 s)
+	// Host is this host's name (config.Host): a report.* another host wrote (spec 1.3.0's host
+	// extension) is acked and not rendered: its record is on that host, and a report id is
+	// unique only per host and space
+	Host string
 
 	mu      sync.Mutex
 	pending map[string][]Change // per file: changes whose commit was skipped
@@ -97,6 +102,10 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 // Handle is one message: rendered, acked, and what the render wrote committed (commit.go); a
 // failure delivered again after a delay, or after the last try logged and dropped.
 func (s *Sink) Handle(ctx context.Context, m jetstream.Msg) {
+	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) {
+		m.Ack()
+		return
+	}
 	cs, err := s.Render(ctx, m.Data())
 	if err == nil {
 		m.Ack()

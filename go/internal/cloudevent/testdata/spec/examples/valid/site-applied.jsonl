@@ -1,0 +1,1 @@
+{"specversion":"1.0","id":"01a277d7-fc6e-7884-a150-4a59c9c546f4","source":"/anfs/spaces/abcde23456","type":"io.anfs.site.applied","subject":"sg/services/telemetry","time":"2026-12-15T03:56:13.294Z","datacontenttype":"application/json","actor":"shell:ada","anfsv":1,"data":{"site":"sg","layer":"services","entry":"telemetry","version":"0.5.0","fingerprint":"3f9a1c0e5b7d2468"}}

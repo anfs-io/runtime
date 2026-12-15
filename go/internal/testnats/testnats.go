@@ -106,3 +106,23 @@ func (s *Server) Restart() {
 
 // Running says whether it is up.
 func (s *Server) Running() bool { return s.srv != nil }
+
+// Leaves is how many leaf node connections it has (a hub's leaves, or a leaf's one remote).
+func (s *Server) Leaves() int {
+	if s.srv == nil {
+		return 0
+	}
+	return s.srv.NumLeafNodes()
+}
+
+// FreePort is a TCP port on 127.0.0.1 nothing listens on now (a leaf node listener's, which a
+// leaf's config must name before the hub starts).
+func FreePort(t testing.TB) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}

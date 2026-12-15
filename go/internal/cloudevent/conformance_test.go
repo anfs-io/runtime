@@ -46,7 +46,7 @@ func manifest(t *testing.T) []example {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "1.0.0" || len(m.Examples) < 60 {
+	if m.Version != "1.3.0" || len(m.Examples) < 75 {
 		t.Fatalf("manifest %s, %d examples", m.Version, len(m.Examples))
 	}
 	// every file is listed, once
@@ -113,7 +113,7 @@ func TestConformanceParse(t *testing.T) {
 			t.Errorf("%s: a canonical line rewritten:\n%s", x.File, c)
 		}
 	}
-	if valid != 20 || invalid != 44 {
+	if valid != 30 || invalid != 45 {
 		t.Errorf("%d valid, %d invalid", valid, invalid)
 	}
 }

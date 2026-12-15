@@ -183,6 +183,26 @@ land `git`, `ppm install` and `anfs report close` from its service's PATH (as `A
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
 
+### Several hosts, one bus (spec 1.3.0)
+
+core/nats joins hosts by NATS leaf nodes and writes `~/.local/state/nats/link.env` beside
+`server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf; `ANFS_NATS_DOMAIN`, this host's JetStream
+domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAIN`). anfsd reads it:
+
+- **The host extension.** anfsd's own events carry `host` (`ANFS_HOST`, else link.env's domain,
+  else the OS's short host name, lower-cased), as core's emitter does.
+- **A hub** makes its `ANFS` source each leaf's `ANFS` (`$JS.<leaf>.API` over the leaf
+  connection): it holds every host's events once each, and its recorder writes the others' into
+  this host's `.bus.jsonl`. The sources are set at each ensure: a leaf no longer listed is dropped.
+- **A leaf** runs a second recorder, the durable consumer `anfsd-recorder-<host>` on the hub's
+  `ANFS` (in the hub's domain): every host's events into its own files; its own are found by id
+  and skipped. The consumer lives on the hub, so a leaf that slept catches up.
+- A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
+  relies on the duplicate window to stop an echo.
+- **Only this host's events act here**: dispatch and the report sink skip an event whose `host`
+  names another host (an event with none is this host's): its record, checkouts and rules are
+  on the host that wrote it.
+
 ## Build and test
 
 Go is `stack/go` (the version is `go.mod`'s `go` line).

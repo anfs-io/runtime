@@ -39,6 +39,21 @@ const Consumer = "anfsd-recorder"
 // Filter is what it consumes: every layer, every scope.
 const Filter = "anfs.>"
 
+// HubConsumer is the durable consumer a leaf's anfsd keeps on its hub's ANFS (spec 1.3.0): one
+// per leaf host, named after it, so two leaves never share one.
+func HubConsumer(host string) string { return Consumer + "-" + host }
+
+// HubConfig is a leaf's consumer on its hub's ANFS: the same as Config, under HubConsumer's name.
+// The hub's stream holds every host's events (this leaf's own too, sourced from it): this
+// leaf's own are found in its files by id and skipped, as the spool's are, so the leaf's
+// record gains the other hosts' events and nothing twice.
+func HubConfig(host string) jetstream.ConsumerConfig {
+	c := Config()
+	c.Durable = HubConsumer(host)
+	c.Description = "a leaf's recorder (" + host + "): the hub's events, every host's, into this host's <scope>/<YYYY-MM>.bus.jsonl"
+	return c
+}
+
 // Config is the consumer's.
 func Config() jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
@@ -180,4 +195,16 @@ type Consuming interface {
 // Run consumes until ctx is done.
 func (r *Recorder) Run(ctx context.Context, b Consuming) error {
 	return b.Consume(ctx, Config(), r.Handle)
+}
+
+// DomainConsuming is what RunHub needs of the bus.
+type DomainConsuming interface {
+	ConsumeDomain(ctx context.Context, domain string, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error
+}
+
+// RunHub records the hub's stream (in JetStream domain hub) until ctx is done: a leaf's second
+// recorder, as host. Its consumer lives on the hub, so a leaf that was asleep or cut off catches
+// up when the link is back. The files are shared with Run's (one lock: r.mu).
+func (r *Recorder) RunHub(ctx context.Context, b DomainConsuming, hub, host string) error {
+	return b.ConsumeDomain(ctx, hub, HubConfig(host), r.Handle)
 }

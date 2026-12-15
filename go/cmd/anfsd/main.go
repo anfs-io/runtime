@@ -33,6 +33,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -161,6 +162,7 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	cloudevent.LocalHost = cfg.Host
 	sp, err := spool.Open(cfg.Paths.Events, cfg.Paths.State, logf)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -176,6 +178,7 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 			MaxAge:    cfg.Settings.StreamMaxAge,
 			MaxBytes:  cfg.Settings.StreamMaxBytes,
 			DupWindow: cfg.Settings.DupWindow,
+			Sources:   cfg.Nats.Link.Sources,
 		},
 		Rate:   cfg.Settings.ShipRate,
 		Burst:  cfg.Settings.ShipBurst,
@@ -198,6 +201,14 @@ func daemon(logf func(string, ...any)) int {
 	}
 	defer os.Remove(pid)
 	logf("%s started (pid %d): %s to stream %s", version, os.Getpid(), cfg.Paths.Events, bus.Stream)
+	switch l := cfg.Nats.Link; l.Role {
+	case "hub":
+		logf("host %s, the hub: stream %s sources %d leaves' (%s)", cfg.Host, bus.Stream, len(l.Sources), strings.Join(l.Sources, ", "))
+	case "leaf":
+		logf("host %s, a leaf of %s: recording the hub's stream %s as %s", cfg.Host, l.HubDomain, bus.Stream, recorder.HubConsumer(cfg.Host))
+	default:
+		logf("host %s, alone", cfg.Host)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -221,7 +232,7 @@ func daemon(logf func(string, ...any)) int {
 	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf}
 	// the full suite on a source's main after main moves (post_merge:, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
-	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"),
+	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
@@ -240,8 +251,13 @@ func daemon(logf func(string, ...any)) int {
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
-	go func() { defer wg.Done(); (&sink.Sink{Logf: logf}).Run(ctx, b) }()
-	go func() { defer wg.Done(); (&recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}).Run(ctx, b) }()
+	go func() { defer wg.Done(); (&sink.Sink{Logf: logf, Host: cfg.Host}).Run(ctx, b) }()
+	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
+	go func() { defer wg.Done(); rec.Run(ctx, b) }()
+	if l := cfg.Nats.Link; l.Role == "leaf" && cfg.Host != "" {
+		wg.Add(1)
+		go func() { defer wg.Done(); rec.RunHub(ctx, b, l.HubDomain, cfg.Host) }()
+	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {
 		wg.Add(1)

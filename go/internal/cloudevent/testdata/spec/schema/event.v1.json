@@ -25,6 +25,7 @@
     "actorrole": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
     "actorrun": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
     "spacepath": { "$ref": "#/$defs/text", "minLength": 1 },
+    "host": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
     "traceparent": {
       "type": "string",
       "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",

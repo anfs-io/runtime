@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.3.0",
   "examples": [
     {"file": "valid/report-filed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.k3x7q2mbzp.anfs.report.filed", "key": null, "about": "io.anfs.report.filed as anfs report writes it (runtime's bash.jsonl, line 1)"},
     {"file": "valid/report-filed-test.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.report.filed", "key": null, "about": "io.anfs.report.filed with quotes, a backslash and a tab escaped in data (runtime's bash.jsonl, line 2)"},
@@ -9,6 +9,15 @@
     {"file": "valid/no-subject.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.host.anfs.podman.connected", "key": null, "about": "io.anfs.podman.connected: no subject and empty data, from this host's spool"},
     {"file": "valid/role-only.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.report.filed", "key": null, "about": "actorrole without actorspace, as the bash emitter writes a role in a space with no id (from this host's spool)"},
     {"file": "valid/run-completed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.run.completed", "key": null, "about": "io.anfs.run.completed by anfsd with the run usage keys"},
+    {"file": "valid/run-auth-required.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.run.auth-required", "key": null, "about": "io.anfs.run.auth-required by anfsd: a run's merge waits on the person (agents/04a, core's emitter)"},
+    {"file": "valid/approval-requested.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.approval.requested", "key": null, "about": "io.anfs.approval.requested by anfsd for a run's merge: the per-repo keys as <repo>=<value> (agents/04a)"},
+    {"file": "valid/approval-given.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.approval.given", "key": null, "about": "io.anfs.approval.given by the answerer, via the CLI (agents/04a)"},
+    {"file": "valid/lease-claimed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.lease.claimed", "key": null, "about": "io.anfs.lease.claimed by a Claude Code session taking a dead holder's lease, as the role (agents/06a, core's emitter)"},
+    {"file": "valid/lease-expired.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.lease.expired", "key": null, "about": "io.anfs.lease.expired, written by the taker just before its lease.claimed (agents/06a)"},
+    {"file": "valid/lease-released.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.lease.released", "key": null, "about": "io.anfs.lease.released at the session's end, as the role (agents/06a)"},
+    {"file": "valid/site-applied.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.site.applied", "key": null, "about": "io.anfs.site.applied: an entry of a site's layer applied, with its fingerprint (stack cim 0.5.0, core's emitter)"},
+    {"file": "valid/site-failed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.abcde23456.anfs.site.failed", "key": null, "about": "io.anfs.site.failed: an entry's apply failed (stack cim 0.5.0)"},
+    {"file": "valid/site-blocked.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.host.anfs.site.blocked", "key": null, "about": "io.anfs.site.blocked in the host scope (a site outside any space): the gate refused a layer, no entry (stack cim 0.5.0)"},
     {"file": "valid/as-role.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "actorspace with actorrole: the actor acted as maintainer of that space"},
     {"file": "valid/unknown-extension.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "extensions no registry entry names (a string, an integer and a boolean): valid, readers ignore them"},
     {"file": "valid/actorclaimed.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "a run's event stamped by anfsd (02d): the attested actor, actorrun, and the forged claim kept in actorclaimed"},
@@ -21,6 +30,7 @@
     {"file": "valid/data-null-value.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.m2vq7cfr4k.cnfs.partitia.report.reopened", "key": null, "about": "null inside a non-anfs type's data: the type owner's choice"},
     {"file": "valid/max-size.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "exactly 4096 bytes with the newline: the largest event"},
     {"file": "valid/noncanonical.jsonl", "valid": true, "rule": "noncanonical", "schema": null, "subject": "anfs.host.anfs.source.updated", "key": null, "about": "a valid event with insignificant whitespace: valid, flagged noncanonical (the spool wants the canonical form)"},
+    {"file": "valid/report-filed-host.jsonl", "valid": true, "rule": null, "schema": null, "subject": "anfs.tkj76y3nfx.anfs.report.filed", "key": null, "about": "io.anfs.report.filed written on host mbp2 (the host extension, 1.3.0), with the report's summary in data: what a hub shows of a report filed on another host"},
     {"file": "invalid/missing-specversion.jsonl", "valid": false, "rule": "specversion.required", "schema": true, "subject": null, "key": null, "about": "no specversion"},
     {"file": "invalid/missing-id.jsonl", "valid": false, "rule": "id.required", "schema": true, "subject": null, "key": null, "about": "no id"},
     {"file": "invalid/missing-source.jsonl", "valid": false, "rule": "source.required", "schema": true, "subject": null, "key": null, "about": "no source"},
@@ -64,6 +74,7 @@
     {"file": "invalid/commitment-namespace.jsonl", "valid": false, "rule": "commitment.namespace", "schema": true, "subject": null, "key": null, "about": "commitment on a type outside io.lgat"},
     {"file": "invalid/size-4097.jsonl", "valid": false, "rule": "size.max", "schema": false, "subject": null, "key": null, "about": "4097 bytes with the newline: one over"},
     {"file": "invalid/two-lines.jsonl", "valid": false, "rule": "line.one", "schema": false, "subject": null, "key": null, "about": "one event written over two lines"},
-    {"file": "invalid/duplicate-member.jsonl", "valid": false, "rule": "json.unique", "schema": false, "subject": null, "key": null, "about": "a member twice (actor): JSON parsers disagree on which wins"}
+    {"file": "invalid/duplicate-member.jsonl", "valid": false, "rule": "json.unique", "schema": false, "subject": null, "key": null, "about": "a member twice (actor): JSON parsers disagree on which wins"},
+    {"file": "invalid/host-bad.jsonl", "valid": false, "rule": "host.form", "schema": true, "subject": null, "key": null, "about": "host MBP2.local: upper case and a dot (the host extension is a short name, a lower-case DNS label)"}
   ]
 }

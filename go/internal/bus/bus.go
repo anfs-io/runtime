@@ -58,6 +58,20 @@ type StreamSettings struct {
 	MaxBytes  int64
 	DupWindow time.Duration
 	Replicas  int // 1 (tests may leave it 0)
+	// Sources are the JetStream domains (the leaves' host names) whose ANFS this host's ANFS
+	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 1.3.0). Each leaf's stream reaches it
+	// over the leaf node connection, through $JS.<domain>.API; the events keep their subjects and
+	// ids, so the hub holds every host's events once each.
+	Sources []string
+}
+
+// SourcesOf is the stream's sources for these domains: ANFS in each, through its domain's API.
+func SourcesOf(domains []string) []*jetstream.StreamSource {
+	var out []*jetstream.StreamSource
+	for _, d := range domains {
+		out = append(out, &jetstream.StreamSource{Name: Stream, External: &jetstream.ExternalStream{APIPrefix: "$JS." + d + ".API"}})
+	}
+	return out
 }
 
 // Options are how to reach NATS.
@@ -194,8 +208,9 @@ func (b *Bus) NeedsEnsure() bool {
 	return b.ensured != b.gen
 }
 
-// EnsureStream creates ANFS, or updates its limits to these; ErrForeignStream (wrapped, naming it)
-// when another stream already holds anfs.>.
+// EnsureStream creates ANFS, or updates its limits and sources to these (a source no longer listed
+// is dropped: the settings are the truth, as for the limits); ErrForeignStream (wrapped, naming
+// it) when another stream already holds anfs.>.
 func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 	b.mu.Lock()
 	gen := b.gen
@@ -220,6 +235,7 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 		Duplicates: s.DupWindow,
 		MaxMsgSize: int32(MaxMsgSize),
 		Replicas:   max(s.Replicas, 1),
+		Sources:    SourcesOf(s.Sources),
 	}
 	if _, err := b.js.CreateOrUpdateStream(ctx, cfg); err != nil {
 		return fmt.Errorf("stream %s: %w", Stream, err)
@@ -254,12 +270,27 @@ func (b *Bus) Publish(subject string, data []byte, id string) (jetstream.PubAckF
 // each message handed to h in turn (h acks). The client library keeps the subscription across a
 // reconnect; a consumer that goes away (deleted by hand) is made again.
 func (b *Bus) Consume(ctx context.Context, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error {
+	return b.consume(ctx, b.js, cfg, h)
+}
+
+// ConsumeDomain is Consume on the stream ANFS of another JetStream domain, over this connection:
+// a leaf's recorder of its hub's stream (spec 1.3.0). The durable consumer lives on that domain's
+// server, so what arrives while the link is down is delivered once it is up again.
+func (b *Bus) ConsumeDomain(ctx context.Context, domain string, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error {
+	js, err := jetstream.NewWithDomain(b.nc, domain)
+	if err != nil {
+		return err
+	}
+	return b.consume(ctx, js, cfg, h)
+}
+
+func (b *Bus) consume(ctx context.Context, js jetstream.JetStream, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error {
 	attempt := 0
 	for {
 		if err := b.WaitConnected(ctx); err != nil {
 			return nil
 		}
-		cons, err := b.js.CreateOrUpdateConsumer(ctx, Stream, cfg)
+		cons, err := js.CreateOrUpdateConsumer(ctx, Stream, cfg)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil

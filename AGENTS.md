@@ -13,7 +13,8 @@ vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer
 go/go.mod                    module github.com/anfs-io/runtime/go
 go/cmd/anfsd                 run | ship --once | rules | match | render | validate | inbox | version | help
                              (inbox.go: the inbox path, answer and request; refused inside a run)
-go/internal/config           anfsd.env (core's settings-file rules), the XDG paths, NATS's port and password
+go/internal/config           anfsd.env (core's settings-file rules), the XDG paths, NATS's port and password,
+                             link.env (alone, hub, leaf: spec 1.3.0) and the host's name (Host)
 go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse validates an event (an *Error
                              names the spec's rule); Short/FullType/NatsSubject/SubjectParts; Canonical,
                              Noncanonical; Line/Append write one; StampLine (a run's line with its
@@ -61,12 +62,14 @@ go/internal/notify           06c: the consumer anfsd-notify: an OS notification 
                              minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,
                              osascript, notify-send), never a shell; notify.json
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
-                             into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term
+                             into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
+                             on a leaf also anfsd-recorder-<host> on the hub's ANFS (RunHub)
 go/internal/podman           podman events -> container.*, pod.* in the host scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
                              (testdata/events.jsonl: recorded on a Mac, podman 6.1.1)
-go/internal/testnats         an embedded nats-server for tests (restartable, same port and store)
+go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
+                             config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
                              pi, agy), anfs (work, with origins as worktrees; report __sink, close,
                              new, note, status),

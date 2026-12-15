@@ -13,6 +13,10 @@ import (
 	"github.com/google/uuid"
 )
 
+// LocalHost is the host extension anfsd's own events carry (spec 1.3.0): config.Host, set once
+// at start (ANFS_HOST, else the OS's host name, as core's events.sh); "" writes none.
+var LocalHost string
+
 // New is an event anfsd writes: the short type, its subject and data, who; Line fills the rest.
 // anfsd's own events are anfs's: source /anfs/spaces/<id> or /anfs/host, data flat strings.
 type New struct {
@@ -23,7 +27,9 @@ type New struct {
 	ActorSpace string
 	ActorRole  string
 	SpacePath  string
-	Data       map[string]string
+	// Host is the host extension; "" is LocalHost
+	Host string
+	Data map[string]string
 	// Time is when the occurrence happened (podman's own time); zero is Line's now
 	Time time.Time
 }
@@ -93,6 +99,17 @@ func Line(n New, now time.Time) ([]byte, Event, error) {
 	if n.SpacePath != "" {
 		b.WriteString(`,"spacepath":`)
 		q(n.SpacePath)
+	}
+	host := n.Host
+	if host == "" {
+		host = LocalHost
+	}
+	if host != "" {
+		if !HostRE.MatchString(host) {
+			return nil, Event{}, fmt.Errorf("host %q", host)
+		}
+		b.WriteString(`,"host":`)
+		q(host)
 	}
 	b.WriteString(`,"anfsv":1,"data":{`)
 	keys := make([]string, 0, len(n.Data))

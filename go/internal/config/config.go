@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/anfs-io/runtime/go/internal/cloudevent"
 )
 
 // Paths are where anfsd's files are, from HOME and the XDG variables.
@@ -58,6 +60,23 @@ type Nats struct {
 	URL      string
 	User     string
 	Password string
+	// Link is how this host's NATS joins others' (link.env, which core/nats renders beside
+	// server.conf): alone (none), a hub gathering its leaves' streams, or a leaf of one hub
+	Link Link
+}
+
+// Link is ~/.local/state/nats/link.env (spec 1.3.0, "Several hosts, one bus"): core/nats writes
+// it from nats.env with server.conf, so anfsd and NATS never disagree. Absent: alone.
+//
+//	ANFS_NATS_ROLE=alone|hub|leaf
+//	ANFS_NATS_DOMAIN=<this host>       the JetStream domain, this host's name (hub and leaf)
+//	ANFS_NATS_SOURCES=<host> <host>    hub: the leaves whose ANFS the hub's ANFS sources
+//	ANFS_NATS_HUB_DOMAIN=<host>        leaf: the hub's domain, whose ANFS anfsd records from
+type Link struct {
+	Role      string   // "alone", "hub", "leaf"
+	Domain    string   // this host's JetStream domain ("" alone)
+	Sources   []string // hub: the leaves' domains
+	HubDomain string   // leaf: the hub's domain
 }
 
 // Config is all of it.
@@ -65,6 +84,7 @@ type Config struct {
 	Paths    Paths
 	Settings Settings
 	Nats     Nats
+	Host     string // Host
 }
 
 // Defaults are the built-in values (anfsd.env documents them).
@@ -144,7 +164,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Paths: p, Settings: s, Nats: n}, nil
+	return &Config{Paths: p, Settings: s, Nats: n, Host: Host(os.Getenv, n.Link, os.Hostname)}, nil
 }
 
 // ReadSettings returns the ANFSD_* values in effect: the environment, then anfsd.local.env, then
@@ -355,7 +375,68 @@ func ReadNats(p Paths) (Nats, error) {
 	if err != nil {
 		return Nats{}, fmt.Errorf("the anfsd user's password: %w (ppm install core/nats)", err)
 	}
-	return Nats{URL: "nats://127.0.0.1:" + port, User: "anfsd", Password: pw}, nil
+	link, err := ReadLink(p)
+	if err != nil {
+		return Nats{}, err
+	}
+	return Nats{URL: "nats://127.0.0.1:" + port, User: "anfsd", Password: pw, Link: link}, nil
+}
+
+// ReadLink reads link.env (Link); a missing file is alone. A value that is not a host's name is an
+// error naming the file: anfsd would source or record from the wrong place.
+func ReadLink(p Paths) (Link, error) {
+	f := filepath.Join(p.NatsState, "link.env")
+	v, err := ReadEnvFile(f, p.Home)
+	if err != nil {
+		return Link{}, err
+	}
+	l := Link{Role: v["ANFS_NATS_ROLE"], Domain: v["ANFS_NATS_DOMAIN"], HubDomain: v["ANFS_NATS_HUB_DOMAIN"]}
+	if l.Role == "" {
+		l.Role = "alone"
+	}
+	for _, h := range strings.Fields(v["ANFS_NATS_SOURCES"]) {
+		if !cloudevent.HostRE.MatchString(h) {
+			return Link{}, fmt.Errorf("%s: ANFS_NATS_SOURCES: %q is not a host's name", f, h)
+		}
+		l.Sources = append(l.Sources, h)
+	}
+	bad := func(k, h string) error { return fmt.Errorf("%s: %s: %q is not a host's name", f, k, h) }
+	switch l.Role {
+	case "alone":
+		l.Domain, l.Sources, l.HubDomain = "", nil, ""
+	case "hub":
+		if !cloudevent.HostRE.MatchString(l.Domain) {
+			return Link{}, bad("ANFS_NATS_DOMAIN", l.Domain)
+		}
+		l.HubDomain = ""
+	case "leaf":
+		if !cloudevent.HostRE.MatchString(l.Domain) {
+			return Link{}, bad("ANFS_NATS_DOMAIN", l.Domain)
+		}
+		if !cloudevent.HostRE.MatchString(l.HubDomain) {
+			return Link{}, bad("ANFS_NATS_HUB_DOMAIN", l.HubDomain)
+		}
+		l.Sources = nil
+	default:
+		return Link{}, fmt.Errorf("%s: ANFS_NATS_ROLE=%q (alone, hub or leaf)", f, l.Role)
+	}
+	return l, nil
+}
+
+// Host is this host's name, the host extension anfsd's own events carry and the one dispatch
+// and the report sink act for (spec 1.3.0): ANFS_HOST, else the domain link.env names, else the
+// OS's host name; each as cloudevent.HostName makes it (core's events.sh does the same).
+func Host(getenv func(string) string, link Link, osHost func() (string, error)) string {
+	if h := cloudevent.HostName(getenv("ANFS_HOST")); h != "" {
+		return h
+	}
+	if link.Domain != "" {
+		return link.Domain
+	}
+	if n, err := osHost(); err == nil {
+		return cloudevent.HostName(n)
+	}
+	return ""
 }
 
 func readTrim(path string) (string, error) {

@@ -1,0 +1,1 @@
+{"specversion":"1.0","id":"01a277d7-fc81-7292-ac40-e16390bb122b","source":"/anfs/host","type":"io.anfs.site.blocked","subject":"sg/network","time":"2026-12-15T03:56:13.313Z","datacontenttype":"application/json","actor":"shell:ada","anfsv":1,"data":{"site":"sg","layer":"network","version":"0.5.0","below":"cluster","blocked_by":"cluster, pve-quorum"}}

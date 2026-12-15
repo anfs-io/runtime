@@ -1,0 +1,1 @@
+{"specversion":"1.0","id":"01a277d7-fc7a-7a91-8bd1-fb7d57d48dbc","source":"/anfs/spaces/abcde23456","type":"io.anfs.site.failed","subject":"sg/network/router","time":"2026-12-15T03:56:13.306Z","datacontenttype":"application/json","actor":"shell:ada","anfsv":1,"data":{"site":"sg","layer":"network","entry":"router","version":"0.5.0","step":"apply"}}
