@@ -42,7 +42,9 @@ leafnodes {
 
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	// generous: after a leaf restarts, JetStream re-establishes the hub's source of its stream
+	// with backoff, and the whole suite in parallel (CI, the release) slows it past 15 s
+	deadline := time.Now().Add(45 * time.Second)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)

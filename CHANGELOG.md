@@ -3,6 +3,11 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## v0.6.1
+
+v0.6.0 as released: its tag's build failed a flaky test (TestLeafSourcing waited 15 s for the hub to
+source a restarted leaf; now 45 s). No change to anfsd.
+
 ## v0.6.0
 
 The report sink writes chorus format-2 items (anfs-yanr). Since v0.5.0 (f7b360b).
