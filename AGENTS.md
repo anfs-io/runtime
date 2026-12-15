@@ -54,9 +54,10 @@ go/internal/postmerge        the full suite after a merge (post_merge:): on each
                              on a failure; post-merge/<source>/ (status.json, reports.json, <commit>/)
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
-go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event;
+go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event (a hub: every host's);
                              commit.go: the path-limited commit of what __sink says it wrote (its
-                             `rendered` lines), skips (busy repo, detached, index.lock) kept for the next write
+                             `rendered` lines; `item` lines: a chorus item, added if new, Chorus-Item:), skips (busy
+                             repo, detached, index.lock) kept for the next write
 go/internal/notify           06c: the consumer anfsd-notify: an OS notification per space for what waits on
                              the person (approval.requested, run.resolved: notify:'s default), a 10 s window, one a
                              minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,

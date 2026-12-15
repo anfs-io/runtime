@@ -33,11 +33,13 @@ each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
-`anfs report __sink`, which renders the report records into the report file; when the render wrote
-it and it is tracked in a git work tree, anfsd commits that one path (`git commit --only --no-verify
--- <file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer, never pushed; skipped
-with one log line mid-rebase/merge/cherry-pick, on a detached HEAD or an `index.lock`, and then
-named in the next write's commit). A rule's `on.type` is
+`anfs report __sink`, which renders the report records into the report file, or, when that file is
+in a chorus format-2 project, each report as the project's item (`items/<id>-<slug>.md`, core's
+`lib/anfs/report.sh`); when the render wrote it and it is tracked in a git work tree (an item
+__sink made is added first), anfsd commits that one path (`git commit --only --no-verify --
+<file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer and, for an item,
+`Chorus-Item: <id>`, never pushed; skipped with one log line mid-rebase/merge/cherry-pick, on a
+detached HEAD or an `index.lock`, and then named in the next write's commit). A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,
@@ -203,7 +205,11 @@ domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAI
   relies on the duplicate window to stop an echo.
 - **Only this host's events act here**: dispatch, the report sink and the notify sink skip an
   event whose `host` names another host (an event with none is this host's): its record,
-  checkouts, rules and inbox are on the host that wrote it.
+  checkouts, rules and inbox are on the host that wrote it. One exception: one host per bus
+  writes into a chorus project, the hub, so a hub's report sink hands another host's `report.*`
+  to `anfs report __sink` too, which makes or updates that report's item from the event's data
+  (a leaf's sink writes nothing into a chorus project; a person's own report file takes this
+  host's reports only, as before).
 - **Who notifies, per event type: one owner, so nothing is notified twice.**
 
   | Event types | Notified by | Which hosts' | Where |

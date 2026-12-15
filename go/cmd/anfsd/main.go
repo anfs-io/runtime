@@ -251,7 +251,10 @@ func daemon(logf func(string, ...any)) int {
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
-	go func() { defer wg.Done(); (&sink.Sink{Logf: logf, Host: cfg.Host}).Run(ctx, b) }()
+	go func() {
+		defer wg.Done()
+		(&sink.Sink{Logf: logf, Host: cfg.Host, Role: cfg.Nats.Link.Role}).Run(ctx, b)
+	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()
 	if l := cfg.Nats.Link; l.Role == "leaf" && cfg.Host != "" {

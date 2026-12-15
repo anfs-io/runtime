@@ -3,6 +3,17 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## Unreleased
+
+- The report sink writes into a chorus project (format 2) as items: when ANFS_REPORT_TO's file is
+  in one, core's `anfs report __sink` makes or updates the report's item and says so with an
+  `item` line; anfsd adds a new item and commits it path-limited, its message named by the item
+  and carrying `Chorus-Item: <id>`. Needs core/anfs with the item render (anfs-yanr); an older
+  core keeps rendering the file.
+- On a hub, the report sink hands another host's `report.*` to `__sink` (`Sink.Role`, link.env's
+  role), so the one host that writes into the project writes a leaf's report too; elsewhere it is
+  acked as before. `__sink` runs with `ANFS_HOST` set to anfsd's host.
+
 ## v0.5.0
 
 Everything since v0.4.0 (0cef342). Spec: anfs-io/events 1.3.0 (vendored; was 1.0.0).

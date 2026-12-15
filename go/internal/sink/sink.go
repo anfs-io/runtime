@@ -1,9 +1,15 @@
-// Package sink renders the report records into the report file (BACKLOG.md as a view): anfsd's
-// durable consumer anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to
-// `anfs report __sink` (core's plumbing) on stdin. The render is core's, idempotent, under its own
-// lock; when it wrote the file it says so on stdout, and anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,
+// Package sink renders the report records where ANFS_REPORT_TO says: anfsd's durable consumer
+// anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs report
+// __sink` (core's plumbing) on stdin. The render is core's, idempotent, under its own lock: into
+// a person's own file, the file as a view of the records; into a chorus project (format 2), the
+// report as its item (items/<id>-<slug>.md). When it wrote something it says so on stdout, and
+// anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,
 // then logged and dropped (the record is still there; the next report.* of it renders it, and so
 // does `anfs report new` or `close` while anfsd is down).
+//
+// Another host's events (spec 1.3.0's host extension) are acked, not rendered, but on a hub: there
+// they go to __sink too, which writes them into a chorus project only (one host per bus writes into
+// the project, the hub; its record is on that host, so the item is made from the event's data).
 package sink
 
 import (
@@ -40,8 +46,12 @@ type Sink struct {
 	GitTimeout time.Duration // per git call (30 s)
 	// Host is this host's name (config.Host): a report.* another host wrote (spec 1.3.0's host
 	// extension) is acked and not rendered: its record is on that host, and a report id is
-	// unique only per host and space
+	// unique only per host and space. __sink is told it (ANFS_HOST), so both agree on what is
+	// another host's
 	Host string
+	// Role is this host's part on the bus (link.env: alone, hub, leaf): on a hub another host's
+	// report.* goes to __sink too, which renders it into a chorus project only
+	Role string
 
 	mu      sync.Mutex
 	pending map[string][]Change // per file: changes whose commit was skipped
@@ -51,7 +61,7 @@ type Sink struct {
 func Config() jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
 		Durable:       Consumer,
-		Description:   "anfsd's report sink: anfs report __sink renders each report.* into the report file",
+		Description:   "anfsd's report sink: anfs report __sink renders each report.* into the report file or a chorus project's item",
 		FilterSubject: Filter,
 		DeliverPolicy: jetstream.DeliverNewPolicy,
 		AckPolicy:     jetstream.AckExplicitPolicy,
@@ -83,6 +93,9 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	c := exec.CommandContext(ctx, anfs, "report", "__sink")
 	c.Stdin = bytes.NewReader(line)
 	c.Env = append(c.Environ(), "ANFS_EVENTS=off")
+	if s.Host != "" {
+		c.Env = append(c.Env, "ANFS_HOST="+s.Host)
+	}
 	var out, errb bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errb
 	if err := c.Run(); err != nil {
@@ -102,7 +115,7 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 // Handle is one message: rendered, acked, and what the render wrote committed (commit.go); a
 // failure delivered again after a delay, or after the last try logged and dropped.
 func (s *Sink) Handle(ctx context.Context, m jetstream.Msg) {
-	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) {
+	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) && s.Role != "hub" {
 		m.Ack()
 		return
 	}

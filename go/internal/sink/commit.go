@@ -1,9 +1,10 @@
 package sink
 
 // The commit of the sink's own write. `anfs report __sink` prints one line on stdout when its
-// render wrote the file (rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title or status>);
-// anfsd then commits that one path in the git work tree around it, so the report file is never
-// left dirty. Path-limited (`git commit --only -- <path>`: nothing else staged or modified is
+// render wrote the file (rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title or status>), or
+// a chorus project's item (item<TAB><item file><TAB><id><TAB><kind><TAB><text><TAB><item id>: a
+// new item is added first, and the message carries Chorus-Item: <item id>); anfsd then commits
+// that one path in the git work tree around it, so the report file is never left dirty. Path-limited (`git commit --only -- <path>`: nothing else staged or modified is
 // touched), the repo's own identity, never pushed. Skipped with one log line when the file is in
 // no work tree or is not tracked (dropped), and when the repo is mid-rebase/merge/cherry-pick/
 // revert/bisect, HEAD is detached or index.lock exists (kept: the next write commits it too, its
@@ -35,13 +36,29 @@ type Change struct {
 	ID   string // r-<date>-<n>
 	Kind string // filed, closed
 	Text string // the title (filed) or the Status value (closed)
+	Item string // a chorus project's item (its id), when the file is that item
 }
 
-// ParseRendered reads `anfs report __sink`'s stdout: its rendered lines, anything else ignored.
+// ChorusTrailer is the trailer naming a chorus item (chorus's FORMAT.md 7).
+const ChorusTrailer = "Chorus-Item: "
+
+var itemID = regexp.MustCompile(`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`)
+
+// ParseRendered reads `anfs report __sink`'s stdout: its rendered and item lines, anything else
+// ignored.
 func ParseRendered(out []byte) []Change {
 	var cs []Change
 	for _, l := range strings.Split(string(out), "\n") {
-		f := strings.SplitN(strings.TrimRight(l, "\r"), "\t", 5)
+		l = strings.TrimRight(l, "\r")
+		if strings.HasPrefix(l, "item\t") {
+			f := strings.Split(l, "\t")
+			if len(f) != 6 || !filepath.IsAbs(f[1]) || f[2] == "" || !itemID.MatchString(f[5]) {
+				continue
+			}
+			cs = append(cs, Change{File: f[1], ID: f[2], Kind: f[3], Text: f[4], Item: f[5]})
+			continue
+		}
+		f := strings.SplitN(l, "\t", 5)
 		if len(f) != 5 || f[0] != "rendered" || !filepath.IsAbs(f[1]) || f[2] == "" {
 			continue
 		}
@@ -71,14 +88,20 @@ func (c Change) short() string {
 }
 
 // Message is the commit message for changes to one file: `BACKLOG: r-1 fixed in core abc (anfsd)`;
-// several name each id and list them in the body.
+// several name each id and list them in the body. A chorus item's is named by its id
+// (`anfs-7k3q: r-1 filed: title (anfsd)`) and carries Chorus-Item: <id> before anfsd's trailer.
 func Message(cs []Change) string {
 	if len(cs) == 0 {
 		return ""
 	}
 	name := strings.TrimSuffix(filepath.Base(cs[0].File), filepath.Ext(cs[0].File))
+	trailers := Trailer
+	if it := cs[len(cs)-1].Item; it != "" {
+		name = it
+		trailers = ChorusTrailer + it + "\n" + Trailer
+	}
 	if len(cs) == 1 {
-		return fmt.Sprintf("%s: %s (anfsd)\n\n%s\n", name, cs[0].short(), Trailer)
+		return fmt.Sprintf("%s: %s (anfsd)\n\n%s\n", name, cs[0].short(), trailers)
 	}
 	var ids, body []string
 	for _, c := range cs {
@@ -93,7 +116,7 @@ func Message(cs []Change) string {
 			body = append(body, "- "+c.ID+" "+c.Text)
 		}
 	}
-	return fmt.Sprintf("%s: %s (anfsd)\n\n%s\n\n%s\n", name, strings.Join(ids, ", "), strings.Join(body, "\n"), Trailer)
+	return fmt.Sprintf("%s: %s (anfsd)\n\n%s\n\n%s\n", name, strings.Join(ids, ", "), strings.Join(body, "\n"), trailers)
 }
 
 // errSkip is a skip that keeps the changes for the next write.
@@ -183,7 +206,13 @@ func (s *Sink) commit(ctx context.Context, file string, cs []Change) error {
 		return errSkip{top + "'s HEAD is detached"}
 	}
 	if _, err := s.git(ctx, top, nil, "ls-files", "--error-unmatch", "--", rel); err != nil {
-		return fmt.Errorf("not tracked in %s", top)
+		// a chorus item __sink made: added (that path only), then committed as any other
+		if cs[len(cs)-1].Item == "" {
+			return fmt.Errorf("not tracked in %s", top)
+		}
+		if _, err := s.git(ctx, top, nil, "add", "--", rel); err != nil {
+			return errSkip{err.Error()}
+		}
 	}
 	st, err := s.git(ctx, top, nil, "status", "--porcelain", "--", rel)
 	if err != nil {
