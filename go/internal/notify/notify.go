@@ -64,6 +64,11 @@ type Sink struct {
 	Window    time.Duration // 10 s
 	Every     time.Duration // 1 min
 	Timeout   time.Duration // a notifier's run (10 s)
+	// Host is this host's name (config.Host): an event another host wrote (spec 1.3.0's host
+	// extension), which a hub's stream holds once it sources that host's, is acked and not
+	// notified: that host's anfsd notifies its own, and chorus-notify every host's report.* and
+	// site.* (README, "Several hosts, one bus"), so the hub does not notify twice
+	Host string
 
 	// the host (tests): runtime.GOOS, exec.LookPath, os.Getenv, time.Now
 	OS       string
@@ -232,12 +237,17 @@ func Config(filters []string) jetstream.ConsumerConfig {
 	}
 }
 
-// Handle is one message: an answer drops its request from the batch; a type the space notifies
-// joins its batch (the first opens the window); anything else is acked at once.
+// Handle is one message: another host's is acked at once (Host); an answer drops its request
+// from the batch; a type the space notifies joins its batch (the first opens the window);
+// anything else is acked at once.
 func (s *Sink) Handle(m jetstream.Msg) {
 	ev, err := cloudevent.Parse(m.Data())
 	if err != nil {
 		m.Term()
+		return
+	}
+	if ev.Foreign(s.Host) {
+		m.Ack()
 		return
 	}
 	short := ev.Short()

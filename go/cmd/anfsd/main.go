@@ -229,7 +229,7 @@ func daemon(logf func(string, ...any)) int {
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary}
 	sup.Lander = lander
 	// OS notifications (06c): the sink follows each load's notify:, as the lander its approvals:
-	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf}
+	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
 	// the full suite on a source's main after main moves (post_merge:, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,

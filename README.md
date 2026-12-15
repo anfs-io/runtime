@@ -137,7 +137,8 @@ when it is on PATH, `osascript` otherwise, on Linux `notify-send -a anfs` with t
 (`DBUS_SESSION_BUS_ADDRESS`, or `$XDG_RUNTIME_DIR/bus`). None: logged once. `notify.json` says
 which (`ok`, `off`, `unavailable`, `failing`; `via`, `error`, how many were sent on `day`), for
 `anfs bus status`. Away or not, anfsd cannot know: the OS's Focus / do-not-disturb is the
-person's switch, `ANFSD_NOTIFY=off` the host's (no consumer).
+person's switch, `ANFSD_NOTIFY=off` the host's (no consumer). Only this host's events are
+notified; another host's are chorus-notify's, or that host's anfsd's ("Several hosts, one bus").
 
 **The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `post_merge: {<source>: [argv...]}` (anfs-dev: `{core: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs src update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to the host's, and its history lines are appended to the host's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`), `<source>/status.json` (running, queued, last; `anfs bus status` reads it) and `<source>/reports.json`. The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, `report`, `first`, `files`, `tests`, `noted`). A failure with failing files (from the runner's history lines, else its `== <file>` sections) files `anfs report new --package <source>/<pkg of the first failing file>` as anfsd, the commit, the summary line and the failing tests in its body, so a dispatch rule on `report.filed` picks it up; a later failure of any of the same tests while that report is open (`anfs report status`) is `anfs report note <id>` on it instead. A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
 
@@ -200,9 +201,19 @@ domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAI
   and skipped. The consumer lives on the hub, so a leaf that slept catches up.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.
-- **Only this host's events act here**: dispatch and the report sink skip an event whose `host`
-  names another host (an event with none is this host's): its record, checkouts and rules are
-  on the host that wrote it.
+- **Only this host's events act here**: dispatch, the report sink and the notify sink skip an
+  event whose `host` names another host (an event with none is this host's): its record,
+  checkouts, rules and inbox are on the host that wrote it.
+- **Who notifies, per event type: one owner, so nothing is notified twice.**
+
+  | Event types | Notified by | Which hosts' | Where |
+  | --- | --- | --- | --- |
+  | `approval.requested`, `run.resolved`, and any other type a space's `notify:` lists | anfsd's notify sink (`anfsd-notify`) | its own host's only | the host that wrote it: its inbox is there (`anfs inbox`) |
+  | `report.filed`, `report.closed`, `site.failed` (`CHORUS_NOTIFY_EVENTS`) | stack/chorus's `chorus-notify` | every host's, this one's included | each host that runs it (on a leaf it reads the hub's `ANFS`); `CHORUS_NOTIFY_HOSTS` narrows it |
+
+  A type is in a space's `notify:` or in `CHORUS_NOTIFY_EVENTS`, never in both: both would notify
+  this host's own event once each. Without the guard, a hub's anfsd would also notify a leaf's
+  approvals, which chorus-notify on the leaf, or the leaf's anfsd, already did.
 
 ## Build and test
 
@@ -219,6 +230,8 @@ go test ./internal/harness -update                          # rewrite the harnes
 ## Release
 
 A `v*` tag builds `anfsd-<tag>-<os>-<arch>.tar.gz` for darwin and linux on arm64 and amd64, and
-`SHA256SUMS`, attached to the tag's GitHub release (`.github/workflows/release.yml`). core's
-`packages/anfsd/pins.yml` pins the version and the sums (`packages/anfsd/tests/pins --print` in
-core prints them).
+`SHA256SUMS`, attached to the tag's GitHub release (`.github/workflows/release.yml`). The version
+is the tag, stamped into the binary (`anfsd version`); nothing in the tree carries it. What each
+release brings is in [CHANGELOG.md](CHANGELOG.md), one section per tag (the release's notes:
+`gh release edit <tag> --notes-file` with that section). core's `packages/anfsd/pins.yml` pins the
+version and the sums (`packages/anfsd/tests/pins --print` in core prints them).

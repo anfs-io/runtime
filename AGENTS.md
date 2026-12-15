@@ -60,7 +60,8 @@ go/internal/sink             the consumer anfsd-sink-report: anfs report __sink 
 go/internal/notify           06c: the consumer anfsd-notify: an OS notification per space for what waits on
                              the person (approval.requested, run.resolved: notify:'s default), a 10 s window, one a
                              minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,
-                             osascript, notify-send), never a shell; notify.json
+                             osascript, notify-send), never a shell; notify.json; another host's events
+                             acked, not notified (host_test.go)
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
                              on a leaf also anfsd-recorder-<host> on the hub's ANFS (RunHub)
