@@ -77,6 +77,7 @@ type Link struct {
 	Domain    string   // this host's JetStream domain ("" alone)
 	Sources   []string // hub: the leaves' domains
 	HubDomain string   // leaf: the hub's domain
+	Host      string   // this host's name as core/nats resolved it (ANFS_NATS_HOST; any role)
 }
 
 // Config is all of it.
@@ -390,9 +391,12 @@ func ReadLink(p Paths) (Link, error) {
 	if err != nil {
 		return Link{}, err
 	}
-	l := Link{Role: v["ANFS_NATS_ROLE"], Domain: v["ANFS_NATS_DOMAIN"], HubDomain: v["ANFS_NATS_HUB_DOMAIN"]}
+	l := Link{Role: v["ANFS_NATS_ROLE"], Domain: v["ANFS_NATS_DOMAIN"], HubDomain: v["ANFS_NATS_HUB_DOMAIN"], Host: v["ANFS_NATS_HOST"]}
 	if l.Role == "" {
 		l.Role = "alone"
+	}
+	if l.Host != "" && !cloudevent.HostRE.MatchString(l.Host) {
+		return Link{}, fmt.Errorf("%s: ANFS_NATS_HOST: %q is not a host's name", f, l.Host)
 	}
 	for _, h := range strings.Fields(v["ANFS_NATS_SOURCES"]) {
 		if !cloudevent.HostRE.MatchString(h) {
@@ -424,11 +428,15 @@ func ReadLink(p Paths) (Link, error) {
 }
 
 // Host is this host's name, the host extension anfsd's own events carry and the one dispatch
-// and the report sink act for (spec 1.3.0): ANFS_HOST, else the domain link.env names, else the
+// and the report sink act for (spec 1.3.0): ANFS_HOST, else the host link.env names (core/nats
+// writes ANFS_NATS_HOST: ANFS_HOST as anfs's settings have it), else its domain, else the
 // OS's host name; each as cloudevent.HostName makes it (core's events.sh does the same).
 func Host(getenv func(string) string, link Link, osHost func() (string, error)) string {
 	if h := cloudevent.HostName(getenv("ANFS_HOST")); h != "" {
 		return h
+	}
+	if link.Host != "" {
+		return link.Host
 	}
 	if link.Domain != "" {
 		return link.Domain

@@ -24,7 +24,11 @@ func TestReadLinkAndHost(t *testing.T) {
 	if l, err = ReadLink(p); err != nil || l.Role != "leaf" || l.HubDomain != "mini" || l.Sources != nil {
 		t.Errorf("leaf: %+v %v", l, err)
 	}
-	for _, bad := range []string{"ANFS_NATS_ROLE=star\n", "ANFS_NATS_ROLE=hub\n", "ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\n",
+	write("ANFS_NATS_ROLE=alone\nANFS_NATS_HOST=mini\n")
+	if l, err = ReadLink(p); err != nil || l.Role != "alone" || l.Host != "mini" || l.Domain != "" {
+		t.Errorf("alone with its host: %+v %v", l, err)
+	}
+	for _, bad := range []string{"ANFS_NATS_ROLE=star\n", "ANFS_NATS_HOST=Mini\n", "ANFS_NATS_ROLE=hub\n", "ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=mbp2\n",
 		"ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=mini\nANFS_NATS_SOURCES=MBP2\n"} {
 		write(bad)
 		if _, err := ReadLink(p); err == nil {
@@ -40,6 +44,9 @@ func TestReadLinkAndHost(t *testing.T) {
 	}
 	if h := Host(get, Link{Role: "leaf", Domain: "mbp2"}, osh); h != "mbp2" {
 		t.Errorf("link.env's: %q", h)
+	}
+	if h := Host(get, Link{Role: "alone", Host: "mini"}, osh); h != "mini" {
+		t.Errorf("link.env's host: %q", h)
 	}
 	env["ANFS_HOST"] = "Studio"
 	if h := Host(get, Link{Role: "leaf", Domain: "mbp2"}, osh); h != "studio" {

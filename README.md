@@ -186,10 +186,11 @@ uses it through `anfs bus` (status, start, stop, logs).
 ### Several hosts, one bus (spec 1.3.0)
 
 core/nats joins hosts by NATS leaf nodes and writes `~/.local/state/nats/link.env` beside
-`server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf; `ANFS_NATS_DOMAIN`, this host's JetStream
+`server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf; `ANFS_NATS_HOST`, this host's name as anfs's
+settings have it, any role; `ANFS_NATS_DOMAIN`, this host's JetStream
 domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAIN`). anfsd reads it:
 
-- **The host extension.** anfsd's own events carry `host` (`ANFS_HOST`, else link.env's domain,
+- **The host extension.** anfsd's own events carry `host` (`ANFS_HOST`, else link.env's host, else its domain,
   else the OS's short host name, lower-cased), as core's emitter does.
 - **A hub** makes its `ANFS` source each leaf's `ANFS` (`$JS.<leaf>.API` over the leaf
   connection): it holds every host's events once each, and its recorder writes the others' into
