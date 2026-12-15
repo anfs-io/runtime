@@ -3,7 +3,9 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
-## Unreleased
+## v0.6.0
+
+The report sink writes chorus format-2 items (anfs-yanr). Since v0.5.0 (f7b360b).
 
 - The report sink writes into a chorus project (format 2) as items: when ANFS_REPORT_TO's file is
   in one, core's `anfs report __sink` makes or updates the report's item and says so with an
