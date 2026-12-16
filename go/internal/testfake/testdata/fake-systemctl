@@ -1,0 +1,16 @@
+#!/bin/sh
+# A fake systemctl for anfsd's tests (never the real one): `systemctl --user kill --kill-whom=all
+# --signal=SIG <unit>` signals the process group fake-systemd-run recorded for the unit; every
+# call is a line in $FAKE_LOG/systemctl.log.
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
+echo "$*" >> "$FAKE_LOG/systemctl.log"
+sig="" unit=""
+for a; do
+  case "$a" in
+    --signal=*) sig=${a#--signal=} ;;
+    --*|kill) ;;
+    *) unit=$a ;;
+  esac
+done
+[ -f "$FAKE_CTL/units/$unit" ] || { echo "Failed to kill unit $unit: Unit $unit not loaded." >&2; exit 5; }
+kill -s "${sig#SIG}" -- "-$(cat "$FAKE_CTL/units/$unit")"

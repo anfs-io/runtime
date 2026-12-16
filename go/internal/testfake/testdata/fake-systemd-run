@@ -1,0 +1,50 @@
+#!/bin/sh
+# A fake systemd-run for anfsd's tests (never the real one): it records its argv (NUL-separated) in
+# $FAKE_LOG/systemd-run.<pid>, then does what `systemd-run --user --wait` would for anfsd's
+# command line: the command after -- in --working-directory, with only the --setenv variables,
+# stdin /dev/null, stdout and stderr appended to the StandardOutput=append: file, in a process
+# group of its own whose id is in $FAKE_CTL/units/<unit> (fake-systemctl's kill signals it); its
+# exit status is the command's.
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
+printf '%s\0' "$@" > "$FAKE_LOG/systemd-run.$$"
+unit="" dir="" out=/dev/null
+set -- "$@" --end-of-args--
+envs=""
+while [ "$1" != "--" ]; do
+  case "$1" in
+    --unit=*) unit=${1#--unit=} ;;
+    --working-directory=*) dir=${1#--working-directory=} ;;
+    --setenv=*) envs="$envs
+${1#--setenv=}" ;;
+    -p) shift; case "$1" in StandardOutput=append:*) out=${1#StandardOutput=append:} ;; esac ;;
+  esac
+  shift
+done
+shift
+mkdir -p "$FAKE_CTL/units"
+# the command's words up to the marker
+n=0
+for a; do [ "$a" = --end-of-args-- ] && break; n=$((n + 1)); done
+cmdfile="$FAKE_CTL/units/$unit.cmd"
+: > "$cmdfile"
+i=0
+for a; do
+  [ $i -lt $n ] || break
+  printf '%s\0' "$a" >> "$cmdfile"
+  i=$((i + 1))
+done
+printf '%s\n' "$envs" | sed '/^$/d' > "$FAKE_CTL/units/$unit.env"
+perl -e '
+  use POSIX ();
+  my ($dir, $envf, $cmdf, $out, $pidf) = @ARGV;
+  open my $e, "<", $envf; my %env; while (<$e>) { chomp; my ($k, $v) = split /=/, $_, 2; $env{$k} = $v } close $e;
+  open my $c, "<", $cmdf; local $/; my @cmd = split /\0/, <$c>; close $c;
+  my $pid = fork();
+  if (!$pid) {
+    POSIX::setpgid(0, 0); %ENV = %env; chdir $dir or die "cd $dir";
+    open STDIN, "<", "/dev/null"; open STDOUT, ">>", $out; open STDERR, ">>", $out;
+    exec @cmd or die "exec";
+  }
+  open my $p, ">", $pidf; print $p "$pid\n"; close $p;
+  waitpid($pid, 0); exit($? >> 8);
+' "$dir" "$FAKE_CTL/units/$unit.env" "$cmdfile" "$out" "$FAKE_CTL/units/$unit"

@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -312,6 +313,41 @@ func TestDecideDry(t *testing.T) {
 	}
 	if recs, _ := r.sup.Store.All(); len(recs) != 0 {
 		t.Errorf("Decide wrote %d records", len(recs))
+	}
+	// the trigger's trace context is the run's (anfs-f03d: TRACEPARENT)
+	ev.TraceParent, ev.TraceState = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "anfs=1"
+	if d := r.d.Decide(sp.Rules[0], ev, nil, true); d.Record == nil || d.Record.TraceParent != ev.TraceParent || d.Record.TraceState != "anfs=1" {
+		t.Errorf("%+v", d.Record)
+	}
+}
+
+// a rule this host lacks a program for (anfs work here) is unavailable: not loaded, counted and
+// logged apart from invalid ones, and anfsd match still says what it would do (anfs-f03d)
+func TestUnavailableRule(t *testing.T) {
+	f := testfake.New(t)
+	os.Remove(filepath.Join(f.Bin, "anfs-work"))
+	dir := t.TempDir()
+	sp := space.Parse([]byte(spaceYML), "anfs-dev", dir, space.Env{Home: f.Home, LookPath: f.LookPath})
+	sup := &supervise.Supervisor{Store: supervise.Store{Dir: filepath.Join(dir, "runs")}, MaxRuns: 2}
+	if err := sup.Open(); err != nil {
+		t.Fatal(err)
+	}
+	var logs []string
+	d := &Dispatcher{Sup: sup, Load: func(context.Context) ([]*space.Space, error) { return []*space.Space{sp}, nil },
+		Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
+	d.Reload(context.Background())
+	all := strings.Join(logs, "\n")
+	if !strings.Contains(all, "rule anfs-dev/fix-core-report unavailable here, not loaded: job: needs anfs work") || !strings.Contains(all, " unavailable, ") {
+		t.Errorf("%s", all)
+	}
+	for _, ru := range d.Rules() {
+		if ru.Name == "fix-core-report" {
+			t.Errorf("loaded")
+		}
+	}
+	ev, _ := cloudevent.Parse(event(t, sid, "report.filed", "r-9", "shell:me", time.Now(), map[string]string{"to": "file", "package": "core/pcm"}))
+	if dec := d.Decide(sp.Rules[0], ev, nil, true); dec.Action != space.StatusUnavailable {
+		t.Errorf("%+v", dec)
 	}
 }
 

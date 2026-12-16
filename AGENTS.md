@@ -39,7 +39,9 @@ go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, 
                              runs and their rate timers (hold.go); verify: and the hand-over to the
                              lander, a landing run's states (land.go); the agent's verdict
                              (verdict.go) and the outcomes: one automatic redispatch after a failed
-                             verify:, the report closed, the inbox, run.resolved (outcome.go)
+                             verify:, the report closed, the inbox, run.resolved (outcome.go); the
+                             kill switches: pause flag, breaker, budget per event, daily ceiling
+                             (guard.go); a run as a transient systemd unit (units.go)
 go/internal/land             04: approvals (approvals/<id>/), requests, auto, the answers (answer.json,
                              SIGUSR1), performing merge/install/push with fixed argv, expiry, the
                              restart; the policy in force per space (policy/<id>.json); dismissals;

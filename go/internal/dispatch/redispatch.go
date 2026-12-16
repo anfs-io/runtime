@@ -144,6 +144,8 @@ func (d *Dispatcher) redispatchRule(r *space.Rule, ev cloudevent.Event, line []b
 		return "refused: the space's dispatcher is none (another tool dispatches it)", ""
 	case r.Status == space.StatusDisabled:
 		return "refused: the rule is disabled (enabled: false)", ""
+	case r.Status == space.StatusUnavailable:
+		return "refused: the rule is unavailable here (" + r.Reason + ")", ""
 	case !r.Loaded():
 		return "refused: the rule is " + r.Status, ""
 	case d.Sup.Unended(sid, r.Name, ev.ID):

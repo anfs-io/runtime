@@ -218,7 +218,7 @@ type matchRow struct {
 	Rule    string   `json:"rule"`
 	Status  string   `json:"status"` // the rule's
 	Space   string   `json:"space"`
-	Result  string   `json:"result"` // no match, submit, hold, reject, duplicate, disabled, off, invalid
+	Result  string   `json:"result"` // no match, submit, hold, reject, duplicate, disabled, unavailable, off, invalid
 	Why     string   `json:"why"`
 	Job     string   `json:"job"`
 	Repos   []string `json:"repos"`
@@ -357,11 +357,14 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				row.Result, row.Why = "hold", dec.Reason+": "+dec.Detail+" (submitted and held; it starts when it may)"
 			default:
 				row.Result = "submit"
-				if dec.Action == "disabled" {
+				switch dec.Action {
+				case "disabled":
 					row.Result, row.Why = "disabled", "would submit, but the rule has enabled: false"
+				case space.StatusUnavailable:
+					row.Result, row.Why = "unavailable", "would submit, but not on this host: "+r.Reason
 				}
 			}
-			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "reject") {
+			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "unavailable" || row.Result == "reject") {
 				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare)
 			}
 			rows = append(rows, row)

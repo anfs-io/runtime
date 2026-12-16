@@ -67,6 +67,20 @@ credential files (`sandbox.filesystem.denyRead`) or its own key, and with no net
 full`). Held runs leave hold oldest first when the queue has room and the rule's window frees a
 start (one timer per rule while it holds runs), survive a restart (they are records), and are
 checked against `stale` again when they would start. `rate:` counts runs as they enter the queue.
+**Spend and the kill switches** (anfs-f03d; `supervise/guard.go`), checked by the scheduler before
+every start: the pause flag (`~/.local/state/anfsd/paused`, its first line who and why; `anfs
+agents pause|resume`), which the breaker also writes after `ANFSD_BREAKER` (3) runs failing in a
+row; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
+nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
+its role's `budget_usd` is rejected `budget`, a run that starts gets the rest as
+`--max-budget-usd`); and the daily ceiling `ANFSD_DAILY_USD` (20): the last 24 h's spend plus the
+working runs' allowances plus the next run's stays under it, else runs wait. A rule this host lacks
+a program for (its harness, `anfs work`) is `unavailable`, not `invalid`. The trigger's
+`traceparent`/`tracestate` reach the run as `TRACEPARENT`/`TRACESTATE`. With
+`ANFSD_RUN_UNITS=systemd` (Linux) each run is a transient unit, `systemd-run --user --wait
+--unit=anfs-run-<run id>.service` (`supervise/units.go`): one cgroup killed as a whole by a timeout
+or `anfs agents stop` (`systemctl --user kill`).
+
 An event rejected for `queue` or `rate` is unhandled; `anfs agents redispatch` leaves a request in
 `~/.local/state/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
 

@@ -3,7 +3,9 @@
 // anfs work, anfs report __sink, close, new, note and status), a fake wsm that prints a fixed
 // `wsm ls --json`, and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
-// fake ppm (testdata/fake-ppm: install recorded, failing when told), and a fake notifier
+// fake ppm (testdata/fake-ppm: install recorded, failing when told), a fake systemd-run and
+// systemctl (testdata/fake-systemd-run, fake-systemctl: a run's transient unit as a process
+// group), and a fake notifier
 // (testdata/fake-notify: its argv recorded; ANFSD_NOTIFY_CMD in Env). No test ever starts a real
 // harness, podman, ppm or notifier: PATH is the fakes' directory and the system's own.
 package testfake
@@ -20,7 +22,7 @@ import (
 
 // Fakes is one test's set.
 type Fakes struct {
-	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm, notify
+	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm, notify, systemd-run, systemctl
 	Anfs string // the fake anfs
 	Log  string // what the fakes record ($FAKE_LOG)
 	Ctl  string // what they are told ($FAKE_CTL)
@@ -53,6 +55,8 @@ func New(t testing.TB) *Fakes {
 	os.Symlink(filepath.Join(Dir(), "fake-podman"), filepath.Join(f.Bin, "podman"))
 	os.Symlink(filepath.Join(Dir(), "fake-ppm"), filepath.Join(f.Bin, "ppm"))
 	os.Symlink(filepath.Join(Dir(), "fake-notify"), filepath.Join(f.Bin, "notify"))
+	os.Symlink(filepath.Join(Dir(), "fake-systemd-run"), filepath.Join(f.Bin, "systemd-run"))
+	os.Symlink(filepath.Join(Dir(), "fake-systemctl"), filepath.Join(f.Bin, "systemctl"))
 	f.Anfs = filepath.Join(f.Bin, "anfs")
 	os.Symlink(filepath.Join(Dir(), "fake-anfs"), f.Anfs)
 	os.WriteFile(filepath.Join(f.Bin, "anfs-work"), []byte("#!/bin/sh\nexec anfs work \"$@\"\n"), 0o755)

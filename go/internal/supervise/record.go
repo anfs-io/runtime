@@ -77,6 +77,21 @@ type Record struct {
 	Stale     string `json:"stale,omitempty"`
 	EventTime string `json:"event_time,omitempty"`
 
+	// TraceParent and TraceState are the trigger event's (W3C trace context): the run gets them as
+	// TRACEPARENT and TRACESTATE (anfs-f03d)
+	TraceParent string `json:"traceparent,omitempty"`
+	TraceState  string `json:"tracestate,omitempty"`
+
+	// Spend (guard.go): what the run's attempts cost in USD (the harness's figure; estimated: its
+	// whole allowance, the harness said nothing), the allowance of its current attempt (budget_usd
+	// less what its event's runs spent before), and where that attempt's output starts in out.log
+	CostUSD       float64 `json:"cost_usd,omitempty"`
+	CostEstimated bool    `json:"cost_estimated,omitempty"`
+	BudgetLeft    float64 `json:"budget_left,omitempty"`
+	OutFrom       int64   `json:"out_from,omitempty"`
+	// Unit is the transient systemd unit the run is (units.go); "" a process group
+	Unit string `json:"unit,omitempty"`
+
 	Argv    []string `json:"argv,omitempty"`
 	Pid     int      `json:"pid,omitempty"`
 	Pgid    int      `json:"pgid,omitempty"`

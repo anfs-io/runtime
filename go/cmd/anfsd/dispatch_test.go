@@ -99,11 +99,11 @@ func TestRulesCommand(t *testing.T) {
 	if !strings.HasPrefix(out.String(), "RULE ") || !strings.Contains(out.String(), "fix-core-report  ok ") || !strings.Contains(out.String(), "anfs-dev") {
 		t.Errorf("%s", out.String())
 	}
-	// no claude on PATH: invalid, saying so
+	// no claude on PATH: unavailable (not invalid), saying so
 	os.Remove(filepath.Join(f.Bin, "claude"))
 	out.Reset()
 	run([]string{"rules", "--json"}, &out, &errb)
-	if !strings.Contains(out.String(), "claude is not on anfsd's PATH") {
+	if !strings.Contains(out.String(), "claude is not on anfsd's PATH") || !strings.Contains(out.String(), `"status":"unavailable"`) {
 		t.Errorf("%s", out.String())
 	}
 	if c := run([]string{"rules", "--bogus"}, &out, &errb); c != 64 {
@@ -292,7 +292,7 @@ func TestRunDispatches(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
-	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (dispatcher: none), 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.filed anfs.host.anfs.source.updated", "completed"} {
+	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.filed anfs.host.anfs.source.updated", "completed"} {
 		if !strings.Contains(stderr.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, stderr.String())
 		}

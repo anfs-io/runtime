@@ -54,6 +54,17 @@ type Supervisor struct {
 	// Redispatch is the dispatcher's: a verify: that failed for the first time is redispatched
 	// through it (outcome.go); nil: such a run goes to the inbox
 	Redispatch RedispatchFunc
+	// The kill switches (guard.go, anfs-f03d): the pause flag's file ("" none), the daily
+	// ceiling in USD (ANFSD_DAILY_USD; 0 none), the failures in a row that pause dispatch
+	// (ANFSD_BREAKER; 0 none)
+	PauseFile  string
+	DailyUSD   float64
+	BreakAfter int
+	// Units is how a run is started: "" (a process group, as on macOS) or UnitsSystemd (a
+	// transient systemd --user unit, units.go); SystemdRun and Systemctl are the programs
+	Units      string
+	SystemdRun string
+	Systemctl  string
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -76,6 +87,16 @@ type Supervisor struct {
 	landing []*Record            // at Open: working on a land step (04): not a process to adopt
 	wake    chan struct{}
 	wg      sync.WaitGroup
+
+	// guard.go: what runs cost (the last day's, and every event's), what the working runs may
+	// still spend, the failures in a row, and what was last said of the pause and the ceiling
+	ledger       []spend
+	inflight     map[string]float64
+	fails        int
+	wasPaused    bool
+	saidPaused   string
+	saidCeiling  string
+	ceilingTimer *time.Timer
 }
 
 type adoptee struct {
@@ -126,6 +147,13 @@ func (s *Supervisor) Open() error {
 	s.byEvent, s.starts, s.runsOf = map[string]string{}, map[string][]time.Time{}, map[string]map[string]bool{}
 	s.handled, s.unended, s.held, s.timers = map[string]bool{}, map[string]bool{}, map[string][]*Record{}, map[string]*time.Timer{}
 	s.auto = map[string]bool{}
+	s.inflight = map[string]float64{}
+	if s.SystemdRun == "" {
+		s.SystemdRun = "systemd-run"
+	}
+	if s.Systemctl == "" {
+		s.Systemctl = "systemctl"
+	}
 	s.queue = nil
 	s.wake = make(chan struct{}, 1)
 	s.working, s.ended, s.landing, s.ingest = nil, nil, nil, map[string]*ingester{}
@@ -133,8 +161,12 @@ func (s *Supervisor) Open() error {
 	if err != nil {
 		return err
 	}
+	s.ledger = ledgerFrom(recs)
 	for _, r := range recs {
 		s.index(r)
+		if r.State == Working && r.Step == "" {
+			s.inflight[r.ID] = r.BudgetLeft
+		}
 		switch r.State {
 		case Submitted:
 			if r.Held != "" {
@@ -521,6 +553,17 @@ func (s *Supervisor) schedule() {
 			s.endLater(r, Rejected, "stale", old, "")
 			continue
 		}
+		// the kill switches (guard.go): paused or the ceiling stop every start; a spent budget
+		// ends this run
+		switch v, why := s.gate(r); v {
+		case "wait":
+			return
+		case "budget":
+			s.queue = append(s.queue[:i], s.queue[i+1:]...)
+			s.endLater(r, Rejected, "budget", why, "")
+			continue
+		}
+		s.inflight[r.ID] = r.BudgetLeft
 		s.queue = append(s.queue[:i], s.queue[i+1:]...)
 		s.running[r.roleKey()]++
 		s.total++
@@ -531,6 +574,7 @@ func (s *Supervisor) schedule() {
 
 func (s *Supervisor) release(r *Record) {
 	s.mu.Lock()
+	delete(s.inflight, r.ID)
 	s.running[r.roleKey()]--
 	s.total--
 	s.mu.Unlock()
@@ -565,7 +609,7 @@ func (s *Supervisor) execute(r *Record) {
 		return
 	}
 	spec := harness.Spec{
-		Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD, Args: r.Args,
+		Harness: r.Harness, Model: r.Model, BudgetUSD: budgetFor(r), Args: r.Args,
 		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: dir, Timeout: r.TimeoutDur(),
 		Write: write, Read: read, Spool: spoolDir, Bare: s.ClaudeBare,
 		Home: getEnv(env, "HOME"), Secrets: harness.Secrets(getEnv(env, "HOME"), getEnv(env, "XDG_STATE_HOME")),
@@ -590,13 +634,36 @@ func (s *Supervisor) execute(r *Record) {
 		"ANFS_EVENT="+filepath.Join(dir, "event.json"),
 		"ANFS_EVENTS_SPOOL="+spoolDir,
 	)
+	// the trigger's trace (anfs-3cvx decision 6): claude -p and its Bash children read it, so the
+	// run's spans join the event's trace
+	if r.TraceParent != "" {
+		env = append(env, "TRACEPARENT="+r.TraceParent)
+		if r.TraceState != "" {
+			env = append(env, "TRACESTATE="+r.TraceState)
+		}
+	}
+	outLog := filepath.Join(dir, "out.log")
+	if st, err := os.Stat(outLog); err == nil {
+		r.OutFrom = st.Size() // this attempt's output starts here (guard.go's charge)
+	} else {
+		r.OutFrom = 0
+	}
 	out, err := os.OpenFile(filepath.Join(dir, "out.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		s.end(r, Failed, "spawn", err.Error(), nil, "")
 		return
 	}
 	os.Remove(filepath.Join(dir, "exit"))
-	c := exec.Command("/bin/sh", append([]string{"-c", wrapper, "anfsd-run", filepath.Join(dir, "exit")}, cmd.Argv...)...)
+	argv := append([]string{"/bin/sh", "-c", wrapper, "anfsd-run", filepath.Join(dir, "exit")}, cmd.Argv...)
+	r.Unit = ""
+	if s.Units == UnitsSystemd {
+		// a transient unit (units.go): systemd-run --wait is the child anfsd waits on; the run's
+		// environment and directory are the unit's, its output appended to out.log by systemd
+		r.Unit = UnitName(r.ID)
+		argv = UnitArgv(s.SystemdRun, r.Unit, cwd, env, outLog, r.TimeoutDur(), s.Grace, argv)
+		env = unitClientEnv(s.Env)
+	}
+	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir, c.Env, c.Stdout, c.Stderr = cwd, env, out, out
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
@@ -630,18 +697,24 @@ func (s *Supervisor) execute(r *Record) {
 	for {
 		select {
 		case code := <-done:
-			if timedOut {
+			if timedOut && r.Unit == "" {
 				s.killLater(r.Pgid)
+			}
+			if r.Unit != "" {
+				// systemd-run --wait passes the unit's status on; the wrapper's file says it too
+				if c, ok := s.Store.ExitStatus(r.ID); ok {
+					code = c
+				}
 			}
 			s.finish(r, code, timedOut)
 			return
 		case <-deadline.C:
 			timedOut = true
-			s.Logf("run %s (%s): timeout after %s, SIGTERM to its group", r.ID, r.Rule, r.Timeout)
-			syscall.Kill(-r.Pgid, syscall.SIGTERM)
+			s.Logf("run %s (%s): timeout after %s, SIGTERM to its %s", r.ID, r.Rule, r.Timeout, map[bool]string{true: "unit", false: "group"}[r.Unit != ""])
+			s.killRun(r, syscall.SIGTERM)
 			kill = time.After(s.Grace)
 		case <-kill:
-			syscall.Kill(-r.Pgid, syscall.SIGKILL)
+			s.killRun(r, syscall.SIGKILL)
 		case <-s.ctx.Done():
 			// anfsd stops: the run goes on in its own session, adopted at the next start
 			return
@@ -803,6 +876,7 @@ func exitCode(ps *os.ProcessState) int {
 
 // finish: how a run that ended reads, from its exit, the cancel marker and the timeout
 func (s *Supervisor) finish(r *Record, code int, timedOut bool) {
+	s.charge(r)
 	c := code
 	switch by, canceled := s.Store.Canceled(r.ID); {
 	case canceled:
@@ -819,6 +893,7 @@ func (s *Supervisor) finish(r *Record, code int, timedOut bool) {
 // finishDead: a working run whose process is gone and that anfsd did not wait for (it was down,
 // or the run was adopted): its exit file if it left one, else orphaned
 func (s *Supervisor) finishDead(r *Record, timedOut bool) {
+	s.charge(r)
 	if by, ok := s.Store.Canceled(r.ID); ok {
 		s.end(r, Canceled, "", "", nil, by)
 		return
@@ -894,9 +969,16 @@ func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by 
 	if retry {
 		data["retry"] = fmt.Sprintf("%d of %d", r.Attempt, r.Retries)
 	}
+	if r.CostUSD > 0 {
+		data["spent_usd"] = strconv.FormatFloat(r.CostUSD, 'f', 4, 64)
+		if r.CostEstimated {
+			data["spent_estimated"] = "true"
+		}
+	}
 	s.save(r)
 	s.emit(r, "run."+state, data)
 	s.Logf("run %s (%s) %s%s", r.ID, r.Rule, state, map[bool]string{true: " (" + reason + ")", false: ""}[reason != ""])
+	s.breaker(r, state, reason)
 	if !retry {
 		s.mu.Lock()
 		delete(s.unended, r.ruleKey()+"|"+r.Event)
@@ -1051,10 +1133,10 @@ func (s *Supervisor) watchAdopted() {
 			switch {
 			case a.termSent.IsZero() && time.Since(started) > r.TimeoutDur():
 				s.Logf("run %s (%s): timeout after %s, SIGTERM to its group", r.ID, r.Rule, r.Timeout)
-				syscall.Kill(-r.Pgid, syscall.SIGTERM)
+				s.killRun(r, syscall.SIGTERM)
 				a.termSent = time.Now()
 			case !a.termSent.IsZero() && time.Since(a.termSent) > s.Grace:
-				syscall.Kill(-r.Pgid, syscall.SIGKILL)
+				s.killRun(r, syscall.SIGKILL)
 			}
 		}
 		s.mu.Lock()

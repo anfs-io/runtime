@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -28,7 +29,7 @@ func TestPathsAndSettings(t *testing.T) {
 	// shipped file, then the local one wins, then the environment
 	os.MkdirAll(p.Config, 0o755)
 	os.WriteFile(filepath.Join(p.Config, "anfsd.env"), []byte("# settings\n#ANFSD_SHIP_RATE=100\nANFSD_STREAM_MAX_AGE=30d\nexport ANFSD_SHIP_BURST='50'\nANFSD_DUP_WINDOW=2h\n"), 0o644)
-	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFSD_DUP_WINDOW=\"3h\"\nANFSD_STREAM_MAX_BYTES=512MiB\nANFSD_MAX_RUNS=3\nANFSD_PODMAN=off\nANFSD_RUN_EVENTS_MAX=50\nANFSD_CLAUDE_BARE=on\nANFSD_NOTIFY=off\nANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\n"), 0o644)
+	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFSD_DUP_WINDOW=\"3h\"\nANFSD_STREAM_MAX_BYTES=512MiB\nANFSD_MAX_RUNS=3\nANFSD_PODMAN=off\nANFSD_RUN_EVENTS_MAX=50\nANFSD_CLAUDE_BARE=on\nANFSD_NOTIFY=off\nANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\nANFSD_DAILY_USD=7.5\nANFSD_BREAKER=off\n"), 0o644)
 	vals, err := ReadSettings(p, func(k string) (string, bool) {
 		if k == "ANFSD_SHIP_RATE" {
 			return "7", true
@@ -43,11 +44,12 @@ func TestPathsAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Settings{StreamMaxAge: 30 * 24 * time.Hour, StreamMaxBytes: 512 << 20, DupWindow: 3 * time.Hour, ShipRate: 7, ShipBurst: 50, MaxRuns: 3, Podman: false, RunEventsMax: 50, ClaudeBare: true,
-		Notify: false, NotifyCmd: []string{"ntfy", "send", "-t", "{{title}}", "{{message}}"}}
+		Notify: false, NotifyCmd: []string{"ntfy", "send", "-t", "{{title}}", "{{message}}"}, DailyUSD: 7.5, BreakAfter: 0, RunUnits: "process"}
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("settings %+v, want %+v", s, want)
 	}
-	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.NotifyCmd != nil {
+	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.NotifyCmd != nil ||
+		d.DailyUSD != 20 || d.BreakAfter != 3 || d.RunUnits != "process" {
 		t.Errorf("defaults %+v", d)
 	}
 	if _, err := ParseSettings(map[string]string{"ANFSD_STREAM_MAX_BYTES": "lots"}); err == nil {
@@ -73,6 +75,22 @@ func TestPathsAndSettings(t *testing.T) {
 	}
 	if _, err := ParseSettings(map[string]string{"ANFSD_NOTIFY_CMD": "say hello"}); err == nil {
 		t.Error("ANFSD_NOTIFY_CMD without {{title}} or {{message}} parsed")
+	}
+	// the kill switches and units (anfs-f03d)
+	for k, v := range map[string]string{"ANFSD_DAILY_USD": "0", "ANFSD_BREAKER": "-2", "ANFSD_RUN_UNITS": "docker"} {
+		if _, err := ParseSettings(map[string]string{k: v}); err == nil {
+			t.Errorf("%s=%s parsed", k, v)
+		}
+	}
+	if s, err := ParseSettings(map[string]string{"ANFSD_DAILY_USD": "off", "ANFSD_BREAKER": "5"}); err != nil || s.DailyUSD != 0 || s.BreakAfter != 5 {
+		t.Errorf("%+v %v", s, err)
+	}
+	_, err = ParseSettings(map[string]string{"ANFSD_RUN_UNITS": "systemd"})
+	if (runtime.GOOS == "linux") != (err == nil) {
+		t.Errorf("ANFSD_RUN_UNITS=systemd on %s: %v", runtime.GOOS, err)
+	}
+	if p.Paused != filepath.Join(home, ".local/state/anfsd/paused") {
+		t.Errorf("paused %s", p.Paused)
 	}
 	if p.Runs != filepath.Join(home, ".local/state/anfsd/runs") {
 		t.Errorf("runs %s", p.Runs)

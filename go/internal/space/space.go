@@ -46,6 +46,9 @@ const (
 	StatusUnenforced = "unenforced" // pi: no permission system
 	StatusPartial    = "partial"    // opencode, antigravity: no read/write split
 	StatusOff        = "off"        // valid, but the space's dispatcher: is none (02d)
+	// StatusUnavailable: the rule is valid, but this host lacks what it needs (its harness, or anfs
+	// work for a job:): not loaded, and not the rule's fault (anfs-f03d). Reason says what to install.
+	StatusUnavailable = "unavailable"
 )
 
 // Dispatchers a space's dispatcher: may name (02d): anfsd (the default) or none, which leaves the
@@ -150,8 +153,11 @@ type Rule struct {
 	Space    *Space
 	Role     *Role
 	Status   string
-	Reason   string   // why it is invalid
+	Reason   string   // why it is invalid, or unavailable
 	Warnings []string // said at load, not fatal
+	// missing is what this host lacks for the rule (a program not on anfsd's PATH): the rule is
+	// unavailable, not invalid
+	missing []string
 }
 
 // Key is the rule's identity across spaces: <space id>/<name>.
@@ -483,6 +489,11 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
 			r.Status, r.Reason = StatusOff, "dispatcher: none"
 		case !r.Enabled:
 			r.Status = StatusDisabled
+			for _, m := range r.missing {
+				r.Warnings = append(r.Warnings, "when enabled, unavailable here: "+m)
+			}
+		case len(r.missing) > 0:
+			r.Status, r.Reason = StatusUnavailable, strings.Join(r.missing, "; ")
 		case r.Harness == "pi":
 			r.Status = StatusUnenforced
 		case r.Harness == "antigravity" || r.Harness == "opencode":
@@ -558,7 +569,7 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 		r.Harness = raw.Harness
 	}
 	if err := env.lookPath(Harnesses[r.Harness]); err != nil {
-		return fmt.Errorf("harness %s: %s is not on anfsd's PATH", r.Harness, Harnesses[r.Harness])
+		r.missing = append(r.missing, fmt.Sprintf("harness %s: %s is not on anfsd's PATH", r.Harness, Harnesses[r.Harness]))
 	}
 	if r.BudgetUSD > 0 && r.Harness != "claude" {
 		r.Warnings = append(r.Warnings, fmt.Sprintf("budget_usd is claude's only (--max-budget-usd); %s has none", r.Harness))
@@ -595,7 +606,7 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 			return err
 		}
 		if err := env.lookPath("anfs-work"); err != nil {
-			return errors.New("job: needs anfs work, which is not installed (ppm install anfs-dev/dev); or job: none")
+			r.missing = append(r.missing, "job: needs anfs work (anfs-work, from the package anfs-dev/dev), not on anfsd's PATH: ppm install anfs-dev/dev, or job: none")
 		}
 		r.Job = &j
 	}

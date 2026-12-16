@@ -99,7 +99,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	}
 	var loaded []*space.Rule
 	paths := map[string]string{}
-	invalid, disabled, off := 0, 0, 0
+	invalid, disabled, off, unavailable := 0, 0, 0, 0
 	for _, s := range spaces {
 		if s.ID != "" {
 			paths[s.ID] = s.Path
@@ -121,6 +121,9 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 				disabled++
 			case r.Status == space.StatusOff:
 				off++
+			case r.Status == space.StatusUnavailable:
+				unavailable++
+				d.logf("rule %s/%s unavailable here, not loaded: %s", s.Path, r.Name, r.Reason)
 			default:
 				invalid++
 				d.logf("rule %s/%s invalid, not loaded: %s", s.Path, r.Name, r.Reason)
@@ -135,7 +138,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	d.mu.Lock()
 	d.spaces, d.rules, d.paths = spaces, loaded, paths
 	d.mu.Unlock()
-	d.logf("rules: %d loaded, %d disabled, %d off (dispatcher: none), %d invalid, from %d spaces", len(loaded), disabled, off, invalid, len(spaces))
+	d.logf("rules: %d loaded, %d disabled, %d off (dispatcher: none), %d unavailable, %d invalid, from %d spaces", len(loaded), disabled, off, unavailable, invalid, len(spaces))
 	if d.Loaded != nil {
 		d.Loaded(spaces)
 	}
@@ -337,14 +340,14 @@ func (d *Dispatcher) Decide(r *space.Rule, ev cloudevent.Event, line []byte, dry
 		}
 		dec.Action, dec.Reason, dec.Detail = "held", why, detail
 		rec.Held = why
-		if dry && r.Status == space.StatusDisabled {
-			dec.Action = "disabled"
+		if dry && !r.Loaded() {
+			dec.Action = r.Status // disabled, unavailable
 		}
 		return dec
 	}
 	dec.Action = "submitted"
-	if dry && r.Status == space.StatusDisabled {
-		dec.Action = "disabled"
+	if dry && !r.Loaded() {
+		dec.Action = r.Status
 	}
 	return dec
 }
@@ -360,6 +363,7 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 		Role: r.As, Address: r.Address(), Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
 		Args: r.Args, Concurrency: r.Role.Concurrency, Timeout: r.Timeout.String(), Retries: r.Retries,
 		Queue: r.Role.Queue, RateN: r.Rate.N, RateWindow: r.Rate.Window.String(), Stale: r.Stale.String(), EventTime: ev.Time,
+		TraceParent: ev.TraceParent, TraceState: ev.TraceState,
 	}
 	for _, a := range r.Space.Access {
 		if a.Mode == "write" {

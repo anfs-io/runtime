@@ -10,7 +10,8 @@
 # $ANFS_EVENTS_SPOOL through core's anfs_publish when ANFS_CORE_LIB names a core checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
-# GH_TOKEN). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
+# GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
+# with ANFS_CORE_LIB, core's anfs agents ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
 # host's /usr/bin/podman is never run; every one turns the notify sink off (ANFSD_NOTIFY=off), so
 # macOS's /usr/bin/osascript is never run. Skipped, saying so, when nats-server or the nats CLI is not
@@ -236,7 +237,7 @@ YML
     sleep 0.1
   done
   now
-  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"package":"core/pcm","title":"t","to":"file"}}\n' \
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","anfsv":1,"data":{"package":"core/pcm","title":"t","to":"file"}}\n' \
     "$P" 99 "$T" >> "$EV/abcde23456/$M.jsonl"
   for i in $(seq 150); do
     [[ "$(nats stream subjects ANFS --json 2>/dev/null)" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]] && break
@@ -251,6 +252,26 @@ YML
   grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/anfs.log"
   run nats stream get ANFS --last-for anfs.abcde23456.anfs.run.completed --json
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
+  # the trigger's trace context reached the run (anfs-f03d)
+  grep -q '^TRACEPARENT=00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01$' "$BATS_TEST_TMPDIR"/log/claude.*/env
+  # anfs agents (core's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
+  # record: ls, show, logs (rendered by this anfsd)
+  [[ -n "${ANFS_CORE_LIB:-}" ]] || return 0
+  local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
+  mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$sys"
+  ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
+  ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
+  : > "$HOME/.config/anfs/system.list"
+  printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfsd/anfsd.local.env"
+  ln -s "$(command -v yq)" "$sys/yq"; ln -s "$(command -v bash)" "$sys/bash"; ln -s "$(command -v perl)" "$sys/perl"
+  id=$(basename "$(ls -d "$HOME"/.local/state/anfsd/runs/*/ | head -1)")
+  agents() { ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/anfsd/home/.local/bin/anfs-agents" "$@" </dev/null; }
+  run agents ls --all
+  [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*maintainer*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
+  run agents show "${id: -8}"
+  [ "$status" -eq 0 ] && [[ "$output" == *"$id"* && "$output" == *completed* && "$output" == *r-20261023-9* ]] || { echo "$output"; false; }
+  run agents logs "$id"
+  [ "$status" -eq 0 ] && [[ "$output" == *"working on it"* ]] || { echo "$output"; false; }
 }
 
 # Every message's data (the event), one per line

@@ -3,6 +3,25 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## v0.7.0
+
+Dispatch on, end to end (anfs-f03d). Needs core/anfsd 0.9.0 for `anfs agents pause|resume|status`,
+the `unavailable` and `pause` rows of `anfs bus status`, and stopping a unit.
+
+- A rule valid in itself whose host lacks a program (its harness on anfsd's PATH, `anfs work` for
+  a `job:`) is `unavailable` with what to install, not `invalid`; `anfsd match` says what it would
+  do (`unavailable: would submit, but ...`). The log line counts them apart.
+- The kill switches (`supervise/guard.go`): the pause flag (`$ANFSD_STATE_HOME/paused`), a
+  breaker after `ANFSD_BREAKER` (3) failures in a row that writes it, the budget per event (runs'
+  costs summed per trigger event; `run.rejected reason=budget`; the rest as `--max-budget-usd`),
+  and the daily ceiling `ANFSD_DAILY_USD` (20). `run.json` keeps `cost_usd`, `cost_estimated`,
+  `budget_left`, `out_from`; `run.completed` and `run.failed` carry `spent_usd`.
+- The trigger event's `traceparent` and `tracestate` reach the run as `TRACEPARENT` and
+  `TRACESTATE`.
+- `ANFSD_RUN_UNITS=systemd` (Linux; opt-in, not yet run on a host): a run as the transient unit
+  `anfs-run-<run id>.service` through `systemd-run --user --wait` (`supervise/units.go`); timeouts
+  through `systemctl --user kill`. testfake has a fake `systemd-run` and `systemctl`.
+
 ## v0.6.1
 
 v0.6.0 as released: its tag's build failed a flaky test (TestLeafSourcing waited 15 s for the hub to

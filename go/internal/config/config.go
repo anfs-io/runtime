@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,8 @@ type Paths struct {
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for core's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
+	// Paused is dispatch's pause flag (anfs agents pause; the breaker): no run starts while it is
+	Paused       string // $XDG_STATE_HOME/anfsd/paused
 	Sources      string
 	PpmInstalled string
 }
@@ -53,6 +56,12 @@ type Settings struct {
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
 	Notify         bool          // ANFSD_NOTIFY (on): the notify sink, OS notifications (06c)
 	NotifyCmd      []string      // ANFSD_NOTIFY_CMD: the notifier's argv instead of the OS's ({{title}}, {{message}})
+	// The kill switches (anfs-f03d): the host's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
+	// 20; off: none), the runs failing in a row that pause dispatch (ANFSD_BREAKER, 3; off: none),
+	// and how runs start (ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
+	DailyUSD   float64
+	BreakAfter int
+	RunUnits   string
 }
 
 // Nats is how anfsd connects: the URL from core/nats's port file, the anfsd user and its password.
@@ -100,6 +109,9 @@ func Defaults() Settings {
 		Podman:         true,
 		RunEventsMax:   1000,
 		Notify:         true,
+		DailyUSD:       20,
+		BreakAfter:     3,
+		RunUnits:       "process",
 	}
 }
 
@@ -135,6 +147,7 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Approvals = filepath.Join(p.State, "approvals")
 	p.Policy = filepath.Join(p.State, "policy")
 	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
+	p.Paused = filepath.Join(p.State, "paused")
 	p.Sources = filepath.Join(data, "anfs", "sources")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		p.Sources = filepath.Join(v, "sources")
@@ -279,6 +292,34 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		if s.RunEventsMax, err = strconv.Atoi(v); err != nil || s.RunEventsMax < 1 {
 			return s, fmt.Errorf("ANFSD_RUN_EVENTS_MAX=%s: a positive whole number", v)
 		}
+	}
+	switch v := vals["ANFSD_DAILY_USD"]; v {
+	case "":
+	case "off":
+		s.DailyUSD = 0
+	default:
+		if s.DailyUSD, err = strconv.ParseFloat(v, 64); err != nil || s.DailyUSD <= 0 {
+			return s, fmt.Errorf("ANFSD_DAILY_USD=%s: a positive number of USD, or off", v)
+		}
+	}
+	switch v := vals["ANFSD_BREAKER"]; v {
+	case "":
+	case "off":
+		s.BreakAfter = 0
+	default:
+		if s.BreakAfter, err = strconv.Atoi(v); err != nil || s.BreakAfter < 1 {
+			return s, fmt.Errorf("ANFSD_BREAKER=%s: a positive whole number of runs, or off", v)
+		}
+	}
+	switch v := vals["ANFSD_RUN_UNITS"]; v {
+	case "", "process":
+	case "systemd":
+		if runtime.GOOS != "linux" {
+			return s, fmt.Errorf("ANFSD_RUN_UNITS=systemd: Linux only (this is %s)", runtime.GOOS)
+		}
+		s.RunUnits = v
+	default:
+		return s, fmt.Errorf("ANFSD_RUN_UNITS=%s: process or systemd", v)
 	}
 	switch v := vals["ANFSD_CLAUDE_BARE"]; v {
 	case "", "off":

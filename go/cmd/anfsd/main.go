@@ -224,7 +224,16 @@ func daemon(logf func(string, ...any)) int {
 
 		RunEventsMax: cfg.Settings.RunEventsMax,
 		ClaudeBare:   cfg.Settings.ClaudeBare,
+		PauseFile:    cfg.Paths.Paused,
+		DailyUSD:     cfg.Settings.DailyUSD,
+		BreakAfter:   cfg.Settings.BreakAfter,
 	}
+	if cfg.Settings.RunUnits == supervise.UnitsSystemd {
+		sup.Units = supervise.UnitsSystemd
+	}
+	logf("dispatch: daily ceiling %s, breaker %s, runs as %s%s", map[bool]string{true: fmt.Sprintf("%.2f USD", cfg.Settings.DailyUSD), false: "off"}[cfg.Settings.DailyUSD > 0],
+		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits,
+		map[bool]string{true: "; paused: " + sup.Paused(), false: ""}[sup.Paused() != ""])
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary}
 	sup.Lander = lander
