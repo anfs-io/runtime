@@ -60,6 +60,16 @@ credential files (`sandbox.filesystem.denyRead`) or its own key, and with no net
 `ANFSD_CLAUDE_BARE=on` adds `--bare` for a host that authenticates with an API key. pi gets
 `--no-extensions --no-mcp --no-skills --no-prompt-templates --no-approve`; opencode its
 `OPENCODE_DISABLE_*` and `OPENCODE_PURE` (its global config has no switch).
+**A run's action level is its tool set, never its prompt** (anfs-f03d): a role or a rule declares
+`tools:` (and `disallowed_tools:`), Claude Code's permission rules (`Read`, `Edit`, `Bash(git
+commit:*)`; the file tools bare: access: and the job give their paths; the rule's replace the
+role's). claude gets `--tools` (the names: nothing else exists for the run), `--allowedTools` (the
+rules but the file tools, which the settings approve per path), `--disallowedTools`, and
+`--permission-mode manual --permission-prompts none`: nobody answers, what is not approved is
+denied. A rule that declares none gets `Read Grep Glob` (read-only). A harness that cannot be held
+to a tool set (opencode, pi, antigravity) is `unavailable`. `anfsd rules` shows each rule's
+TOOLS. anfsd keeps `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` in the run and asks for no permission mode
+the scrub would force back to default (dontAsk did: the "Permission mode forced to default" warning).
 
 **Backpressure delays, with bounds**: a full queue or a spent `rate:` holds a run (submitted, with
 `held: rate|queue`; `run.submitted` says so) instead of rejecting it, unless the rule says
@@ -74,7 +84,9 @@ row; the budget per event (each run's cost, its harness's `total_cost_usd` or, w
 nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
 its role's `budget_usd` is rejected `budget`, a run that starts gets the rest as
 `--max-budget-usd`); and the daily ceiling `ANFSD_DAILY_USD` (20): the last 24 h's spend plus the
-working runs' allowances plus the next run's stays under it, else runs wait. A rule this host lacks
+working runs' allowances plus the next run's stays under it, else runs wait; anfsd writes the
+count to `~/.local/state/anfsd/dispatch.json` (`day_usd`, `reserved_usd`, `ceiling_usd`, `at`) for
+`anfs bus status`. A rule this host lacks
 a program for (its harness, `anfs work`) is `unavailable`, not `invalid`. The trigger's
 `traceparent`/`tracestate` reach the run as `TRACEPARENT`/`TRACESTATE`. With
 `ANFSD_RUN_UNITS=systemd` (Linux) each run is a transient unit, `systemd-run --user --wait

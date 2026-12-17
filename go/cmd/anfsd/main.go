@@ -225,6 +225,7 @@ func daemon(logf func(string, ...any)) int {
 		RunEventsMax: cfg.Settings.RunEventsMax,
 		ClaudeBare:   cfg.Settings.ClaudeBare,
 		PauseFile:    cfg.Paths.Paused,
+		SpendFile:    filepath.Join(cfg.Paths.State, "dispatch.json"),
 		DailyUSD:     cfg.Settings.DailyUSD,
 		BreakAfter:   cfg.Settings.BreakAfter,
 	}

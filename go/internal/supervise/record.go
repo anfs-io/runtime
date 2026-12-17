@@ -56,6 +56,10 @@ type Record struct {
 	Model     string   `json:"model,omitempty"`
 	BudgetUSD float64  `json:"budget_usd,omitempty"`
 	Args      []string `json:"args,omitempty"`
+	// the rule's tool set (anfs-f03d): none recorded (a run of an anfsd before v0.8.0) is the
+	// read-only default
+	Tools           []string `json:"tools,omitempty"`
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
 
 	Job     string   `json:"job,omitempty"` // empty: job: none
 	Repos   []string `json:"repos,omitempty"`

@@ -19,6 +19,8 @@ func spec(h string) Spec {
 		Write: []string{"/work/fix-r-1", "/tmp/anfs-work-501-3", "/notes/anfs"},
 		Read:  []string{"/spaces/anfs-dev", "/home/u/.local/share/anfs/sources"},
 		Spool: "/state/runs/r1/events", Home: "/home/u", Secrets: Secrets("/home/u", ""),
+		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(anfs work run:*)"},
+		DisallowedTools: []string{"WebFetch"},
 	}
 }
 
@@ -64,9 +66,8 @@ func TestClaudeSettings(t *testing.T) {
 	var cfg struct {
 		ClaudeMdExcludes []string `json:"claudeMdExcludes"`
 		Permissions      struct {
-			DefaultMode string   `json:"defaultMode"`
-			Allow       []string `json:"allow"`
-			Deny        []string `json:"deny"`
+			Allow []string `json:"allow"`
+			Deny  []string `json:"deny"`
 		} `json:"permissions"`
 		Sandbox struct {
 			Enabled                  bool `json:"enabled"`
@@ -98,8 +99,9 @@ func TestClaudeSettings(t *testing.T) {
 		}
 		return false
 	}
-	if p.DefaultMode != "dontAsk" || !has(p.Allow, "Read(//spaces/anfs-dev/**)") || !has(p.Allow, "Edit(//notes/anfs/**)") ||
-		!has(p.Allow, "Write(//work/fix-r-1/**)") || has(p.Allow, "Edit(//spaces/anfs-dev/**)") || !has(p.Allow, "Bash") {
+	if !has(p.Allow, "Read(//spaces/anfs-dev/**)") || !has(p.Allow, "Edit(//notes/anfs/**)") ||
+		!has(p.Allow, "Write(//work/fix-r-1/**)") || has(p.Allow, "Edit(//spaces/anfs-dev/**)") || has(p.Allow, "Bash") ||
+		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(anfs work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
 	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs agents:*)"} {
@@ -140,12 +142,55 @@ func TestClaudeSettings(t *testing.T) {
 	}
 	bs := spec("claude")
 	bs.Bare = true
-	if b, _ := Build(bs); !strings.Contains(strings.Join(b.Argv, " "), " --strict-mcp-config --bare ") {
+	if b, _ := Build(bs); !strings.Contains(strings.Join(b.Argv, " "), " --disallowedTools WebFetch --bare ") {
 		t.Errorf("bare %v", b.Argv)
 	}
 	// never a flag that skips permissions; the prompt is last, after --
 	if strings.Contains(a, "dangerously") || strings.Contains(a, "bypass") || c.Argv[len(c.Argv)-2] != "--" {
 		t.Errorf("argv %v", c.Argv)
+	}
+}
+
+// The tool set is the run's action level (anfs-f03d): --tools has the declared tools' names and
+// nothing else, --allowedTools the declared rules but the file tools (approved per path in the
+// settings), --disallowedTools disallowed_tools:; nobody answers a prompt (manual, prompts none),
+// and no permission mode the scrub would force back (dontAsk); never a skip.
+func TestClaudeTools(t *testing.T) {
+	argv := func(c Cmd) string { return strings.Join(c.Argv, " ") }
+	c, _ := Build(spec("claude"))
+	a := argv(c)
+	for _, want := range []string{
+		" --permission-mode manual --permission-prompts none ",
+		" --tools Read,Grep,Glob,Edit,Write,Bash ",
+		" --allowedTools Bash(git commit:*) Bash(anfs work run:*) --disallowedTools WebFetch ",
+	} {
+		if !strings.Contains(a, want) {
+			t.Errorf("no %q in %s", want, a)
+		}
+	}
+	if strings.Contains(a, "dontAsk") || strings.Contains(string(c.Files["claude.json"]), "defaultMode") {
+		t.Errorf("a permission mode the scrub forces back: %s", a)
+	}
+	// none declared: read-only (DefaultTools), no write allowed, no shell, nothing pre-approved
+	s := spec("claude")
+	s.Tools, s.DisallowedTools = nil, nil
+	c, _ = Build(s)
+	a, f := argv(c), string(c.Files["claude.json"])
+	if !strings.Contains(a, " --tools Read,Grep,Glob ") || strings.Contains(a, "--allowedTools") || strings.Contains(a, "--disallowedTools") ||
+		strings.Contains(f, "Edit(") || strings.Contains(f, "Write(") || strings.Contains(f, `"Bash"`) || !strings.Contains(f, `"Read(//spaces/anfs-dev/**)"`) {
+		t.Errorf("default: %s\n%s", a, f)
+	}
+	// an empty tool set: no tool at all, and still a valid allow list
+	s.Tools = []string{}
+	c, _ = Build(s)
+	if a, f := argv(c), string(c.Files["claude.json"]); !strings.Contains(a, " --tools  ") && !strings.Contains(a, " --tools --") || !strings.Contains(f, `"allow": []`) {
+		t.Errorf("empty: %v\n%s", c.Argv, f)
+	}
+	// bare Bash: the sandboxed shell, every command but Denied
+	s.Tools = []string{"Bash"}
+	c, _ = Build(s)
+	if a, f := argv(c), string(c.Files["claude.json"]); !strings.Contains(a, " --tools Bash --allowedTools Bash ") || !strings.Contains(f, `"Bash(git push:*)"`) {
+		t.Errorf("bash: %s\n%s", a, f)
 	}
 }
 

@@ -114,6 +114,10 @@ type ruleRow struct {
 	Hold     int      `json:"hold"`
 	Land     []string `json:"land"`   // the steps after a run with commits (04)
 	Verify   []string `json:"verify"` // the check before them, as written
+	// the tool set a run gets (anfs-f03d): tools_from is rule, role or default (read-only)
+	Tools           []string `json:"tools"`
+	ToolsFrom       string   `json:"tools_from"`
+	DisallowedTools []string `json:"disallowed_tools"`
 	// the space's approvals: as the file says (not what is in force: anfs inbox, the policy)
 	Approvals      string `json:"approvals"`
 	ApprovalsError string `json:"approvals_error"`
@@ -162,6 +166,8 @@ func rowOf(r *space.Rule) ruleRow {
 	if row.Warnings == nil {
 		row.Warnings = []string{}
 	}
+	row.Tools, row.ToolsFrom = append([]string{}, r.Tools...), r.ToolsFrom
+	row.DisallowedTools = append([]string{}, r.DisallowedTools...)
 	if r.Job != nil {
 		row.Job = r.Job.Name
 	}
@@ -194,16 +200,29 @@ func rulesCmd(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "RULE\tSTATUS\tSPACE\tON\tAS\tHARNESS")
+	fmt.Fprintln(tw, "RULE\tSTATUS\tSPACE\tON\tAS\tHARNESS\tTOOLS")
 	for _, r := range rows {
 		st := r.Status
 		if r.Reason != "" {
 			st += ": " + r.Reason
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Rule, st, r.Space, r.On, r.As, dash(r.Harness))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Rule, st, r.Space, r.On, r.As, dash(r.Harness), ToolsText(r.Tools, r.ToolsFrom))
 	}
 	tw.Flush()
 	return 0
+}
+
+// ToolsText is a rule's tool set for a person: the rules, space-separated, "(default)" after the
+// read-only set a rule gets when it declares none
+func ToolsText(tools []string, from string) string {
+	if len(tools) == 0 {
+		return "-"
+	}
+	t := strings.Join(tools, " ")
+	if from == "default" {
+		t += " (default)"
+	}
+	return t
 }
 
 func dash(s string) string {
@@ -422,6 +441,7 @@ func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool) {
 	}
 	read := append([]string{r.SpaceDir}, r.Read...)
 	spec := harness.Spec{Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD, Args: r.Args,
+		Tools: r.Tools, DisallowedTools: r.DisallowedTools,
 		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: "<run dir>", Timeout: r.TimeoutDur(), Write: write, Read: read,
 		Spool: "<run dir>/events", Bare: bare, Home: os.Getenv("HOME"),
 		Secrets: harness.Secrets(os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME")),

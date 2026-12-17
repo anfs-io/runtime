@@ -256,3 +256,35 @@ func TestRunAsUnit(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// dispatch.json (anfs bus status's spend row): written at start and after a run is charged; the
+// run's tool set reaches its command line (anfs-f03d)
+func TestSpendFileAndTools(t *testing.T) {
+	r := newRig(t, 1)
+	r.sup.DailyUSD = 5
+	r.sup.SpendFile = filepath.Join(t.TempDir(), "dispatch.json")
+	r.cost(0.25)
+	r.start()
+	read := func() SpendState {
+		var s SpendState
+		b, err := os.ReadFile(r.sup.SpendFile)
+		if err != nil || json.Unmarshal(b, &s) != nil {
+			t.Fatalf("dispatch.json %q %v", b, err)
+		}
+		return s
+	}
+	if s := read(); s.DayUSD != 0 || s.CeilingUSD != 5 || s.At == "" {
+		t.Errorf("at start %+v", s)
+	}
+	rc := rec("r", "m", "claude", "")
+	rc.BudgetUSD, rc.Tools = 1, []string{"Read", "Bash(anfs work run:*)"}
+	r.submit(rc)
+	r.waitState(rc.ID, Completed, 10*time.Second)
+	if s := read(); s.DayUSD != 0.25 || s.ReservedUSD != 0 || s.CeilingUSD != 5 {
+		t.Errorf("after the run %+v", s)
+	}
+	a := strings.Join(r.f.Starts()[0].Argv, " ")
+	if !strings.Contains(a, " --tools Read,Bash --allowedTools Bash(anfs work run:*) ") || strings.Contains(a, "dontAsk") {
+		t.Errorf("argv %s", a)
+	}
+}

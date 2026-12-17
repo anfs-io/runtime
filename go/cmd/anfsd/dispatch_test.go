@@ -46,6 +46,7 @@ dispatch:
     on: {type: report.filed}
     as: maintainer
     job: none
+    tools: [Read, "Bash(anfs report show:*)"]
     prompt: "look at {{subject}}"
   - name: loop
     on: {type: "run.*"}
@@ -91,12 +92,18 @@ func TestRulesCommand(t *testing.T) {
 		rows[0].Approvals != "merge=person,install=person,push=person" || rows[0].ApprovalsError != "" || len(rows[1].Land) != 0 {
 		t.Errorf("%+v", rows[0])
 	}
+	// the tool set (anfs-f03d): the read-only default when none is declared, else the rule's
+	if strings.Join(rows[0].Tools, " ") != "Read Grep Glob" || rows[0].ToolsFrom != "default" ||
+		strings.Join(rows[1].Tools, "|") != "Read|Bash(anfs report show:*)" || rows[1].ToolsFrom != "rule" {
+		t.Errorf("tools %+v", rows[:2])
+	}
 	// a file named: its space's path from wsm (the id), and the table
 	out.Reset()
 	if c := run([]string{"rules", filepath.Join(dir, "space.yml")}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
-	if !strings.HasPrefix(out.String(), "RULE ") || !strings.Contains(out.String(), "fix-core-report  ok ") || !strings.Contains(out.String(), "anfs-dev") {
+	if !strings.HasPrefix(out.String(), "RULE ") || !strings.Contains(out.String(), "fix-core-report  ok ") || !strings.Contains(out.String(), "anfs-dev") ||
+		!strings.Contains(out.String(), " TOOLS") || !strings.Contains(out.String(), "Read Grep Glob (default)") || !strings.Contains(out.String(), "Read Bash(anfs report show:*)") {
 		t.Errorf("%s", out.String())
 	}
 	// no claude on PATH: unavailable (not invalid), saying so
@@ -126,7 +133,7 @@ func TestMatchCommand(t *testing.T) {
 		"event: report.filed r-20261023-9 in anfs-dev by shell",
 		"anfs-dev/fix-core-report (ok): submit",
 		"job:     anfs work new fix-r-20261023-9 core",
-		"command: claude -p --output-format stream-json --verbose --permission-mode dontAsk --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config ",
+		"command: claude -p --output-format stream-json --verbose --permission-mode manual --permission-prompts none --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config --tools Read,Grep,Glob --add-dir ",
 		"--max-budget-usd 2",
 		"  verify:  anfs work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
 		"  land:    merge, install (each an approval: anfs inbox)",
@@ -134,6 +141,7 @@ func TestMatchCommand(t *testing.T) {
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
 		"anfs-dev/loop (invalid): invalid: ",
 		"ANFS_EVENTS_SPOOL=<run dir>/events",
+		"--tools Read,Bash --allowedTools 'Bash(anfs report show:*)' --add-dir ",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q in:\n%s", want, s)

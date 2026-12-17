@@ -21,8 +21,10 @@ package supervise
 // allowance (cost_estimated), so an unknown never counts as free.
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -188,7 +190,36 @@ func (s *Supervisor) charge(r *Record) {
 		s.ledger = append(s.ledger, spend{at: time.Now(), event: r.Event, usd: usd})
 	}
 	s.mu.Unlock()
+	s.writeSpend()
 }
+
+// SpendState is dispatch.json: the host's spend in the last 24 h, what the working runs may still
+// spend, and the ceiling (0: none), as anfsd last counted them (anfs bus status's dispatch row)
+type SpendState struct {
+	DayUSD      float64 `json:"day_usd"`
+	ReservedUSD float64 `json:"reserved_usd"`
+	CeilingUSD  float64 `json:"ceiling_usd"`
+	At          string  `json:"at"`
+}
+
+// writeSpend writes SpendFile (temp file and rename), at start, when a run starts and when one
+// is charged
+func (s *Supervisor) writeSpend() {
+	if s.SpendFile == "" {
+		return
+	}
+	day, reserved, ceiling := s.Spend()
+	b, _ := json.Marshal(SpendState{DayUSD: round4(day), ReservedUSD: round4(reserved), CeilingUSD: ceiling, At: now()})
+	tmp := s.SpendFile + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err == nil {
+		err = os.Rename(tmp, s.SpendFile)
+		if err != nil {
+			s.Logf("dispatch: %s not written: %v", s.SpendFile, err)
+		}
+	}
+}
+
+func round4(f float64) float64 { return math.Round(f*10000) / 10000 }
 
 // breaker counts the failures in a row, and pauses dispatch at BreakAfter
 func (s *Supervisor) breaker(r *Record, state, reason string) {

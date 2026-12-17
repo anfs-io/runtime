@@ -3,6 +3,27 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## v0.8.0
+
+A run's tools are declared (anfs-f03d, slice 2). Needs core/anfsd 0.11.0 for the TOOLS column of
+`anfs agents rules`, SPENT in `anfs agents ls/show` and the spend in `anfs bus status`.
+
+- `tools:` and `disallowed_tools:` on a role or a rule (Claude Code's permission rules; the
+  file tools Read, Grep, Glob, Edit, Write, NotebookEdit bare, their paths access:'s and the
+  job's; the rule's replace the role's). claude runs with `--tools <names>`, `--allowedTools
+  <rules>`, `--disallowedTools`, `--permission-mode manual --permission-prompts none`; the
+  settings approve Read on the read paths and Edit/Write on the write paths only when declared.
+  **Undeclared is read-only**: `Read Grep Glob`, no shell, no edit (a rule that relied on the
+  old `Bash` and Edit/Write allows needs `tools:`). `anfsd rules` has TOOLS; `--json` `tools`,
+  `tools_from` (rule, role, default), `disallowed_tools`; `run.json` keeps them.
+- No more `--permission-mode dontAsk` (nor `defaultMode` in the settings): with the
+  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` anfsd sets, Claude Code 2.1.3xx forced it back to default
+  and warned; manual with no prompt host is the same refusal without the warning. The scrub stays.
+- opencode, pi and antigravity rules are `unavailable` (they cannot be held to a tool set):
+  anfsd runs no agent without a tool limit.
+- `$ANFSD_STATE_HOME/dispatch.json`: the 24 h spend, the working runs' allowances and the
+  ceiling, written at start, when a run starts and when one is charged.
+
 ## v0.7.0
 
 Dispatch on, end to end (anfs-f03d). Needs core/anfsd 0.9.0 for `anfs agents pause|resume|status`,

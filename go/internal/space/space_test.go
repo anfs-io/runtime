@@ -212,9 +212,10 @@ func TestStatuses(t *testing.T) {
 	e := env(t)
 	for _, c := range []struct{ rule, status string }{
 		{`{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md, enabled: false}`, StatusDisabled},
-		{`{name: r, on: {type: report.filed}, as: p, prompt: x}`, StatusUnenforced},
-		{`{name: r, on: {type: report.filed}, as: a, prompt: x}`, StatusPartial},
-		{`{name: r, on: {type: report.filed}, as: m, harness: opencode, prompt: x}`, StatusPartial},
+		// no harness but claude can be held to a tool set (anfs-f03d): unavailable, not run unlimited
+		{`{name: r, on: {type: report.filed}, as: p, prompt: x}`, StatusUnavailable},
+		{`{name: r, on: {type: report.filed}, as: a, prompt: x}`, StatusUnavailable},
+		{`{name: r, on: {type: report.filed}, as: m, harness: opencode, prompt: x}`, StatusUnavailable},
 		{`{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md}`, StatusOK},
 	} {
 		r := rule(t, "", c.rule, e)
@@ -222,13 +223,61 @@ func TestStatuses(t *testing.T) {
 			t.Errorf("%s: %s (%s), want %s", c.rule, r.Status, r.Reason, c.status)
 		}
 	}
-	r := rule(t, "", `{name: r, on: {type: report.filed}, as: o, prompt: x}`, e)
+	r := rule(t, "", `{name: r, on: {type: report.filed}, as: p, prompt: x}`, e)
+	if !strings.Contains(r.Reason, "tools: pi cannot be held to a tool set") || r.Loaded() {
+		t.Errorf("pi: %s %s", r.Status, r.Reason)
+	}
+	r = rule(t, "", `{name: r, on: {type: report.filed}, as: o, prompt: x}`, e)
 	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "budget_usd is claude's only") {
 		t.Errorf("warnings %v", r.Warnings)
 	}
 	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md}`, e)
 	if r.Prompt != "A report: {{subject}}\n" || !strings.HasSuffix(r.PromptFile, "/prompts/p.md") {
 		t.Errorf("prompt %q from %s", r.Prompt, r.PromptFile)
+	}
+}
+
+// tools: (anfs-f03d): the rule's, else its role's, else the read-only default; the file tools
+// bare; never a skip
+func TestTools(t *testing.T) {
+	e := env(t)
+	parse := func(roleTools, ruleTools string) *Rule {
+		dir := t.TempDir()
+		y := "id: abcde23456\nagents:\n  m: {harness: claude" + roleTools + "}\ndispatch:\n  - {name: r, on: {type: x.y}, as: m, prompt: x" + ruleTools + "}\n"
+		return Parse([]byte(y), "sp", dir, e).Rules[0]
+	}
+	r := parse("", "")
+	if r.Status != StatusOK || strings.Join(r.Tools, " ") != "Read Grep Glob" || r.ToolsFrom != "default" || r.DisallowedTools != nil {
+		t.Errorf("default: %s %v %s", r.Status, r.Tools, r.ToolsFrom)
+	}
+	r = parse(`, tools: [Read, Edit, "Bash(git commit:*)"], disallowed_tools: [WebFetch]`, "")
+	if r.Status != StatusOK || strings.Join(r.Tools, " ") != "Read Edit Bash(git commit:*)" || r.ToolsFrom != "role" || strings.Join(r.DisallowedTools, " ") != "WebFetch" {
+		t.Errorf("role: %s %s %v %s %v", r.Status, r.Reason, r.Tools, r.ToolsFrom, r.DisallowedTools)
+	}
+	// the rule's replace the role's, whole; tools: [] is no tool at all
+	r = parse(`, tools: [Read, Edit], disallowed_tools: [WebFetch]`, `, tools: [Grep], disallowed_tools: []`)
+	if strings.Join(r.Tools, " ") != "Grep" || r.ToolsFrom != "rule" || len(r.DisallowedTools) != 0 {
+		t.Errorf("rule: %v %s %v", r.Tools, r.ToolsFrom, r.DisallowedTools)
+	}
+	r = parse("", `, tools: []`)
+	if r.Status != StatusOK || r.Tools == nil || len(r.Tools) != 0 || r.ToolsFrom != "rule" {
+		t.Errorf("none: %v %s", r.Tools, r.ToolsFrom)
+	}
+	for _, c := range []struct{ role, rule, reason string }{
+		{"", `, tools: ["Edit(/etc/**)"]`, "Edit(/etc/**) takes no path"},
+		{"", `, tools: ["Read(~/x)"]`, "takes no path"},
+		{"", `, tools: ["Bash(git push"]`, "is not a tool rule"},
+		{"", `, tools: ["rm -rf"]`, "is not a tool rule"},
+		{"", `, tools: [""]`, "is not a tool rule"},
+		{"", `, tools: Read`, "into []string"},
+		{"", `, disallowed_tools: ["Bash()"]`, "disallowed_tools"},
+		{"", `, tools: ["Bash(claude --dangerously-skip-permissions:*)"]`, "never skips permissions"},
+		{`, tools: ["Write(/x)"]`, "", "agents.m: tools: Write(/x) takes no path"},
+	} {
+		r := parse(c.role, c.rule)
+		if r.Status != StatusInvalid || !strings.Contains(r.Reason, c.reason) {
+			t.Errorf("%s%s: %s %q, want %q", c.role, c.rule, r.Status, r.Reason, c.reason)
+		}
 	}
 }
 

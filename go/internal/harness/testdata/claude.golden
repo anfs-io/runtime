@@ -5,11 +5,20 @@ claude
 stream-json
 --verbose
 --permission-mode
-dontAsk
+manual
+--permission-prompts
+none
 --settings
 /state/runs/r1/claude.json
 --setting-sources=
 --strict-mcp-config
+--tools
+Read,Grep,Glob,Edit,Write,Bash
+--allowedTools
+Bash(git commit:*)
+Bash(anfs work run:*)
+--disallowedTools
+WebFetch
 --add-dir
 /home/u/.local/share/anfs/sources
 --add-dir
@@ -47,9 +56,9 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Write(//tmp/anfs-work-501-3/**)",
       "Edit(//work/fix-r-1/**)",
       "Write(//work/fix-r-1/**)",
-      "Bash"
+      "Bash(git commit:*)",
+      "Bash(anfs work run:*)"
     ],
-    "defaultMode": "dontAsk",
     "deny": [
       "Bash(git push)",
       "Bash(git push:*)",

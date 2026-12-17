@@ -361,7 +361,7 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 		ID: id, Rule: r.Name, Space: r.Space.Path, SpaceID: sid, SpaceDir: r.Space.Dir,
 		Event: ev.ID, EventType: ev.Short(), Subject: ev.Subject, Actor: ev.Actor,
 		Role: r.As, Address: r.Address(), Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
-		Args: r.Args, Concurrency: r.Role.Concurrency, Timeout: r.Timeout.String(), Retries: r.Retries,
+		Args: r.Args, Tools: r.Tools, DisallowedTools: r.DisallowedTools, Concurrency: r.Role.Concurrency, Timeout: r.Timeout.String(), Retries: r.Retries,
 		Queue: r.Role.Queue, RateN: r.Rate.N, RateWindow: r.Rate.Window.String(), Stale: r.Stale.String(), EventTime: ev.Time,
 		TraceParent: ev.TraceParent, TraceState: ev.TraceState,
 	}

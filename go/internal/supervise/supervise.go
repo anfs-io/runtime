@@ -57,7 +57,10 @@ type Supervisor struct {
 	// The kill switches (guard.go, anfs-f03d): the pause flag's file ("" none), the daily
 	// ceiling in USD (ANFSD_DAILY_USD; 0 none), the failures in a row that pause dispatch
 	// (ANFSD_BREAKER; 0 none)
-	PauseFile  string
+	PauseFile string
+	// SpendFile is where the spend is written for anfs bus status (guard.go, writeSpend:
+	// $ANFSD_STATE_HOME/dispatch.json; "" none)
+	SpendFile  string
 	DailyUSD   float64
 	BreakAfter int
 	// Units is how a run is started: "" (a process group, as on macOS) or UnitsSystemd (a
@@ -202,6 +205,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 	if err := s.Open(); err != nil {
 		return err
 	}
+	s.writeSpend()
 	s.drainRecent(s.ended)
 	s.ended = nil
 	for _, r := range s.working {
@@ -586,6 +590,7 @@ func (s *Supervisor) release(r *Record) {
 func (s *Supervisor) execute(r *Record) {
 	defer s.wg.Done()
 	defer s.release(r)
+	s.writeSpend() // its allowance is held now
 	if by, ok := s.Store.Canceled(r.ID); ok {
 		s.end(r, Canceled, "", "", nil, by)
 		return
@@ -610,6 +615,7 @@ func (s *Supervisor) execute(r *Record) {
 	}
 	spec := harness.Spec{
 		Harness: r.Harness, Model: r.Model, BudgetUSD: budgetFor(r), Args: r.Args,
+		Tools: r.Tools, DisallowedTools: r.DisallowedTools,
 		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: dir, Timeout: r.TimeoutDur(),
 		Write: write, Read: read, Spool: spoolDir, Bare: s.ClaudeBare,
 		Home: getEnv(env, "HOME"), Secrets: harness.Secrets(getEnv(env, "HOME"), getEnv(env, "XDG_STATE_HOME")),

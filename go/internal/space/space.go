@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
+	"github.com/anfs-io/runtime/go/internal/harness"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -91,7 +92,10 @@ type Role struct {
 	Concurrency int     `json:"concurrency"`
 	Queue       int     `json:"queue"`
 	BudgetUSD   float64 `json:"budget_usd,omitempty"`
-	err         error
+	// Tools and DisallowedTools are tools: and disallowed_tools: (anfs-f03d): nil when not given
+	Tools           []string `json:"tools,omitempty"`
+	DisallowedTools []string `json:"disallowed_tools,omitempty"`
+	err             error
 }
 
 // On is what an event must be for a rule to act on it.
@@ -145,6 +149,13 @@ type Rule struct {
 	Retries    int
 	Overflow   string // delay (default) or reject
 	Hold       int    // most runs of this rule held at once
+	// Tools is what a run may use (anfs-f03d; anfs-3cvx decision 3: a run's action level is its
+	// tool set, never its prompt): the rule's tools:, else its role's, else harness.DefaultTools
+	// (read-only). ToolsFrom says which: rule, role or default. DisallowedTools likewise, never
+	// defaulted (anfsd's own harness.Denied are always denied besides).
+	Tools           []string
+	ToolsFrom       string
+	DisallowedTools []string
 	// Land is the steps that follow a run that ends with commits (04: merge, install, push), and
 	// Verify the check anfsd runs in the job first (an argv, templates allowed); both empty: none
 	Land   []string
@@ -380,11 +391,13 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		name := n.Content[i].Value
 		var raw struct {
-			Harness     string   `yaml:"harness"`
-			Model       string   `yaml:"model"`
-			Concurrency *int     `yaml:"concurrency"`
-			Queue       *int     `yaml:"queue"`
-			BudgetUSD   *float64 `yaml:"budget_usd"`
+			Harness     string    `yaml:"harness"`
+			Model       string    `yaml:"model"`
+			Concurrency *int      `yaml:"concurrency"`
+			Queue       *int      `yaml:"queue"`
+			BudgetUSD   *float64  `yaml:"budget_usd"`
+			Tools       *[]string `yaml:"tools"`
+			Disallowed  *[]string `yaml:"disallowed_tools"`
 		}
 		r := &Role{Name: name, Concurrency: 1, Queue: DefaultQueue}
 		s.Roles[name] = r
@@ -406,7 +419,13 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 		if raw.BudgetUSD != nil {
 			r.BudgetUSD = *raw.BudgetUSD
 		}
+		var terr error
+		if r.Tools, terr = toolList(raw.Tools, "tools"); terr == nil {
+			r.DisallowedTools, terr = toolList(raw.Disallowed, "disallowed_tools")
+		}
 		switch {
+		case terr != nil:
+			r.err = fmt.Errorf("agents.%s: %v", name, terr)
 		case r.Harness == "":
 			r.err = fmt.Errorf("agents.%s: harness: is required (%s)", name, harnessList())
 		case Harnesses[r.Harness] == "":
@@ -421,6 +440,33 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 	}
 	return nil
 }
+
+// toolList checks tools: or disallowed_tools: (key): Claude Code's permission rules, Read,
+// Bash(git commit:*); nil when not given. The file tools take no path (access: and the job give
+// theirs), nothing skips permissions.
+func toolList(v *[]string, key string) ([]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	out := []string{}
+	for _, t := range *v {
+		t = strings.TrimSpace(t)
+		m := toolRE.FindStringSubmatch(t)
+		switch {
+		case m == nil:
+			return nil, fmt.Errorf("%s: %q is not a tool rule (Read, Edit, Bash(git commit:*))", key, t)
+		case m[2] != "" && harness.FileTools[m[1]]:
+			return nil, fmt.Errorf("%s: %s takes no path: access: and the job give the paths a run reads and writes", key, t)
+		case strings.Contains(t, "dangerously") || strings.Contains(t, "bypassPermissions"):
+			return nil, fmt.Errorf("%s: %s is refused: anfsd never skips permissions", key, t)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// toolRE is a permission rule: a tool's name, and its specifier in parentheses
+var toolRE = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_]*)(\((.+)\))?$`)
 
 func harnessList() string {
 	h := make([]string, 0, len(Harnesses))
@@ -449,6 +495,8 @@ type rawRule struct {
 	Hold       *int      `yaml:"hold"`
 	Land       []string  `yaml:"land"`
 	Verify     []string  `yaml:"verify"`
+	Tools      *[]string `yaml:"tools"`
+	Disallowed *[]string `yaml:"disallowed_tools"`
 }
 
 func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
@@ -494,6 +542,10 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
 			}
 		case len(r.missing) > 0:
 			r.Status, r.Reason = StatusUnavailable, strings.Join(r.missing, "; ")
+		case !harness.LimitsTools(r.Harness):
+			// a run's tool set is its action level (anfs-f03d): a harness that cannot be held to
+			// one does not run, rather than run with every tool
+			r.Status, r.Reason = StatusUnavailable, fmt.Sprintf("tools: %s cannot be held to a tool set (only claude can: --tools, --allowedTools); anfsd runs no agent without a tool limit", r.Harness)
 		case r.Harness == "pi":
 			r.Status = StatusUnenforced
 		case r.Harness == "antigravity" || r.Harness == "opencode":
@@ -582,6 +634,27 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 		}
 	}
 	r.Args = raw.Args
+	// tools:, disallowed_tools: (the rule's replace the role's, whole)
+	tools, terr := toolList(raw.Tools, "tools")
+	if terr != nil {
+		return terr
+	}
+	disallowed, terr := toolList(raw.Disallowed, "disallowed_tools")
+	if terr != nil {
+		return terr
+	}
+	switch {
+	case raw.Tools != nil:
+		r.Tools, r.ToolsFrom = tools, "rule"
+	case role.Tools != nil:
+		r.Tools, r.ToolsFrom = role.Tools, "role"
+	default:
+		r.Tools, r.ToolsFrom = append([]string{}, harness.DefaultTools...), "default"
+	}
+	r.DisallowedTools = role.DisallowedTools
+	if raw.Disallowed != nil {
+		r.DisallowedTools = disallowed
+	}
 	// job:
 	switch raw.Job.Kind {
 	case 0:

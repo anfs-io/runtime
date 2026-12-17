@@ -31,6 +31,19 @@ var Denied = []string{
 	"anfs bus", "anfs agents", "anfs inbox",
 }
 
+// DefaultTools are what a run of a rule that declares no tools: gets (anfs-f03d): reading and
+// searching, nothing that writes or runs a command. A run publishes nothing itself: anfsd says
+// run.* for it, and a run's own events come from the anfs tools its Bash rules allow.
+var DefaultTools = []string{"Read", "Grep", "Glob"}
+
+// FileTools are the tools whose paths anfsd gives (the job, access:): a tools: entry names them
+// bare; Read covers Grep and Glob, Edit covers NotebookEdit (Claude Code's permission rules).
+var FileTools = map[string]bool{"Read": true, "Grep": true, "Glob": true, "Edit": true, "Write": true, "NotebookEdit": true}
+
+// LimitsTools says whether a harness can be held to a declared tool set: claude only (--tools,
+// --allowedTools). anfsd runs no other (space: unavailable) rather than one with every tool.
+func LimitsTools(h string) bool { return h == "claude" }
+
 // SummaryMax is the most bytes of the final answer run.completed carries.
 const SummaryMax = 1500
 
@@ -58,6 +71,10 @@ type Spec struct {
 	Secrets []string
 	// Bare is ANFSD_CLAUDE_BARE=on: claude --bare (API-key hosts only)
 	Bare bool
+	// Tools is what the run may use (the rule's tools:; nil: DefaultTools), DisallowedTools what
+	// it may not besides Denied (anfs-f03d)
+	Tools           []string
+	DisallowedTools []string
 }
 
 // Secrets are a host's credential files a run must not read (02d): the SSH keys, gh's and git's
