@@ -309,7 +309,7 @@ func parse(s *Space, b []byte, env Env) *Space {
 			dispErr = fmt.Errorf("dispatcher: %q is anfsd or none (another tool's name waits for the tools: slots; until then, none)", n.Value)
 		}
 	}
-	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
+	s.Approvals, s.ApprovalsErr = parseApprovals(approvalsNode(m))
 	s.Notify, s.NotifyErr = parseNotify(m["notify"])
 	s.PostMerge, s.PostMergeErr = parsePostMerge(m["post_merge"], env)
 	accessErr := s.parseAccess(m["access"], env)
@@ -319,6 +319,19 @@ func parse(s *Space, b []byte, env Env) *Space {
 	rolesErr := s.parseRoles(m["agents"], env)
 	s.parseRules(m["dispatch"], env, accessErr, rolesErr)
 	return s
+}
+
+// approvalsNode is the space's approvals: policy.approvals (anfs-49apq: approvals: moved into
+// policy:), else the top-level approvals: it replaced, read for a while
+func approvalsNode(m map[string]*yaml.Node) *yaml.Node {
+	if p := m["policy"]; p != nil && p.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(p.Content); i += 2 {
+			if p.Content[i].Value == "approvals" {
+				return p.Content[i+1]
+			}
+		}
+	}
+	return m["approvals"]
 }
 
 // expand: ~ and $VAR / ${VAR} from the environment (an unset one is an error), a relative path

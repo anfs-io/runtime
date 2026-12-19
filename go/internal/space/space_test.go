@@ -505,6 +505,15 @@ dispatch:
 	if _, err := ParseApprovals("merge=sometimes"); err == nil {
 		t.Error("parsed")
 	}
+	// policy.approvals (anfs-49apq), winning over a top-level approvals: left beside it
+	s = parse("policy: {approvals: {install: auto}}\napprovals: {merge: auto}", "")
+	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=person,install=auto,push=person" {
+		t.Errorf("policy.approvals: %v %v", s.ApprovalsErr, s.Approvals)
+	}
+	s = parse("policy: {guard: block}\napprovals: {merge: auto}", "")
+	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=auto,install=person,push=person" {
+		t.Errorf("approvals: beside a policy: without one: %v %v", s.ApprovalsErr, s.Approvals)
+	}
 	// an invalid approvals: is all person, said, and the rules still load
 	for _, bad := range []string{"approvals: {merge: yes}", "approvals: {deploy: auto}", "approvals: [merge]"} {
 		s = parse(bad, "")

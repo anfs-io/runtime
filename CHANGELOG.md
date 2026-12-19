@@ -3,6 +3,11 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## v0.8.1
+
+- A space's approvals are `policy.approvals` (anfs-49apq: `approvals:` moved into space.yml's
+  `policy:` block); the top-level `approvals:` is still read when `policy:` has none.
+
 ## v0.8.0
 
 A run's tools are declared (anfs-f03d, slice 2). Needs core/anfsd 0.11.0 for the TOOLS column of
