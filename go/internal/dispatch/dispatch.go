@@ -110,6 +110,9 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 				d.logf("space %s: dispatcher: none, %d runs not started canceled", s.Path, n)
 			}
 		}
+		for _, w := range s.Warnings {
+			d.logf("space %s: %s", s.Path, w)
+		}
 		for _, r := range s.Rules {
 			switch {
 			case r.Loaded():

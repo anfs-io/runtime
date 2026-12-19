@@ -3,10 +3,20 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
-## v0.8.1
+## v0.9.0
 
-- A space's approvals are `policy.approvals` (anfs-49apq: `approvals:` moved into space.yml's
-  `policy:` block); the top-level `approvals:` is still read when `policy:` has none.
+space.yml's top-level keys are resources (anfs-hgiui, anfs-pvkbg): anfsd's are `rules:` and
+`approvals:`. Replaces the untagged v0.8.1 (its `policy.approvals` read is taken back, anfs-jk4ju).
+
+- `approvals:` is read at the top level only; `policy.approvals` is not read (`policy:` goes).
+- The dispatch rules are `rules:`: each `on:` (a map as before, or a bare type: `on: report.filed`)
+  and `wake: <role>` (was `as:`); every other field as before. `dispatch:` is still read while a
+  space has no `rules:`, its rules with `as:`, and the daemon logs `space <path>: dispatch: is now
+  rules: (as: is wake:); read for a while (wsm migrate)`; beside `rules:` it is not read, and said.
+  `anfsd rules` shows the space's warning on each of its rules. `as:` in `rules:` and `wake:` in
+  `dispatch:` are invalid, naming the other.
+- A rule with `notify:` and no `wake:` is accepted and not loaded (the notifier's, later); one with
+  both is invalid.
 
 ## v0.8.0
 

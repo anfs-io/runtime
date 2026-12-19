@@ -505,14 +505,10 @@ dispatch:
 	if _, err := ParseApprovals("merge=sometimes"); err == nil {
 		t.Error("parsed")
 	}
-	// policy.approvals (anfs-49apq), winning over a top-level approvals: left beside it
+	// approvals: at the top only (anfs-jk4ju): policy.approvals is not read
 	s = parse("policy: {approvals: {install: auto}}\napprovals: {merge: auto}", "")
-	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=person,install=auto,push=person" {
-		t.Errorf("policy.approvals: %v %v", s.ApprovalsErr, s.Approvals)
-	}
-	s = parse("policy: {guard: block}\napprovals: {merge: auto}", "")
 	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=auto,install=person,push=person" {
-		t.Errorf("approvals: beside a policy: without one: %v %v", s.ApprovalsErr, s.Approvals)
+		t.Errorf("policy.approvals read: %v %v", s.ApprovalsErr, s.Approvals)
 	}
 	// an invalid approvals: is all person, said, and the rules still load
 	for _, bad := range []string{"approvals: {merge: yes}", "approvals: {deploy: auto}", "approvals: [merge]"} {
@@ -622,6 +618,50 @@ func TestPostMerge(t *testing.T) {
 		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
 		if s.PostMerge != nil || s.PostMergeErr == nil || !strings.Contains(s.PostMergeErr.Error(), want) {
 			t.Errorf("%q: %q %v (want %q)", yml, s.PostMerge, s.PostMergeErr, want)
+		}
+	}
+}
+
+// rules: (anfs-hgiui): on: and wake:, a bare on: type; dispatch: (as:) read with a warning;
+// rules: wins beside dispatch:; a notify: rule accepted and not loaded
+func TestRules(t *testing.T) {
+	const head = "id: abcde23456\nagents: {maintainer: {harness: claude}}\n"
+	p := func(body string) *Space { return Parse([]byte(head+body), "x", "/x", env(t)) }
+	s := p(`rules:
+  - {name: fix, on: {type: report.filed, data: {to: file}}, wake: maintainer, prompt: x}
+  - {name: bare, on: report.*, wake: maintainer, prompt: x, enabled: false}
+  - {on: run.waiting, notify: person}
+`)
+	if len(s.Warnings) != 0 || len(s.Rules) != 2 {
+		t.Fatalf("%v %d", s.Warnings, len(s.Rules))
+	}
+	if r := s.Rules[0]; r.Status != StatusOK || r.As != "maintainer" || r.On.Data["to"] != "file" {
+		t.Errorf("%+v", r)
+	}
+	if r := s.Rules[1]; r.Status != StatusDisabled || r.On.Type != "report.*" {
+		t.Errorf("%+v", r)
+	}
+	// dispatch: as before, said
+	s = p("dispatch:\n  - {name: fix, on: {type: report.filed}, as: maintainer, prompt: x}\n")
+	if len(s.Rules) != 1 || s.Rules[0].Status != StatusOK || len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "dispatch: is now rules:") {
+		t.Errorf("dispatch: %v %+v", s.Warnings, s.Rules)
+	}
+	// both: rules: is read, dispatch: said not to be
+	s = p("rules:\n  - {name: a, on: report.filed, wake: maintainer, prompt: x}\ndispatch:\n  - {name: b, on: {type: report.filed}, as: maintainer, prompt: x}\n")
+	if len(s.Rules) != 1 || s.Rules[0].Name != "a" || len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "not read beside rules:") {
+		t.Errorf("both: %v %+v", s.Warnings, s.Rules)
+	}
+	// the wrong word for the key, both kinds in one rule, none
+	for body, want := range map[string]string{
+		"rules:\n  - {name: a, on: report.filed, as: maintainer, prompt: x}\n":                   "in rules: it is wake:",
+		"dispatch:\n  - {name: a, on: {type: report.filed}, wake: maintainer, prompt: x}\n":      "in dispatch: it is as:",
+		"rules:\n  - {name: a, on: report.filed, wake: maintainer, notify: person, prompt: x}\n": "two rules",
+		"rules:\n  - {name: a, on: report.filed, prompt: x}\n":                                   "wake: is required",
+		"dispatch:\n  - {name: a, on: report.filed, as: maintainer, prompt: x}\n":                "on:",
+	} {
+		s = p(body)
+		if len(s.Rules) != 1 || s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, want) {
+			t.Errorf("%s: want %q, got %+v", body, want, s.Rules)
 		}
 	}
 }

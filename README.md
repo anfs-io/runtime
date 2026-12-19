@@ -26,8 +26,11 @@ id is not already in its month's files to `<scope>/<YYYY-MM>.bus.jsonl`, in the 
 the spool's own lines are found and skipped, invalid or mismatched messages are terminated and
 logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published again.
 
-It is also **the dispatcher and supervisor** (agents/02b): the `dispatch:` rules of every
-installed space (`space.yml`, beside `agents:` and `access:`; core AGENTS.md, "Dispatch") are read
+It is also **the dispatcher and supervisor** (agents/02b): the `rules:` of every
+installed space (`space.yml`, beside `agents:` and `access:`; core AGENTS.md, "Dispatch"; each `on:`
+an event, a map or a bare type, and `wake: <role>`; the old `dispatch:` and its `as:` are read, with
+a warning, while a space has no `rules:`; a rule with `notify:` and no `wake:` is accepted and left
+for the notifier) are read
 by one parser here, matched against the stream through the durable consumer `anfsd-dispatch`, and
 each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `anfs work`
 job, in its own session, with the access its harness can enforce, its life recorded in

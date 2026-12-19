@@ -163,9 +163,8 @@ func rowOf(r *space.Rule) ruleRow {
 	if r.Space.PostMergeErr != nil {
 		row.PostMergeError = r.Space.PostMergeErr.Error()
 	}
-	if row.Warnings == nil {
-		row.Warnings = []string{}
-	}
+	// the space's own (dispatch: read for rules:) beside the rule's
+	row.Warnings = append(append([]string{}, r.Warnings...), r.Space.Warnings...)
 	row.Tools, row.ToolsFrom = append([]string{}, r.Tools...), r.ToolsFrom
 	row.DisallowedTools = append([]string{}, r.DisallowedTools...)
 	if r.Job != nil {

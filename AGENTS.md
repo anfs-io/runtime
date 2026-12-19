@@ -24,7 +24,7 @@ go/internal/spool            the month files, complete lines past each cursor, c
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers), publish with Nats-Msg-Id; testdata: core/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's access:, agents:, dispatch:, approvals:, notify:, post_merge: and a rule's land:,
+go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while), approvals: (top level only),, notify:, post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
                              subjects); Discover: the installed spaces (wsm ls --json)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
