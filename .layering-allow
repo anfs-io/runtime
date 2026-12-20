@@ -1,0 +1,67 @@
+# The layering ratchet's known debts for runtime's go/ (core's tests/layering.sh <runtime> go;
+# core AGENTS.md, "Layering"): one `<path>:<term> <item-id> # why` a line. Only a hit not listed
+# here fails. Pay a debt, then delete its line. Never add a line without an item that says how
+# it goes away: precedent is not permission.
+go/cmd/anfsd/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/cmd/anfsd/inbox_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/cloudevent/cloudevent_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/cloudevent/conformance_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/config/config.go:claude anfs-6g8un # code or its comments
+go/internal/dispatch/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/antigravity.go:antigravity anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/claude.go:claude anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/harness_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/harness_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/harness_test.go:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/harness_test.go:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/harness.go:antigravity anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/harness.go:claude anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/harness.go:opencode anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/harness.go:pi anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/opencode.go:claude anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/opencode.go:opencode anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/pi.go:pi anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/testdata/claude-bare.golden:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/testdata/claude-result.jsonl:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/testdata/claude.golden:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/testdata/opencode.golden:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/testdata/pi.golden:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/harness/usage.go:antigravity anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/usage.go:claude anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/usage.go:opencode anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/usage.go:pi anfs-6g8un # anfsd per-harness adapters
+go/internal/land/land_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/land/outcome_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/land/summary_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/land/summary.go:claude anfs-6g8un # code or its comments
+go/internal/notify/notify.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
+go/internal/sink/commit_test.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
+go/internal/sink/commit.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
+go/internal/sink/host_test.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
+go/internal/sink/sink.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
+go/internal/space/space_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/space/space_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/space/space_test.go:firstmate anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/space/space_test.go:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/space/space_test.go:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/space/space.go:antigravity anfs-6g8un # code or its comments
+go/internal/space/space.go:claude anfs-6g8un # code or its comments
+go/internal/space/space.go:opencode anfs-6g8un # code or its comments
+go/internal/space/space.go:pi anfs-6g8un # code or its comments
+go/internal/supervise/env.go:claude anfs-6g8un # code or its comments
+go/internal/supervise/guard_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/guard.go:claude anfs-6g8un # code or its comments
+go/internal/supervise/hold_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/ingest_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/supervise_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/supervise_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/supervise_test.go:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/supervise_test.go:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/supervise/supervise.go:claude anfs-6g8un # code or its comments
+go/internal/testfake/testdata/fake-harness:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/testfake/testdata/fake-harness:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/testfake/testdata/fake-harness:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/testfake/testfake.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/testfake/testfake.go:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/testfake/testfake.go:pi anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/test/e2e.bats:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

@@ -84,6 +84,11 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 
 ## Rules
 
+- **Runtime is core: it never calls or names anything in stack, and knows no specific agent**
+  (core AGENTS.md, "Layering"). A harness is an adapter in its stack package behind a contract
+  anfsd defines; `internal/harness`'s per-harness code is debt (anfs-io/docs anfs-6g8un), not a
+  pattern. Checked by core's `tests/layering.sh <this checkout> go`; the known debts are
+  `.layering-allow` lines, so only a new name fails.
 - **anfsd stays thin.** It moves events between the files and NATS, starts and watches runs,
   lands what a person approved with the commands shown before the answer (04), and hands report
   events to core's renderer. It is not a broker, has no HTTP or RPC, and owns no state a person edits: the
