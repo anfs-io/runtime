@@ -6,8 +6,8 @@
 // anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the report sink (anfsd-sink-report: anfs report __sink renders
 // the report records into the report file), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
-// notify sink (anfsd-notify, 06c: an OS notification for an approval waiting on the person, and
-// the types a space's notify: lists), and the post-merge suite (a space's post_merge: run on a
+// notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
+// on the hub or a host alone, every host's), and the post-merge suite (a space's post_merge: run on a
 // source's main each time it moves, in the background). It is not a broker: NATS is (core/nats).
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit core/anfsd writes);
@@ -238,8 +238,9 @@ func daemon(logf func(string, ...any)) int {
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary}
 	sup.Lander = lander
-	// OS notifications (06c): the sink follows each load's notify:, as the lander its approvals:
-	ns := &notify.Sink{Cmd: cfg.Settings.NotifyCmd, StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
+	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
+	// approvals:, and delivers through anfs notify
+	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
 	// the full suite on a source's main after main moves (post_merge:, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
@@ -279,11 +280,19 @@ func daemon(logf func(string, ...any)) int {
 		logf("podman: off (ANFSD_PODMAN=off)")
 		pw.Off()
 	}
-	if cfg.Settings.Notify {
+	// one host delivers each event (anfs-9i7j): the hub (or a host alone) every host's, a leaf none
+	for _, w := range cfg.Settings.Warnings {
+		logf("%s", w)
+	}
+	switch l := cfg.Nats.Link; {
+	case !cfg.Settings.Notify:
+		ns.Off("ANFSD_NOTIFY=off (anfsd.local.env; ANFS_NOTIFY=off in anfs.local.env is the switch now)")
+	case l.Role == "leaf":
+		logf("notify: a leaf: the hub %s tells the person of this host's events", l.HubDomain)
+		ns.Off("a leaf: the hub " + l.HubDomain + " notifies")
+	default:
 		wg.Add(1)
 		go func() { defer wg.Done(); ns.Run(ctx, b) }()
-	} else {
-		ns.Off()
 	}
 
 	// SIGHUP (anfs bus reload): the rules again; SIGUSR1 (anfs inbox): the answers

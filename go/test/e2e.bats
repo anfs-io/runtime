@@ -13,8 +13,8 @@
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
 # with ANFS_CORE_LIB, core's anfs agents ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
-# host's /usr/bin/podman is never run; every one turns the notify sink off (ANFSD_NOTIFY=off), so
-# macOS's /usr/bin/osascript is never run. Skipped, saying so, when nats-server or the nats CLI is not
+# host's /usr/bin/podman is never run; the only anfs on its PATH is the fake one and every one says ANFS_NOTIFY=off, so
+# the notify sink never runs a real notifier. Skipped, saying so, when nats-server or the nats CLI is not
 # on PATH.
 # Run: bats go/test/e2e.bats </dev/null   (from the repo's root; CI puts the pinned binaries on PATH)
 
@@ -102,7 +102,7 @@ spool() {
 
 # anfsd with the system's PATH only: no wsm, anfs or harness of the person's is ever run; podman off
 start_anfsd() {
-  ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
+  ANFSD_PODMAN=off ANFS_NOTIFY=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
 }
 
@@ -228,7 +228,7 @@ YML
   : > "$BATS_TEST_TMPDIR/ctl/commit"
   # the fakes keep their records beside HOME (log/, ctl/, work/: FAKE_* do not pass a run's
   # allow-list); anfsd's PATH holds only the fakes and the system
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   local i
@@ -331,7 +331,7 @@ case "\$subj" in
 esac
 SH
   echo script > "$BATS_TEST_TMPDIR/ctl/mode"
-  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFSD_PODMAN=off ANFSD_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
+  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
@@ -386,7 +386,7 @@ SH
   echo "run forever" > "$BATS_TEST_TMPDIR/fctl/podman"
   # the recorded glitchtip lifecycle: its start, and the noise around it
   grep '"Name":"glitchtip_web_1"' "$BATS_TEST_DIRNAME/../internal/podman/testdata/events.jsonl" > "$BATS_TEST_TMPDIR/fctl/podman.lines"
-  ANFSD_NOTIFY=off FAKE_LOG="$BATS_TEST_TMPDIR/flog" FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
+  ANFS_NOTIFY=off FAKE_LOG="$BATS_TEST_TMPDIR/flog" FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
@@ -408,4 +408,51 @@ SH
   [ "$(yq -p json -oy -r '.data.pcm' <<< "$ev")" = glitchtip ]
   [ "$(yq -p json -oy -r '.data.id' <<< "$ev")" = 2f820df40bb2 ]
   grep -q '"state":"connected"' "$HOME/.local/state/anfsd/podman.json"
+}
+
+# The notify sink through core (anfs-hgiui), when ANFS_CORE_LIB names a core checkout's lib/anfs:
+# core's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
+# appended to, never an OS notifier. core's anfs bus notify-test: through the shipper, the stream
+# and the sink to anfs notify, sent; a space's rule (notify: person) on report.filed tells of
+# one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
+@test "notify: anfs bus notify-test and a space's notify: rule, through core's anfs notify" {
+  [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no core checkout's lib/anfs"
+  local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs-dev" i
+  local notes="$BATS_TEST_TMPDIR/notes"
+  mkdir -p "$bin" "$sp" "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfsd"
+  ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
+  ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
+  ln -s "$core/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
+  : > "$HOME/.config/anfs/user.list"; : > "$HOME/.config/anfs/system.list"
+  printf 'ANFS_NOTIFY_CMD=printf "%%s|%%s\\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> %s\n' "$notes" > "$HOME/.config/anfs/anfs.local.env"
+  ln -s "$core/packages/anfs/home/.local/bin/anfs" "$bin/anfs"
+  ln -s "$core/packages/anfsd/home/.local/bin/anfs-bus" "$bin/anfs-bus"
+  ln -s "$(command -v bash)" "$bin/bash"; ln -s "$(command -v yq)" "$bin/yq"
+  printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
+  chmod +x "$bin/wsm"
+  printf 'id: abcde23456\nrules:\n  - {on: report.filed, notify: person}\n' > "$sp/space.yml"
+  ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
+  ANFSD_PID=$!
+  for i in $(seq 100); do
+    [[ "$(nats consumer info ANFS anfsd-notify --json 2>/dev/null)" == *anfs.abcde23456.anfs.report.filed* ]] && break
+    sleep 0.1
+  done
+  run env PATH="$bin:/usr/bin:/bin" ANFS_LOG=on "$bin/anfs-bus" notify-test --wait 20
+  [ "$status" -eq 0 ] || { echo "$output"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
+  [[ "$output" == *"notify.test"*"sent"*"ANFS_NOTIFY_CMD"* ]]
+  grep -qx 'anfs: a test notification|anfs bus notify-test: the bus reaches you here' "$notes"
+  # the space's rule: report.filed is told at the window's end (10 s), run.rejected is not
+  now
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261220-1","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"title":"pcm up hangs"}}\n' \
+    "$P" 1 "$T" >> "$EV/abcde23456/$M.jsonl"
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.run.rejected","subject":"x","time":"%s","datacontenttype":"application/json","actor":"anfsd","anfsv":1,"data":{}}\n' \
+    "$P" 2 "$T" >> "$EV/abcde23456/$M.jsonl"
+  for i in $(seq 200); do
+    grep -q 'r-20261220-1' "$notes" && break
+    sleep 0.1
+  done
+  grep -qx 'anfs-dev: report.filed r-20261220-1: pcm up hangs|anfs events ls' "$notes" || { cat "$notes"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
+  [ "$(wc -l < "$notes")" -eq 2 ]
+  grep -q 'notify: sent via ANFS_NOTIFY_CMD (from anfsd): anfs-dev: report.filed r-20261220-1' "$HOME/.local/state/anfs/anfs.log"
+  grep -q 'notify: sent via ANFS_NOTIFY_CMD: anfs-dev: report.filed' "$BATS_TEST_TMPDIR/anfsd.log"
 }

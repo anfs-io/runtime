@@ -6,8 +6,9 @@
 // fake ppm (testdata/fake-ppm: install recorded, failing when told), a fake systemd-run and
 // systemctl (testdata/fake-systemd-run, fake-systemctl: a run's transient unit as a process
 // group), and a fake notifier
-// (testdata/fake-notify: its argv recorded; ANFSD_NOTIFY_CMD in Env). No test ever starts a real
-// harness, podman, ppm or notifier: PATH is the fakes' directory and the system's own.
+// (testdata/fake-notify: its argv recorded; the fake anfs's notify likewise, which is what anfsd's
+// notify sink runs). No test ever starts a real harness, podman, ppm or notifier: PATH is the
+// fakes' directory and the system's own.
 package testfake
 
 import (
@@ -114,7 +115,6 @@ func (f *Fakes) Env() []string {
 		"PATH=" + f.Path(), "HOME=" + f.Home,
 		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_WORK=" + f.Work,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENTS=off", "ANFS_LOG=off",
-		"ANFSD_NOTIFY_CMD=" + filepath.Join(f.Bin, "notify") + " {{title}} {{message}}",
 	}
 }
 

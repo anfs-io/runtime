@@ -565,29 +565,51 @@ dispatch:
 	}
 }
 
-// notify: (06c): approval.requested and run.resolved by default, [] none, types normalised, anything else
-// invalid and the default
-func TestNotify(t *testing.T) {
+// notify: rules (anfs-hgiui decisions 8, 12): none by default; on: as a wake: rule's (a bare type,
+// a map with subject:, data:, space:; anfsd's own run.* allowed), notify: person, name: optional;
+// enabled: false loads none; an invalid one is the space's warning, and the other rules load;
+// the old top-level notify: list is not read, said
+func TestNotifyRules(t *testing.T) {
 	e := env(t)
-	for yml, want := range map[string]string{
-		"":           "approval.requested run.resolved",
-		"notify: []": "",
-		"notify: [approval.requested, io.anfs.run.rejected, anfs.report.filed, run.rejected]": "approval.requested run.rejected report.filed",
-		"notify: [io.cnfs.partitia.report.filed]":                                             "cnfs.partitia.report.filed",
-	} {
-		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
-		if s.NotifyErr != nil || strings.Join(s.Notify, " ") != want {
-			t.Errorf("%q: %q %v", yml, s.Notify, s.NotifyErr)
+	p := func(body string) *Space { return Parse([]byte("id: abcde23456\n"+body), "anfs-dev", "/x", e) }
+	if s := p(""); len(s.NotifyRules) != 0 || len(s.Warnings) != 0 {
+		t.Errorf("none by default: %+v %q", s.NotifyRules, s.Warnings)
+	}
+	s := p(`rules:
+  - {on: approval.requested, notify: person}
+  - {name: core-reports, on: {type: io.anfs.report.filed, data: {package: "core/*"}}, notify: person}
+  - {on: run.failed, notify: person}
+  - {on: site.failed, notify: person, enabled: false}
+  - {on: report.closed, notify: everyone}
+  - {on: {type: report.closed, colour: red}, notify: person}
+  - {name: core-reports, on: report.filed, notify: person}
+`)
+	var got []string
+	for _, r := range s.NotifyRules {
+		got = append(got, r.Name+"="+r.On.Type+"|"+r.FilterSubject())
+	}
+	if strings.Join(got, " ") != "rules[0]=approval.requested|anfs.abcde23456.anfs.approval.requested core-reports=report.filed|anfs.abcde23456.anfs.report.filed rules[2]=run.failed|anfs.abcde23456.anfs.run.failed" {
+		t.Errorf("rules %q", got)
+	}
+	w := strings.Join(s.Warnings, "\n")
+	for _, want := range []string{`rules[4]: notify: "everyone" is person`, "rules[5]: on: unknown key colour (it notifies no one)", "rule core-reports is named twice"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("warnings %q: want %q", s.Warnings, want)
 		}
 	}
-	for _, yml := range []string{"notify: approval.requested", "notify: [report.*]", "notify: [{type: x}]", "notify: [Bad]"} {
-		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
-		if s.NotifyErr == nil || strings.Join(s.Notify, " ") != "approval.requested run.resolved" {
-			t.Errorf("%q: %q %v", yml, s.Notify, s.NotifyErr)
-		}
+	if len(s.Warnings) != 3 || len(s.Rules) != 0 {
+		t.Errorf("warnings %q, rules %d", s.Warnings, len(s.Rules))
 	}
-	if s := Load("/nonexistent/space.yml", "x", "/x", e); strings.Join(s.Notify, " ") != "approval.requested run.resolved" {
-		t.Errorf("unreadable: %q", s.Notify)
+	ev := cloudevent.Event{Type: "io.anfs.report.filed", Scope: "abcde23456", Data: map[string]string{"package": "core/pcm"}}
+	if !s.NotifyRules[1].Matches(ev, "anfs-dev") {
+		t.Error("core/pcm's report not matched")
+	}
+	ev.Data["package"] = "stack/x"
+	if s.NotifyRules[1].Matches(ev, "anfs-dev") {
+		t.Error("stack/x's report matched")
+	}
+	if s := p("notify: [approval.requested]\n"); len(s.NotifyRules) != 0 || len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "notify: is not read") {
+		t.Errorf("the old notify: %+v %q", s.NotifyRules, s.Warnings)
 	}
 }
 
@@ -623,7 +645,7 @@ func TestPostMerge(t *testing.T) {
 }
 
 // rules: (anfs-hgiui): on: and wake:, a bare on: type; dispatch: (as:) read with a warning;
-// rules: wins beside dispatch:; a notify: rule accepted and not loaded
+// rules: wins beside dispatch:; a notify: rule is a notification, not a wake: rule
 func TestRules(t *testing.T) {
 	const head = "id: abcde23456\nagents: {maintainer: {harness: claude}}\n"
 	p := func(body string) *Space { return Parse([]byte(head+body), "x", "/x", env(t)) }
@@ -632,8 +654,8 @@ func TestRules(t *testing.T) {
   - {name: bare, on: report.*, wake: maintainer, prompt: x, enabled: false}
   - {on: run.waiting, notify: person}
 `)
-	if len(s.Warnings) != 0 || len(s.Rules) != 2 {
-		t.Fatalf("%v %d", s.Warnings, len(s.Rules))
+	if len(s.Warnings) != 0 || len(s.Rules) != 2 || len(s.NotifyRules) != 1 {
+		t.Fatalf("%v %d %d", s.Warnings, len(s.Rules), len(s.NotifyRules))
 	}
 	if r := s.Rules[0]; r.Status != StatusOK || r.As != "maintainer" || r.On.Data["to"] != "file" {
 		t.Errorf("%+v", r)

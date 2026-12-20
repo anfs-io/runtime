@@ -2,7 +2,7 @@
 // agent may reach beyond its job), agents: (the roles the space runs, each the address
 // <space path>/<role>) and rules: (which event wakes which role; dispatch: and its as: before
 // anfs-hgiui, read with a warning while a space has no rules:; a rule with notify: and no wake:
-// is accepted and not loaded here). One parser, used by anfsd's
+// is a notification, NotifyRules: notify.go). One parser, used by anfsd's
 // dispatcher and by `anfsd rules` (core's `anfs agents rules` reads its --json), so what is
 // refused is refused the same way everywhere.
 //
@@ -200,10 +200,9 @@ type Space struct {
 	// then Approvals is all person. Not in force until the person accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
-	// Notify is the short types anfsd's notify sink pops an OS notification for (06c): notify:,
-	// DefaultNotify when absent or invalid (NotifyErr says why), none for notify: [].
-	Notify    []string
-	NotifyErr error
+	// NotifyRules are rules:'s notify: person entries, enabled and valid (notify.go): none by
+	// default (anfs-hgiui decision 8)
+	NotifyRules []*NotifyRule
 	// PostMerge is post_merge: (dev-speed post-merge), a source's suite run on its main after main
 	// moves: source -> argv; nil when absent or invalid (PostMergeErr says why)
 	PostMerge    map[string][]string
@@ -257,7 +256,7 @@ var skipFlags = []string{
 // Load reads one space.yml. path is the space's wsm path and dir its directory (both for display
 // and for relative paths); a file with no id: or an unreadable one is a Space with Err set.
 func Load(file, spacePath, dir string, env Env) *Space {
-	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals(), Notify: DefaultNotify()}
+	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		s.Err = err
@@ -268,7 +267,7 @@ func Load(file, spacePath, dir string, env Env) *Space {
 
 // Parse is Load from bytes (tests).
 func Parse(b []byte, spacePath, dir string, env Env) *Space {
-	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals(), Notify: DefaultNotify()}, b, env)
+	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}, b, env)
 }
 
 func parse(s *Space, b []byte, env Env) *Space {
@@ -314,7 +313,9 @@ func parse(s *Space, b []byte, env Env) *Space {
 		}
 	}
 	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
-	s.Notify, s.NotifyErr = parseNotify(m["notify"])
+	if m["notify"] != nil {
+		s.Warnings = append(s.Warnings, errOldNotify.Error())
+	}
 	s.PostMerge, s.PostMergeErr = parsePostMerge(m["post_merge"], env)
 	accessErr := s.parseAccess(m["access"], env)
 	if accessErr == nil {
@@ -516,8 +517,7 @@ type rawRule struct {
 	Disallowed *[]string `yaml:"disallowed_tools"`
 }
 
-// notifyRule: a rules: entry with notify: and no wake: (a notification, phase 3 of anfs-hgiui):
-// accepted and not loaded here
+// notifyRule: a rules: entry with notify: and no wake: (a notification: notify.go)
 func notifyRule(n *yaml.Node) bool {
 	if n.Kind != yaml.MappingNode {
 		return false
@@ -541,6 +541,7 @@ func (s *Space) parseRules(n *yaml.Node, key string, env Env, accessErr, rolesEr
 	seen := map[string]bool{}
 	for i, e := range n.Content {
 		if key == "rules" && notifyRule(e) {
+			s.parseNotifyRule(e, i)
 			continue
 		}
 		r := &Rule{Space: s, Enabled: true}
@@ -605,38 +606,11 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 	if raw.Enabled != nil {
 		r.Enabled = *raw.Enabled
 	}
-	// on: a map, or (rules:) a bare type, on: report.filed for on: {type: report.filed}
-	if raw.On.Kind == 0 {
-		return errors.New("on: is required (on: {type: report.filed})")
+	on, oerr := parseOn(&raw.On, key, true)
+	if oerr != nil {
+		return oerr
 	}
-	var on struct {
-		Type    string            `yaml:"type"`
-		Subject string            `yaml:"subject"`
-		Data    map[string]string `yaml:"data"`
-		Space   string            `yaml:"space"`
-	}
-	if raw.On.Kind == yaml.ScalarNode && key == "rules" {
-		on.Type = raw.On.Value
-	} else if err := strictDecode(&raw.On, &on); err != nil {
-		return fmt.Errorf("on: %v", err)
-	}
-	// the short type (anfs-io/events SPEC.md §2): io.anfs.report.* and anfs.report.* are
-	// report.*, io.cnfs.x.* is cnfs.x.*
-	on.Type = cloudevent.NormalShort(on.Type)
-	if on.Type == "" {
-		return errors.New("on.type: is required (a glob on the short type: report.filed, report.*)")
-	}
-	for _, g := range append([]string{on.Type, on.Subject}, mapValues(on.Data)...) {
-		if _, err := path.Match(g, ""); err != nil {
-			return fmt.Errorf("on: %q is not a glob", g)
-		}
-	}
-	for _, t := range RunTypes {
-		if ok, _ := path.Match(on.Type, t); ok {
-			return fmt.Errorf("on.type %q matches anfsd's own %s: a run would start runs", on.Type, t)
-		}
-	}
-	r.On = On{Type: on.Type, Subject: on.Subject, Data: on.Data, Space: strings.TrimSpace(on.Space)}
+	r.On = on
 	// wake: (rules:; dispatch:'s as:), harness:
 	if raw.Notify.Kind != 0 {
 		return errors.New("notify: and wake: are two rules (one wakes a role, one notifies)")
@@ -832,6 +806,43 @@ func durationOr(v string, def time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("%q is a duration (2h, 30m, 1d)", v)
 	}
 	return d, nil
+}
+
+// parseOn reads a rule's on: (key is rules: or dispatch:): a map, or (rules:) a bare type, on:
+// report.filed for on: {type: report.filed}. The type is a glob on the short type; a rule that
+// wakes a role (wake) matches none of anfsd's own run.* (a run would start runs).
+func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
+	if n.Kind == 0 {
+		return On{}, errors.New("on: is required (on: {type: report.filed})")
+	}
+	var on struct {
+		Type    string            `yaml:"type"`
+		Subject string            `yaml:"subject"`
+		Data    map[string]string `yaml:"data"`
+		Space   string            `yaml:"space"`
+	}
+	if n.Kind == yaml.ScalarNode && key == "rules" {
+		on.Type = n.Value
+	} else if err := strictDecode(n, &on); err != nil {
+		return On{}, fmt.Errorf("on: %v", err)
+	}
+	// the short type (anfs-io/events SPEC.md §2): io.anfs.report.* and anfs.report.* are
+	// report.*, io.cnfs.x.* is cnfs.x.*
+	on.Type = cloudevent.NormalShort(on.Type)
+	if on.Type == "" {
+		return On{}, errors.New("on.type: is required (a glob on the short type: report.filed, report.*)")
+	}
+	for _, g := range append([]string{on.Type, on.Subject}, mapValues(on.Data)...) {
+		if _, err := path.Match(g, ""); err != nil {
+			return On{}, fmt.Errorf("on: %q is not a glob", g)
+		}
+	}
+	for _, t := range RunTypes {
+		if ok, _ := path.Match(on.Type, t); ok && wake {
+			return On{}, fmt.Errorf("on.type %q matches anfsd's own %s: a run would start runs", on.Type, t)
+		}
+	}
+	return On{Type: on.Type, Subject: on.Subject, Data: on.Data, Space: strings.TrimSpace(on.Space)}, nil
 }
 
 // strictDecode decodes a node refusing keys the struct does not have.

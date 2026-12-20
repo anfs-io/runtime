@@ -165,67 +165,11 @@ func Filters(rules []*space.Rule) []string {
 	for _, r := range rules {
 		set[r.FilterSubject()] = true
 	}
-	var all []string
+	all := make([]string, 0, len(set))
 	for s := range set {
 		all = append(all, s)
 	}
-	sort.Strings(all)
-	var kept []string
-	for i, a := range all {
-		covered := false
-		for j, b := range all {
-			if i != j && covers(b, a) && (!covers(a, b) || j < i) {
-				covered = true
-				break
-			}
-		}
-		if !covered {
-			kept = append(kept, a)
-		}
-	}
-	for i := range kept {
-		for j := i + 1; j < len(kept); j++ {
-			if collide(kept[i], kept[j]) {
-				return []string{"anfs.>"}
-			}
-		}
-	}
-	return kept
-}
-
-// covers: every subject b matches, a matches too
-func covers(a, b string) bool {
-	at, bt := strings.Split(a, "."), strings.Split(b, ".")
-	for i, t := range at {
-		if t == ">" {
-			return i < len(bt)
-		}
-		if i >= len(bt) {
-			return false
-		}
-		switch {
-		case bt[i] == ">":
-			return false
-		case t == "*":
-		case t != bt[i] || bt[i] == "*":
-			return false
-		}
-	}
-	return len(at) == len(bt)
-}
-
-// collide: some subject matches both
-func collide(a, b string) bool {
-	at, bt := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < len(at) && i < len(bt); i++ {
-		if at[i] == ">" || bt[i] == ">" {
-			return true
-		}
-		if at[i] != "*" && bt[i] != "*" && at[i] != bt[i] {
-			return false
-		}
-	}
-	return len(at) == len(bt)
+	return space.Subjects(all)
 }
 
 // Decision is what one rule does with one event (Handle, and anfsd match without starting).

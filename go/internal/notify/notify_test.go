@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,26 +42,33 @@ func (g *logs) all() string {
 	return strings.Join(g.l, "\n")
 }
 
-// the fakes, with the fake notifier linked under the OS notifiers' names in a directory of its
-// own: the sink's LookPath finds them there and nowhere else (never /usr/bin/osascript)
-func fakes(t *testing.T, names ...string) (*testfake.Fakes, func(string) (string, error)) {
+// the fakes: anfs notify is the fake anfs's (each call a notify.* file; what it prints and its
+// exit from ctl), so no notifier is ever run
+func fakes(t *testing.T) *testfake.Fakes {
 	f := testfake.New(t)
 	f.Setenv(t)
-	dir := filepath.Join(t.TempDir(), "notifiers")
-	os.MkdirAll(dir, 0o755)
-	for _, n := range names {
-		os.Symlink(filepath.Join(testfake.Dir(), "fake-notify"), filepath.Join(dir, n))
-	}
-	return f, func(p string) (string, error) {
-		if filepath.IsAbs(p) {
-			return p, nil
+	return f
+}
+
+// the notifications sent: anfs notify's calls but the probe's (-n)
+func notes(f *testfake.Fakes) [][]string {
+	var out [][]string
+	for _, n := range f.Notifications() {
+		if !strings.Contains(strings.Join(n, "\x00"), "\x00--dry-run\x00") {
+			out = append(out, n)
 		}
-		c := filepath.Join(dir, p)
-		if _, err := os.Stat(c); err != nil {
-			return "", os.ErrNotExist
-		}
-		return c, nil
 	}
+	return out
+}
+
+// a notification's title and message, from the fake anfs's argv (after --)
+func tm(n []string) string {
+	for i, a := range n {
+		if a == "--" && i+2 < len(n) {
+			return n[i+1] + "|" + n[i+2]
+		}
+	}
+	return strings.Join(n, " ")
 }
 
 func setup(t *testing.T) (*bus.Bus, context.Context) {
@@ -78,11 +86,20 @@ func setup(t *testing.T) (*bus.Bus, context.Context) {
 	return b, ctx
 }
 
+// a space with notify: rules on these types
+func sp(id, path string, types ...string) *space.Space {
+	s := &space.Space{ID: id, Path: path}
+	for _, t := range types {
+		s.NotifyRules = append(s.NotifyRules, &space.NotifyRule{Name: t, Enabled: true, On: space.On{Type: t}, Space: s})
+	}
+	return s
+}
+
 func spaces() []*space.Space {
 	return []*space.Space{
-		{ID: devID, Path: "anfs-dev", Notify: space.DefaultNotify()},
-		{ID: quietID, Path: "quiet", Notify: []string{}},
-		{ID: "lgat234567", Path: "lgat", Notify: []string{"approval.requested", "run.rejected"}},
+		sp(devID, "anfs-dev", "approval.requested", "run.resolved"),
+		sp(quietID, "quiet"),
+		sp("lgat234567", "lgat", "approval.requested", "run.rejected"),
 	}
 }
 
@@ -136,18 +153,19 @@ func settled(t *testing.T, ctx context.Context, b *bus.Bus) {
 
 // one notification per space for what is unanswered at the window's end: two requests in
 // anfs-dev are "2 approvals waiting", one in lgat is the step and what; nothing for a space with
-// notify: [], an answered (auto) request, one not to the person, or a type no space lists; the
-// space's own extra type (run.rejected) is notified; every message acked after
+// no notify: rule, an answered (auto) request (its drop logged), one not to the person, or a type
+// the space's rules do not name; lgat's own extra type (run.rejected) is notified; through anfs
+// notify, its argv fixed; every message acked after
 func TestOnePerSpaceInTheWindow(t *testing.T) {
-	f, look := fakes(t, "terminal-notifier", "osascript")
+	f := fakes(t)
 	b, ctx := setup(t)
 	g := &logs{}
 	st := filepath.Join(t.TempDir(), "notify.json")
-	s := &Sink{OS: "darwin", LookPath: look, Logf: g.logf, Window: 500 * time.Millisecond, StateFile: st}
+	s := &Sink{Anfs: f.Anfs, Logf: g.logf, Window: 500 * time.Millisecond, StateFile: st}
 	start(t, ctx, b, s)
 	c, _ := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 	ci, _ := c.Info(ctx)
-	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.run.rejected anfs.*.anfs.run.resolved" ||
+	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.notify.test anfs."+devID+".anfs.run.resolved anfs.lgat234567.anfs.run.rejected" ||
 		ci.Config.DeliverPolicy != jetstream.DeliverNewPolicy || ci.Config.AckPolicy != jetstream.AckExplicitPolicy {
 		t.Errorf("config %+v", ci.Config)
 	}
@@ -158,176 +176,242 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	publish(t, ctx, b, devID, "approval.requested", "a-3", map[string]string{"step": "install", "to": "person", "policy": "auto"})
 	publish(t, ctx, b, devID, "approval.given", "a-3", map[string]string{"step": "install", "via": "auto"})
 	publish(t, ctx, b, devID, "approval.requested", "a-4", map[string]string{"step": "merge", "to": "anfs-dev/reviewer"})
-	publish(t, ctx, b, devID, "run.rejected", "r-1", nil) // anfs-dev does not list it
+	publish(t, ctx, b, devID, "run.rejected", "r-1", nil) // anfs-dev's rules do not name it
 	publish(t, ctx, b, quietID, "approval.requested", "a-5", merge("r-1"))
 	publish(t, ctx, b, "lgat234567", "approval.requested", "a-6", merge("r-20261024-7"))
 	publish(t, ctx, b, "lgat234567", "run.rejected", "r-9", nil)
 	publish(t, ctx, b, "lgat234567", "approval.refused", "a-6", nil)
 
-	waitFor(t, "two notifications", func() bool { return len(f.Notifications()) == 2 })
+	waitFor(t, "two notifications", func() bool { return len(notes(f)) == 2 })
 	time.Sleep(700 * time.Millisecond)
 	got := map[string][]string{}
-	for _, n := range f.Notifications() {
-		got[n[2]] = n
+	for _, n := range notes(f) {
+		got[tm(n)] = n
 	}
-	if n := len(f.Notifications()); n != 2 {
-		t.Fatalf("%d notifications: %q", n, f.Notifications())
+	if n := len(notes(f)); n != 2 {
+		t.Fatalf("%d notifications: %q", n, notes(f))
 	}
-	want := []string{"terminal-notifier", "-title", "anfs-dev: 2 approvals waiting", "-message", "anfs inbox", "-group", "anfs-" + devID}
-	if strings.Join(got[want[2]], "|") != strings.Join(want, "|") {
+	want := []string{"anfs", "notify", "--json", "--from", "anfsd", "--group", "anfs-" + devID, "--", "anfs-dev: 2 approvals waiting", "anfs inbox"}
+	if strings.Join(got["anfs-dev: 2 approvals waiting|anfs inbox"], " ") != strings.Join(want, " ") {
 		t.Errorf("anfs-dev: %q", got)
 	}
-	want = []string{"terminal-notifier", "-title", "lgat: run.rejected r-9", "-message", "anfs events ls", "-group", "anfs-lgat234567"}
-	if strings.Join(got[want[2]], "|") != strings.Join(want, "|") {
+	if _, ok := got["lgat: run.rejected r-9|anfs events ls"]; !ok {
 		t.Errorf("lgat: %q", got)
 	}
 	settled(t, ctx, b)
 	var state State
 	raw, _ := os.ReadFile(st)
-	if json.Unmarshal(raw, &state); state.State != "ok" || state.Via != "terminal-notifier" || state.Sent != 2 ||
+	if json.Unmarshal(raw, &state); state.State != "ok" || state.Via != "terminal-notifier" || state.Sent != 2 || state.Rules != 4 ||
 		state.Day != time.Now().Format("2006-01-02") {
 		t.Errorf("state %s", raw)
 	}
-	if strings.Count(g.all(), "notify: terminal-notifier") != 1 {
-		t.Errorf("log:\n%s", g.all())
+	l := g.all()
+	if strings.Count(l, "notify: terminal-notifier (anfs notify)") != 1 || !strings.Contains(l, "notify: sent via terminal-notifier: anfs-dev: 2 approvals waiting") ||
+		!strings.Contains(l, "notify: dropped lgat: merge core +3, stack +1 (r-20261024-7) (approval.refused within the window)") {
+		t.Errorf("log:\n%s", l)
+	}
+}
+
+// none by default (anfs-hgiui decision 8): with no notify: rule the consumer takes notify.test
+// alone, and an approval waiting is told to no one
+func TestNoneByDefault(t *testing.T) {
+	f := fakes(t)
+	b, ctx := setup(t)
+	s := &Sink{Anfs: f.Anfs, Window: 100 * time.Millisecond}
+	s.Spaces([]*space.Space{sp(devID, "anfs-dev")})
+	go s.Run(ctx, b)
+	waitFor(t, "the consumer", func() bool { _, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer); return err == nil })
+	c, _ := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
+	ci, _ := c.Info(ctx)
+	if strings.Join(ci.Config.FilterSubjects, " ") != TestSubject {
+		t.Errorf("filters %q", ci.Config.FilterSubjects)
+	}
+	publish(t, ctx, b, devID, "approval.requested", "a-1", merge("r-1"))
+	time.Sleep(400 * time.Millisecond)
+	if n := notes(f); len(n) != 0 {
+		t.Errorf("%q", n)
 	}
 }
 
 // at most one a minute per space (Every): what comes meanwhile is counted into the next, which
 // waits for the minute's end; one request alone is its step and what
 func TestOneAMinute(t *testing.T) {
-	f, look := fakes(t, "notify-send")
+	f := fakes(t)
 	b, ctx := setup(t)
-	s := &Sink{OS: "linux", LookPath: look, Getenv: env{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1/bus"}.get,
-		Window: 200 * time.Millisecond, Every: 2 * time.Second}
+	s := &Sink{Anfs: f.Anfs, Window: 200 * time.Millisecond, Every: 2 * time.Second}
 	start(t, ctx, b, s)
 	publish(t, ctx, b, devID, "approval.requested", "a-1", merge("r-20261024-2"))
-	waitFor(t, "the first", func() bool { return len(f.Notifications()) == 1 })
+	waitFor(t, "the first", func() bool { return len(notes(f)) == 1 })
 	first := time.Now()
 	publish(t, ctx, b, devID, "approval.requested", "a-2", merge(""))
 	time.Sleep(500 * time.Millisecond)
 	publish(t, ctx, b, devID, "approval.requested", "a-3", map[string]string{"step": "push", "to": "person", "remote": "core=origin main"})
-	waitFor(t, "the second", func() bool { return len(f.Notifications()) == 2 })
+	waitFor(t, "the second", func() bool { return len(notes(f)) == 2 })
 	if d := time.Since(first); d < 1700*time.Millisecond {
 		t.Errorf("the second after %s, want the minute (2 s)", d)
 	}
-	n := f.Notifications()
-	if strings.Join(n[0], "|") != "notify-send|-a|anfs|anfs-dev: merge core +3, stack +1 (r-20261024-2)|anfs inbox" ||
-		strings.Join(n[1], "|") != "notify-send|-a|anfs|anfs-dev: 2 approvals waiting|anfs inbox" {
+	n := notes(f)
+	if tm(n[0]) != "anfs-dev: merge core +3, stack +1 (r-20261024-2)|anfs inbox" || tm(n[1]) != "anfs-dev: 2 approvals waiting|anfs inbox" {
 		t.Errorf("%q", n)
 	}
 	settled(t, ctx, b)
 }
 
-type env map[string]string
+// anfs-9i7j: the hub tells of every host's events (its stream holds its leaves'), the host named;
+// its own and one with no host (before spec 1.3.0) as before. A leaf runs no sink (main): nothing
+// is told twice
+func TestTheHubTellsOfItsLeaves(t *testing.T) {
+	f := fakes(t)
+	b, ctx := setup(t)
+	s := &Sink{Anfs: f.Anfs, Window: 200 * time.Millisecond, Every: time.Millisecond, Host: "mbp2"}
+	start(t, ctx, b, s)
+	pub := func(scope, host, typ, subject string, data map[string]string) {
+		t.Helper()
+		l, ev, err := cloudevent.Line(cloudevent.New{Scope: scope, Type: typ, Subject: subject, Actor: "anfsd", Host: host, Data: data}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.JetStream().Publish(ctx, ev.NatsSubject(), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub("lgat234567", "sapphire", "approval.requested", "a-1", merge("r-20261024-7"))
+	waitFor(t, "the leaf's", func() bool { return len(notes(f)) == 1 })
+	pub("lgat234567", "mbp2", "run.rejected", "r-2", nil)
+	waitFor(t, "the hub's own", func() bool { return len(notes(f)) == 2 })
+	n := notes(f)
+	if tm(n[0]) != "lgat: merge core +3, stack +1 (r-20261024-7) on sapphire|anfs inbox" || tm(n[1]) != "lgat: run.rejected r-2|anfs events ls" {
+		t.Fatalf("%q", n)
+	}
+	settled(t, ctx, b)
+}
 
-func (e env) get(k string) string { return e[k] }
+// notify.test (anfs bus notify-test) is told at once, whatever the rules, and its result kept in
+// notify.json; a leaf's names it
+func TestTheTest(t *testing.T) {
+	f := fakes(t)
+	b, ctx := setup(t)
+	st := filepath.Join(t.TempDir(), "notify.json")
+	s := &Sink{Anfs: f.Anfs, Window: time.Hour, Host: "mbp2", StateFile: st}
+	s.Spaces(nil)
+	go s.Run(ctx, b)
+	waitFor(t, "the consumer", func() bool { _, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer); return err == nil })
+	l, ev, _ := cloudevent.Line(cloudevent.New{Scope: "host", Type: Test, Subject: "t-1", Actor: "shell:x", Host: "mbp2"}, time.Now())
+	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
+	waitFor(t, "the test", func() bool { return len(notes(f)) == 1 })
+	read := func() State {
+		var x State
+		raw, _ := os.ReadFile(st)
+		json.Unmarshal(raw, &x)
+		return x
+	}
+	waitFor(t, "its result", func() bool { x := read(); return x.Test != nil && x.Test.Subject == "t-1" })
+	if x := read(); x.Test.Status != "sent" || x.Test.Detail != "terminal-notifier" || x.Rules != 0 {
+		t.Errorf("%+v", x.Test)
+	}
+	l, ev, _ = cloudevent.Line(cloudevent.New{Scope: "host", Type: Test, Subject: "t-2", Actor: "shell:x", Host: "sapphire"}, time.Now())
+	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
+	waitFor(t, "the leaf's test", func() bool { return len(notes(f)) == 2 })
+	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus notify-test on sapphire: its hub tells you" {
+		t.Errorf("%q", n[1])
+	}
+	settled(t, ctx, b)
+}
 
-// the text is its own arguments, never a shell's: quotes, $(...) and backticks arrive intact
-// and nothing runs; osascript gets the title and message as argv, not in its script
-func TestNoShell(t *testing.T) {
-	f, look := fakes(t, "osascript")
-	mark := filepath.Join(t.TempDir(), "ran")
-	s := &Sink{OS: "darwin", LookPath: look, Logf: t.Logf}
+// what anfs notify says becomes the state, logged when it changes and per notification: sent
+// (ok), dropped (off: ANFS_NOTIFY=off), failed with 69 (unavailable), failed (failing), and an
+// anfs notify that is not there; the probe is anfs notify -n
+func TestWhatAnfsNotifySays(t *testing.T) {
+	f := fakes(t)
+	g := &logs{}
+	st := filepath.Join(t.TempDir(), "notify.json")
+	s := &Sink{Anfs: f.Anfs, Logf: g.logf, StateFile: st}
 	s.init()
-	title := `it's "$(touch ` + mark + `)" ` + "`touch " + mark + "`; touch " + mark
+	out := func(status, detail string, code int) {
+		f.Touch("notify-out", fmt.Sprintf(`{"item":"t","status":%q,"detail":%q}`+"\n", status, detail))
+		f.Touch("notify-exit", strconv.Itoa(code))
+	}
+	state := func() string {
+		raw, _ := os.ReadFile(st)
+		var x State
+		json.Unmarshal(raw, &x)
+		return x.State + " " + x.Via + x.Error + " " + strconv.Itoa(x.Sent)
+	}
+	out("would send", "osascript", 0)
+	s.Probe()
+	if n := f.Notifications(); len(n) != 1 || !strings.Contains(strings.Join(n[0], " "), "--dry-run") || state() != "ok osascript 0" {
+		t.Errorf("probe: %q %s", n, state())
+	}
+	out("sent", "osascript", 0)
+	s.send(devID, "a", "b")
+	if state() != "ok osascript 1" {
+		t.Errorf("sent: %s", state())
+	}
+	out("dropped", "ANFS_NOTIFY=off", 0)
+	s.send(devID, "a", "b")
+	if state() != "off ANFS_NOTIFY=off 1" {
+		t.Errorf("dropped: %s", state())
+	}
+	out("failed", "no notifier (no notify-send: libnotify; or set ANFS_NOTIFY_CMD)", 69)
+	s.send(devID, "a", "b")
+	s.send(devID, "a", "b")
+	if !strings.HasPrefix(state(), "unavailable no notifier") {
+		t.Errorf("unavailable: %s", state())
+	}
+	out("failed", "ANFS_NOTIFY_CMD: no route", 1)
+	s.send(devID, "a", "b")
+	if state() != "failing ANFS_NOTIFY_CMD: no route 1" {
+		t.Errorf("failing: %s", state())
+	}
+	l := g.all()
+	for _, w := range []string{"notify: sent via osascript: a", "notify: dropped (ANFS_NOTIFY=off): a", "notify: off (ANFS_NOTIFY=off)", "notify: failing (ANFS_NOTIFY_CMD: no route)"} {
+		if !strings.Contains(l, w) {
+			t.Errorf("log: want %q:\n%s", w, l)
+		}
+	}
+	if strings.Count(l, "notify: unavailable (no notifier") != 1 || strings.Count(l, "notify: failed (no notifier") != 2 {
+		t.Errorf("log:\n%s", l)
+	}
+	s.Anfs = filepath.Join(t.TempDir(), "no-anfs")
+	s.send(devID, "a", "b")
+	if !strings.HasPrefix(state(), "unavailable anfs notify:") {
+		t.Errorf("no anfs: %s", state())
+	}
+	s.Off("a leaf: the hub mbp2 notifies")
+	if !strings.HasPrefix(state(), "off a leaf") {
+		t.Errorf("off: %s", state())
+	}
+}
+
+// the text is anfs notify's arguments after --, never a shell's: quotes, $(...), a leading dash
+// arrive intact and nothing runs
+func TestNoShell(t *testing.T) {
+	f := fakes(t)
+	mark := filepath.Join(t.TempDir(), "ran")
+	s := &Sink{Anfs: f.Anfs}
+	s.init()
+	title := `-it's "$(touch ` + mark + `)" ` + "`touch " + mark + "`; touch " + mark
 	s.send(devID, title, "$HOME 'x'")
-	n := f.Notifications()
-	if len(n) != 1 || strings.Join(n[0], "\x00") != strings.Join([]string{"osascript", "-e", "on run argv", "-e", osaScript, "-e", "end run", title, "$HOME 'x'"}, "\x00") {
+	n := notes(f)
+	if len(n) != 1 || tm(n[0]) != title+"|$HOME 'x'" {
 		t.Errorf("%q", n)
 	}
 	if _, err := os.Stat(mark); err == nil {
 		t.Error("something ran the title")
 	}
-	// ANFSD_NOTIFY_CMD: {{title}} and {{message}} replaced inside one word each, nothing split
-	s.Cmd = []string{filepath.Join(f.Bin, "notify"), "-t", "T={{title}}", "{{message}}"}
-	s.send(devID, title, "a b")
-	n = f.Notifications()
-	if len(n) != 2 || strings.Join(n[1], "\x00") != strings.Join([]string{"notify", "-t", "T=" + title, "a b"}, "\x00") {
-		t.Errorf("%q", n)
-	}
 }
 
-// which notifier: ANFSD_NOTIFY_CMD, else terminal-notifier before osascript on macOS,
-// notify-send with a session bus on Linux; none says why
-func TestArgv(t *testing.T) {
-	_, both := fakes(t, "terminal-notifier", "osascript", "notify-send")
-	_, osa := fakes(t, "osascript")
-	_, none := fakes(t)
-	rt := t.TempDir()
-	os.WriteFile(filepath.Join(rt, "bus"), nil, 0o600)
-	for _, c := range []struct {
-		name string
-		s    *Sink
-		via  string
-		err  string
-	}{
-		{"terminal-notifier first", &Sink{OS: "darwin", LookPath: both}, "terminal-notifier", ""},
-		{"osascript otherwise", &Sink{OS: "darwin", LookPath: osa}, "osascript", ""},
-		{"none on macOS", &Sink{OS: "darwin", LookPath: none}, "", "no terminal-notifier or osascript"},
-		{"notify-send", &Sink{OS: "linux", LookPath: both, Getenv: env{"DBUS_SESSION_BUS_ADDRESS": "x"}.get}, "notify-send", ""},
-		{"the runtime dir's bus", &Sink{OS: "linux", LookPath: both, Getenv: env{"XDG_RUNTIME_DIR": rt}.get}, "notify-send", ""},
-		{"no session bus", &Sink{OS: "linux", LookPath: both, Getenv: env{}.get}, "", "no session bus (DBUS_SESSION_BUS_ADDRESS)"},
-		{"no notify-send", &Sink{OS: "linux", LookPath: osa, Getenv: env{"DBUS_SESSION_BUS_ADDRESS": "x"}.get}, "", "no notify-send"},
-		{"another OS", &Sink{OS: "freebsd", LookPath: both}, "", "no notifier on freebsd (ANFSD_NOTIFY_CMD)"},
-		{"the command wins", &Sink{OS: "linux", LookPath: none, Cmd: []string{"/opt/ntfy", "{{title}}"}}, "ntfy", ""},
-		{"the command not found", &Sink{OS: "darwin", LookPath: none, Cmd: []string{"ntfy", "{{title}}"}}, "", "ANFSD_NOTIFY_CMD: ntfy not found"},
-	} {
-		_, via, err := c.s.Argv(devID, "t", "m")
-		if via != c.via || (err == nil) != (c.err == "") || (err != nil && err.Error() != c.err) {
-			t.Errorf("%s: via %q err %v", c.name, via, err)
-		}
-	}
-}
-
-// no notifier: said once at start (the state unavailable, why), not again at each window; a
-// notifier that fails: logged once, failing, then ok again
-func TestUnavailableLoggedOnce(t *testing.T) {
-	f, look := fakes(t)
-	g := &logs{}
-	st := filepath.Join(t.TempDir(), "notify.json")
-	s := &Sink{OS: "linux", LookPath: look, Getenv: env{}.get, Logf: g.logf, StateFile: st}
-	s.init()
-	s.Probe()
-	s.send(devID, "a", "b")
-	s.send(devID, "c", "d")
-	if strings.Count(g.all(), "notify: unavailable (no notify-send)") != 1 || len(f.Notifications()) != 0 {
-		t.Errorf("log:\n%s", g.all())
-	}
-	if raw, _ := os.ReadFile(st); !strings.Contains(string(raw), `"state":"unavailable"`) || !strings.Contains(string(raw), `"error":"no notify-send"`) {
-		t.Errorf("state %s", raw)
-	}
-	s.Cmd = []string{filepath.Join(f.Bin, "notify"), "{{title}}"}
-	f.Touch("notify-fail", "no route to the phone\n")
-	s.send(devID, "a", "b")
-	s.send(devID, "a", "b")
-	if strings.Count(g.all(), "notify: failing (notify: no route to the phone)") != 1 {
-		t.Errorf("log:\n%s", g.all())
-	}
-	os.Remove(filepath.Join(f.Ctl, "notify-fail"))
-	s.send(devID, "a", "b")
-	if raw, _ := os.ReadFile(st); !strings.Contains(string(raw), `"state":"ok"`) || !strings.Contains(string(raw), `"sent":1`) ||
-		!strings.Contains(g.all(), "notify: notify") {
-		t.Errorf("state %s\nlog:\n%s", raw, g.all())
-	}
-	s.Off()
-	if raw, _ := os.ReadFile(st); !strings.Contains(string(raw), `"state":"off"`) {
-		t.Errorf("state %s", raw)
-	}
-}
-
-// a space's notify: changing changes the consumer's filters
+// the spaces' rules changing change the consumer's filters; a space's notify warnings logged once
 func TestFiltersFollowTheSpaces(t *testing.T) {
-	_, look := fakes(t, "osascript")
+	f := fakes(t)
 	b, ctx := setup(t)
 	g := &logs{}
-	s := &Sink{OS: "darwin", LookPath: look, Logf: g.logf}
+	s := &Sink{Anfs: f.Anfs, Logf: g.logf}
 	start(t, ctx, b, s)
-	sp := spaces()
-	sp[0].Notify = []string{"approval.requested", "report.filed", "cnfs.partitia.report.filed"}
-	sp[1].NotifyErr = fmt.Errorf("notify: is a list of event types ([] for none)")
-	s.Spaces(sp)
-	want := "anfs.*.anfs.approval.> anfs.*.anfs.report.filed anfs.*.anfs.run.rejected anfs.*.cnfs.partitia.report.filed"
+	sps := []*space.Space{sp(devID, "anfs-dev", "report.filed", "cnfs.partitia.report.filed"), sp(quietID, "quiet")}
+	sps[1].Warnings = []string{`rules[0]: notify: "everyone" is person (the only one for now) (it notifies no one)`}
+	s.Spaces(sps)
+	want := "anfs.*.anfs.notify.test anfs." + devID + ".anfs.report.filed anfs." + devID + ".cnfs.partitia.report.filed"
 	waitFor(t, "the filters", func() bool {
 		c, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		if err != nil {
@@ -336,14 +420,14 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 		ci, err := c.Info(ctx)
 		return err == nil && strings.Join(ci.Config.FilterSubjects, " ") == want
 	})
-	s.Spaces(sp)
-	if strings.Count(g.all(), "space quiet: notify: is a list") != 1 {
+	s.Spaces(sps)
+	if strings.Count(g.all(), `space quiet: rules[0]: notify: "everyone"`) != 1 {
 		t.Errorf("log:\n%s", g.all())
 	}
 }
 
-// run.resolved (agents/04 outcomes), a notice by default: what came of the report; one that
-// waits in the inbox says anfs inbox, the others anfs events ls
+// run.resolved (agents/04 outcomes): what came of the report; one that waits in the inbox says
+// anfs inbox, the others anfs events ls; another type names its subject and data.title
 func TestResolvedText(t *testing.T) {
 	ev := func(d map[string]string) cloudevent.Event {
 		return cloudevent.Event{Type: "io.anfs.run.resolved", Subject: "0190-run", Data: d}
@@ -365,5 +449,8 @@ func TestResolvedText(t *testing.T) {
 		if title, msg := text("anfs-dev", []*item{it}); title != "anfs-dev: "+c.what || msg != c.msg {
 			t.Errorf("%v: %q %q", c.d, title, msg)
 		}
+	}
+	if w := what(cloudevent.Event{Type: "io.anfs.report.filed", Subject: "r-1", Data: map[string]string{"title": "pcm up hangs"}}); w != "report.filed r-1: pcm up hangs" {
+		t.Errorf("%q", w)
 	}
 }

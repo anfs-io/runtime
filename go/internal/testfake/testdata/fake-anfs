@@ -7,7 +7,7 @@
 # and anfs report close (failing while $FAKE_CTL/close-fail exists); anfs report new (the body on
 # stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
 # body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
-# --json does). Every call is a line in $FAKE_LOG/anfs.log.
+# --json does); anfs notify (below). Every call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
@@ -63,5 +63,20 @@ case "$1 $2" in
     [ ! -f "$FAKE_CTL/status-$3" ] || st=$(cat "$FAKE_CTL/status-$3")
     printf '{"id":"%s","status":"%s"}\n' "$3" "$st"
     [ "$st" = available ] || exit 1 ;;
+  notify*)
+    # anfs notify [flags] <title> <message>: the call in a new $FAKE_LOG/notify.* (its name, then
+    # its argv, NUL-separated, as fake-notify's); prints $FAKE_CTL/notify-out and exits with
+    # $FAKE_CTL/notify-exit when they exist, else one --json item: sent (would send: -n) via
+    # terminal-notifier
+    f=$(mktemp "$FAKE_LOG/notify.XXXXXX") || exit 1
+    { printf '%s\0' anfs; for a in "$@"; do printf '%s\0' "$a"; done; } > "$f"
+    if [ -f "$FAKE_CTL/notify-out" ]; then
+      cat "$FAKE_CTL/notify-out"
+      exit "$(cat "$FAKE_CTL/notify-exit" 2>/dev/null || echo 0)"
+    fi
+    case " $* " in
+      *" --dry-run "*) echo '{"item":"x","status":"would send","detail":"terminal-notifier"}' ;;
+      *) echo '{"item":"x","status":"sent","detail":"terminal-notifier"}' ;;
+    esac ;;
   *) echo "fake anfs: $*" >&2; exit 64 ;;
 esac

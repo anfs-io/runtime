@@ -54,8 +54,10 @@ type Settings struct {
 	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the host scope
 	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
-	Notify         bool          // ANFSD_NOTIFY (on): the notify sink, OS notifications (06c)
-	NotifyCmd      []string      // ANFSD_NOTIFY_CMD: the notifier's argv instead of the OS's ({{title}}, {{message}})
+	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
+	// are anfs notify's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
+	Notify   bool
+	Warnings []string
 	// The kill switches (anfs-f03d): the host's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
 	// 20; off: none), the runs failing in a row that pause dispatch (ANFSD_BREAKER, 3; off: none),
 	// and how runs start (ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
@@ -335,19 +337,19 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	default:
 		return s, fmt.Errorf("ANFSD_PODMAN=%s: on or off", v)
 	}
+	// the old names (before anfs-hgiui): ANFSD_NOTIFY=off still turns the sink off, with a
+	// warning; ANFSD_NOTIFY_CMD is not read (ANFS_NOTIFY_CMD runs a shell command, the text in
+	// its environment)
 	switch v := vals["ANFSD_NOTIFY"]; v {
-	case "", "on":
+	case "":
 	case "off":
 		s.Notify = false
+		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY=off is read for a while: the switch is ANFS_NOTIFY=off in anfs.local.env (anfs config set ANFS_NOTIFY=off)")
 	default:
-		return s, fmt.Errorf("ANFSD_NOTIFY=%s: on or off", v)
+		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY is not read: the switch is ANFS_NOTIFY in anfs.local.env")
 	}
-	// words split on blanks, no quoting: each is one argument, never a shell's
-	if v := vals["ANFSD_NOTIFY_CMD"]; v != "" {
-		s.NotifyCmd = strings.Fields(v)
-		if !strings.Contains(v, "{{title}}") && !strings.Contains(v, "{{message}}") {
-			return s, fmt.Errorf("ANFSD_NOTIFY_CMD=%s: an argv with {{title}} or {{message}} in it", v)
-		}
+	if vals["ANFSD_NOTIFY_CMD"] != "" {
+		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY_CMD is not read: anfs notify runs ANFS_NOTIFY_CMD (anfs.local.env; sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE)")
 	}
 	return s, nil
 }

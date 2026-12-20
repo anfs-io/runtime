@@ -34,7 +34,6 @@ go/internal/land/land_test.go:claude anfs-6g8un # tests: a harness or stack name
 go/internal/land/outcome_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary.go:claude anfs-6g8un # code or its comments
-go/internal/notify/notify.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
 go/internal/sink/commit_test.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
 go/internal/sink/commit.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui
 go/internal/sink/host_test.go:chorus anfs-hgiui # the sink and notify name chorus projects and the Chorus-Item trailer: dsm, anfs-hgiui

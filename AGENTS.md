@@ -24,7 +24,7 @@ go/internal/spool            the month files, complete lines past each cursor, c
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers), publish with Nats-Msg-Id; testdata: core/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while), approvals: (top level only),, notify:, post_merge: and a rule's land:,
+go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while; notify: person rules: notify.go), approvals: (top level only), post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
                              subjects); Discover: the installed spaces (wsm ls --json)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
@@ -60,11 +60,10 @@ go/internal/sink             the consumer anfsd-sink-report: anfs report __sink 
                              commit.go: the path-limited commit of what __sink says it wrote (its
                              `rendered` lines; `item` lines: a chorus item, added if new, Chorus-Item:), skips (busy
                              repo, detached, index.lock) kept for the next write
-go/internal/notify           06c: the consumer anfsd-notify: an OS notification per space for what waits on
-                             the person (approval.requested, run.resolved: notify:'s default), a 10 s window, one a
-                             minute; the notifier's argv (ANFSD_NOTIFY_CMD, terminal-notifier,
-                             osascript, notify-send), never a shell; notify.json; another host's events
-                             acked, not notified (host_test.go)
+go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
+                             default; notify.test always), a 10 s window per space, one a minute;
+                             delivered by core's anfs notify (a fixed argv, its --json answer);
+                             notify.json; the hub (or a host alone) for every host's, a leaf none
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
                              on a leaf also anfsd-recorder-<host> on the hub's ANFS (RunHub)
@@ -119,9 +118,10 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 - **Never a real harness in a test.** Every agent CLI, `anfs` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does
   the same. A harness's flags are checked against `--help` only, by hand.
-- **Never a real notification in a test**: `notify`'s tests find the notifiers in a directory of
-  `testfake`'s recorder only; `testfake.Env` sets `ANFSD_NOTIFY_CMD` to the recorder, so an anfsd a
-  test starts never finds `/usr/bin/osascript`; the e2e bats runs with `ANFSD_NOTIFY=off`.
+- **Never a real notification in a test**: the notify sink runs `anfs notify`, and the `anfs` a
+  test finds is `testfake`'s (its calls recorded, its answer from ctl/); the e2e bats's is the fake
+  or, in its notify test, core's with `ANFS_NOTIFY_CMD` appending to a file, and every other test
+  says `ANFS_NOTIFY=off`.
 - **Never the real podman in a test**: `testfake`'s podman (away by default: as a stopped machine),
   and `ANFSD_PODMAN=off` where podman is not the subject (a Linux host's `/usr/bin/podman` is on
   the system PATH). No test starts or stops a container or a podman machine.

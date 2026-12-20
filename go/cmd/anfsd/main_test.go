@@ -238,8 +238,9 @@ func TestPodmanOff(t *testing.T) {
 	}
 }
 
-// the notify sink (06c): on, its consumer anfsd-notify and notify.json ok with the notifier
-// (ANFSD_NOTIFY_CMD: the fake's, never the OS's); ANFSD_NOTIFY=off, no consumer and off
+// the notify sink: on, its consumer anfsd-notify (notify.test alone: no space turns anything on)
+// and notify.json ok with the notifier anfs notify -n names (the fake anfs's, never the OS's);
+// the old ANFSD_NOTIFY=off, no consumer and off, said
 func TestNotifyOnAndOff(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
@@ -262,7 +263,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `"state":"ok","via":"notify"`
+		want := `"state":"ok","via":"terminal-notifier"`
 		if !on {
 			want = `"state":"off"`
 		}
@@ -285,7 +286,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		switch {
 		case on && cerr != nil:
 			t.Errorf("no consumer anfsd-notify: %v", cerr)
-		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.approval.>":
+		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.notify.test":
 			t.Errorf("filters %v", c.CachedInfo().Config.FilterSubjects)
 		case !on && cerr == nil:
 			t.Error("ANFSD_NOTIFY=off, and a consumer anfsd-notify")
@@ -293,7 +294,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		cmd.Process.Signal(syscall.SIGTERM)
 		cmd.Wait()
 		b.Close()
-		if !on && !strings.Contains(stderr.String(), "notify: off (ANFSD_NOTIFY=off)") {
+		if !on && (!strings.Contains(stderr.String(), "notify: off (ANFSD_NOTIFY=off") || !strings.Contains(stderr.String(), "ANFSD_NOTIFY=off is read for a while")) {
 			t.Errorf("log:\n%s", stderr.String())
 		}
 	}

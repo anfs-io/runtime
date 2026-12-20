@@ -29,8 +29,8 @@ logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published a
 It is also **the dispatcher and supervisor** (agents/02b): the `rules:` of every
 installed space (`space.yml`, beside `agents:` and `access:`; core AGENTS.md, "Dispatch"; each `on:`
 an event, a map or a bare type, and `wake: <role>`; the old `dispatch:` and its `as:` are read, with
-a warning, while a space has no `rules:`; a rule with `notify:` and no `wake:` is accepted and left
-for the notifier) are read
+a warning, while a space has no `rules:`; a rule with `notify: person` and no `wake:` is a
+notification, below) are read
 by one parser here, matched against the stream through the durable consumer `anfsd-dispatch`, and
 each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `anfs work`
 job, in its own session, with the access its harness can enforce, its life recorded in
@@ -155,21 +155,27 @@ it (temp file, rename) half a second after any approval or run record is saved a
 answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
 the records stay the inbox (`anfs inbox` reads them).
 
-**OS notifications** (agents/06c): the consumer `anfsd-notify` (`anfs.*.anfs.approval.>`, and
-each other type a space's `notify:` lists; deliver new, explicit ack) pops a notification for an
-`approval.requested` to the person and a `run.resolved` (`anfs-dev: r-1 closed (not-a-bug)`, `r-1 waits on you (verify failed)`: the message `anfs inbox` then), unless the space says `notify: []`. The first event of a space
-opens a 10 s window; what is still unanswered at its end is one notification for the space
-(`anfs-dev: merge core +3 (r-20261024-2)`, or `anfs-dev: 2 approvals waiting`; the message `anfs
-inbox`), so an `auto` approval (requested, then given at once) pops none. At most one a minute per
-space: the rest are counted into the next. The notifier is run with a fixed argv, the text as its
-arguments, never through a shell: `ANFSD_NOTIFY_CMD` (anfsd.env: an argv whose `{{title}}` and
-`{{message}}` are replaced; words split on blanks, no quoting), else on macOS `terminal-notifier`
-when it is on PATH, `osascript` otherwise, on Linux `notify-send -a anfs` with the session bus
-(`DBUS_SESSION_BUS_ADDRESS`, or `$XDG_RUNTIME_DIR/bus`). None: logged once. `notify.json` says
-which (`ok`, `off`, `unavailable`, `failing`; `via`, `error`, how many were sent on `day`), for
-`anfs bus status`. Away or not, anfsd cannot know: the OS's Focus / do-not-disturb is the
-person's switch, `ANFSD_NOTIFY=off` the host's (no consumer). Only this host's events are
-notified; another host's are chorus-notify's, or that host's anfsd's ("Several hosts, one bus").
+**Notifications** (anfs-hgiui): off until a space turns them on. A space's `rules:` names the
+events it wants told to the person, `- {on: <event type>, notify: person}` (`on:` as a `wake:`
+rule's: a bare type or a map with `type`, `subject`, `data`, `space` globs; anfsd's own `run.*`
+allowed; `name:` optional; `enabled: false` keeps it off); an invalid one is a warning of the
+space, logged once, and tells no one. The consumer `anfsd-notify` (deliver new, explicit ack)
+takes those rules' subjects, `anfs.*.anfs.notify.test`, and `anfs.*.anfs.approval.>` while a rule
+names `approval.requested` (its answers drop what was answered in time). The first event of a
+space opens a 10 s window; what is still unanswered at its end is one notification for the space
+(`anfs-dev: merge core +3 (r-20261024-2)`, `anfs-dev: 2 approvals waiting`, `anfs-dev:
+report.filed r-1: <its title>`; the message `anfs inbox` when one waits there, else `anfs events
+ls`), so an `auto` approval (requested, then given at once) is dropped, and the drop logged. An
+approval to someone else than the person is not told. At most one a minute per space: the rest
+are counted into the next. The delivery is core's one notifier, `anfs notify --json --from anfsd
+--group anfs-<scope> -- <title> <message>` (a fixed argv, never a shell; core/anfs: terminal-notifier,
+osascript, notify-send or `ANFS_NOTIFY_CMD`; `ANFS_NOTIFY=off` drops them), its answer kept in
+`notify.json` (`ok` with its `via`, `off`, `unavailable`, `failing` with the `error`; how many
+were sent on `day`; `rules`, the notify rules loaded; `test`, the last `notify.test`'s) for
+`anfs bus status`, and a log line per notification sent, dropped or failed. `notify.test` (core's
+`anfs bus notify-test`) is told at once, whatever the rules. The old `ANFSD_NOTIFY=off` is read
+for a while (off, with a warning); `ANFSD_NOTIFY_CMD` and the top-level `notify:` list are not
+read (warned).
 
 **The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `post_merge: {<source>: [argv...]}` (anfs-dev: `{core: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs src update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to the host's, and its history lines are appended to the host's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`), `<source>/status.json` (running, queued, last; `anfs bus status` reads it) and `<source>/reports.json`. The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, `report`, `first`, `files`, `tests`, `noted`). A failure with failing files (from the runner's history lines, else its `== <file>` sections) files `anfs report new --package <source>/<pkg of the first failing file>` as anfsd, the commit, the summary line and the failing tests in its body, so a dispatch rule on `report.filed` picks it up; a later failure of any of the same tests while that report is open (`anfs report status`) is `anfs report note <id>` on it instead. A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
 
@@ -232,23 +238,17 @@ domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAI
   and skipped. The consumer lives on the hub, so a leaf that slept catches up.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.
-- **Only this host's events act here**: dispatch, the report sink and the notify sink skip an
-  event whose `host` names another host (an event with none is this host's): its record,
-  checkouts, rules and inbox are on the host that wrote it. One exception: one host per bus
-  writes into a chorus project, the hub, so a hub's report sink hands another host's `report.*`
-  to `anfs report __sink` too, which makes or updates that report's item from the event's data
-  (a leaf's sink writes nothing into a chorus project; a person's own report file takes this
-  host's reports only, as before).
-- **Who notifies, per event type: one owner, so nothing is notified twice.**
-
-  | Event types | Notified by | Which hosts' | Where |
-  | --- | --- | --- | --- |
-  | `approval.requested`, `run.resolved`, and any other type a space's `notify:` lists | anfsd's notify sink (`anfsd-notify`) | its own host's only | the host that wrote it: its inbox is there (`anfs inbox`) |
-  | `report.filed`, `report.closed`, `site.failed` (`CHORUS_NOTIFY_EVENTS`) | stack/chorus's `chorus-notify` | every host's, this one's included | each host that runs it (on a leaf it reads the hub's `ANFS`); `CHORUS_NOTIFY_HOSTS` narrows it |
-
-  A type is in a space's `notify:` or in `CHORUS_NOTIFY_EVENTS`, never in both: both would notify
-  this host's own event once each. Without the guard, a hub's anfsd would also notify a leaf's
-  approvals, which chorus-notify on the leaf, or the leaf's anfsd, already did.
+- **Only this host's events act here**: dispatch and the report sink skip an event whose `host`
+  names another host (an event with none is this host's): its record, checkouts, rules and inbox
+  are on the host that wrote it. One exception: one host per bus writes into a docs store, the
+  hub, so a hub's report sink hands another host's `report.*` to `anfs report __sink` too, which
+  makes or updates that report's item from the event's data (a leaf's sink writes nothing into a
+  docs store; a person's own report file takes this host's reports only, as before).
+- **One host tells the person of each event, so nothing is told twice** (anfs-9i7j): the hub, or
+  a host alone, runs the notify sink for every host's events (its stream holds its leaves'); a
+  space's rule matches a leaf's event as its own (a space has one id on every host), and the text
+  names the host (`lgat: merge core +3 (r-1) on sapphire`). A leaf runs none (`notify.json`: off,
+  `a leaf: the hub <host> notifies`).
 
 ## Build and test
 

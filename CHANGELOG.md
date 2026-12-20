@@ -3,6 +3,28 @@
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
 its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
 
+## v0.10.0
+
+Notifications are one core capability (anfs-hgiui step 3, anfs-9i7j): off until a space turns
+them on, delivered by core's `anfs notify`. Needs core/anfs 0.49.0 (`anfs notify`) and core/anfsd
+0.12.0 (`anfs bus notify-test`, the status row).
+
+- `rules:`'s `- {on: <event type>, notify: person}` is a notification: `on:` as a `wake:` rule's
+  (globs, `subject`, `data`, `space`; anfsd's own `run.*` allowed), `name:` optional, `enabled:
+  false` off; an invalid one is a warning of the space. None by default: `approval.requested` and
+  `run.resolved` are no longer told unless a rule says so. The top-level `notify:` list is not read
+  (warned).
+- The delivery is `anfs notify --json --from anfsd --group anfs-<scope> -- <title> <message>`:
+  terminal-notifier, osascript, notify-send or `ANFS_NOTIFY_CMD` are core's now. `ANFSD_NOTIFY_CMD`
+  is not read (warned); `ANFSD_NOTIFY=off` is read for a while (off, warned: `ANFS_NOTIFY=off` is
+  the switch). A log line per notification sent, dropped (answered in time, `ANFS_NOTIFY=off`) or
+  failed.
+- The hub (or a host alone) tells of every host's events, the host named; a leaf runs no sink.
+- `notify.test` (core's `anfs bus notify-test`) is delivered at once; `notify.json` has `test` (its
+  result) and `rules` (the notify rules loaded).
+- `space.Subjects`: the dispatcher's filter set (none covering another, `anfs.>` on an overlap)
+  is shared with the notify sink.
+
 ## v0.9.0
 
 space.yml's top-level keys are resources (anfs-hgiui, anfs-pvkbg): anfsd's are `rules:` and

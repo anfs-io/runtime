@@ -3,40 +3,92 @@ package space
 import (
 	"errors"
 	"fmt"
-	"regexp"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"go.yaml.in/yaml/v3"
 )
 
-// Notifications (agents/06c): notify: is the list of event types anfsd's notify sink pops an OS
-// notification for, approval.requested (to the person) and run.resolved by default; notify: [] is none. Types, not
-// globs: each is a subject of the sink's consumer.
+// Notifications (anfs-hgiui decisions 8 and 12): a rules: entry with notify: and no wake: is an
+// event the person is told of, through anfs notify on the host that delivers (anfsd's notify
+// sink; the hub, for its leaves' events too). None is on by default: a space turns on what it
+// wants.
+//
+//	rules:
+//	  - {on: approval.requested, notify: person}
+//	  - {name: core-reports, on: {type: report.filed, data: {package: "core/*"}}, notify: person}
+//
+// on: is a wake: rule's (a glob on the short type, subject:, data:, space:), and may name anfsd's
+// own run.* (run.failed is worth telling). notify: is person, the only one for now; name: is
+// optional (rules[<i>]); enabled: false keeps it, off. A rule that is not valid is a warning of
+// the space (Warnings) and tells no one.
 
-// DefaultNotify is what a space without notify: (or with an invalid one) gets: what waits on the
-// person, and the notices of runs anfsd resolved by itself (run.resolved, agents/04 outcomes).
-func DefaultNotify() []string { return []string{"approval.requested", "run.resolved"} }
+// Person is notify:'s one value.
+const Person = "person"
 
-var notifyTypeRE = regexp.MustCompile(`^io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
-
-func parseNotify(n *yaml.Node) ([]string, error) {
-	if n == nil {
-		return DefaultNotify(), nil
-	}
-	if n.Kind != yaml.SequenceNode {
-		return DefaultNotify(), errors.New("notify: is a list of event types ([] for none)")
-	}
-	out := []string{}
-	seen := map[string]bool{}
-	for i, e := range n.Content {
-		if e.Kind != yaml.ScalarNode || !notifyTypeRE.MatchString(cloudevent.FullType(e.Value)) {
-			return DefaultNotify(), fmt.Errorf("notify[%d]: %q is not an event type (approval.requested, cnfs.x.y; no globs)", i, e.Value)
-		}
-		t := cloudevent.NormalShort(e.Value)
-		if !seen[t] {
-			seen[t] = true
-			out = append(out, t)
-		}
-	}
-	return out, nil
+// NotifyRule is one notify: rule.
+type NotifyRule struct {
+	Name    string
+	Enabled bool
+	On      On
+	Space   *Space
 }
+
+type rawNotify struct {
+	Name    string    `yaml:"name"`
+	Enabled *bool     `yaml:"enabled"`
+	On      yaml.Node `yaml:"on"`
+	Notify  string    `yaml:"notify"`
+}
+
+// rule is the wake: rule's matching, for the same on:
+func (n *NotifyRule) rule() *Rule { return &Rule{On: n.On, Space: n.Space} }
+
+// Matches says whether the event is one the rule tells the person of (Rule.Matches).
+func (n *NotifyRule) Matches(e cloudevent.Event, spacePath string) bool {
+	return n.rule().Matches(e, spacePath)
+}
+
+// FilterSubject is the NATS subject the rule needs (Rule.FilterSubject).
+func (n *NotifyRule) FilterSubject() string { return n.rule().FilterSubject() }
+
+func (s *Space) parseNotifyRule(n *yaml.Node, i int) {
+	name := fmt.Sprintf("rules[%d]", i)
+	err := func() error {
+		var raw rawNotify
+		if err := strictDecode(n, &raw); err != nil {
+			return err
+		}
+		if raw.Name != "" {
+			if !ruleNameRE.MatchString(raw.Name) {
+				return fmt.Errorf("name %q: a-z, 0-9 and -", raw.Name)
+			}
+			name = raw.Name
+		}
+		if raw.Notify != Person {
+			return fmt.Errorf("notify: %q is person (the only one for now)", raw.Notify)
+		}
+		on, err := parseOn(&raw.On, "rules", false)
+		if err != nil {
+			return err
+		}
+		r := &NotifyRule{Name: name, Enabled: raw.Enabled == nil || *raw.Enabled, On: on, Space: s}
+		for _, o := range s.NotifyRules {
+			if o.Name == r.Name {
+				return fmt.Errorf("rule %s is named twice in this space", r.Name)
+			}
+		}
+		if s.Err != nil {
+			return s.Err
+		}
+		if r.Enabled {
+			s.NotifyRules = append(s.NotifyRules, r)
+		}
+		return nil
+	}()
+	if err != nil {
+		s.Warnings = append(s.Warnings, fmt.Sprintf("%s: %v (it notifies no one)", name, err))
+	}
+}
+
+// errOldNotify is the top-level notify: list before anfs-hgiui, not read
+var errOldNotify = errors.New("notify: is not read: a notification is a rule, rules: - {on: <event type>, notify: person}")

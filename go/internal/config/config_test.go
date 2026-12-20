@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,11 +45,16 @@ func TestPathsAndSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Settings{StreamMaxAge: 30 * 24 * time.Hour, StreamMaxBytes: 512 << 20, DupWindow: 3 * time.Hour, ShipRate: 7, ShipBurst: 50, MaxRuns: 3, Podman: false, RunEventsMax: 50, ClaudeBare: true,
-		Notify: false, NotifyCmd: []string{"ntfy", "send", "-t", "{{title}}", "{{message}}"}, DailyUSD: 7.5, BreakAfter: 0, RunUnits: "process"}
+		Notify: false, DailyUSD: 7.5, BreakAfter: 0, RunUnits: "process"}
+	// the old names (anfs-hgiui): ANFSD_NOTIFY=off still off, both said
+	if len(s.Warnings) != 2 || !strings.Contains(s.Warnings[0], "ANFS_NOTIFY=off") || !strings.Contains(s.Warnings[1], "ANFSD_NOTIFY_CMD is not read") {
+		t.Errorf("warnings %q", s.Warnings)
+	}
+	s.Warnings = nil
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("settings %+v, want %+v", s, want)
 	}
-	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.NotifyCmd != nil ||
+	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.Warnings != nil ||
 		d.DailyUSD != 20 || d.BreakAfter != 3 || d.RunUnits != "process" {
 		t.Errorf("defaults %+v", d)
 	}
@@ -70,11 +76,8 @@ func TestPathsAndSettings(t *testing.T) {
 	if _, err := ParseSettings(map[string]string{"ANFSD_PODMAN": "no"}); err == nil {
 		t.Error("ANFSD_PODMAN=no parsed (on or off)")
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_NOTIFY": "yes"}); err == nil {
-		t.Error("ANFSD_NOTIFY=yes parsed (on or off)")
-	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_NOTIFY_CMD": "say hello"}); err == nil {
-		t.Error("ANFSD_NOTIFY_CMD without {{title}} or {{message}} parsed")
+	if s, err := ParseSettings(map[string]string{"ANFSD_NOTIFY": "on"}); err != nil || !s.Notify || len(s.Warnings) != 1 {
+		t.Errorf("ANFSD_NOTIFY=on: %+v %v (not read, said)", s, err)
 	}
 	// the kill switches and units (anfs-f03d)
 	for k, v := range map[string]string{"ANFSD_DAILY_USD": "0", "ANFSD_BREAKER": "-2", "ANFSD_RUN_UNITS": "docker"} {
