@@ -234,9 +234,9 @@ func TestSinkCommitsWhatItRendered(t *testing.T) {
 	}
 }
 
-// a chorus item: __sink's item line; a new item is added, then committed with its trailer; the
+// a docs store's item: __sink's item line; a new item is added, then committed with its trailer; the
 // person's other files untouched
-func TestCommitChorusItem(t *testing.T) {
+func TestCommitStoreItem(t *testing.T) {
 	cs := ParseRendered([]byte("item\t/d/items/anfs-7k3q-a-bug.md\tr-1\tfiled\ta bug\tanfs-7k3q\nitem\t/d/x.md\tr-2\tfiled\tx\tnot an id\nitem\t/d/y.md\tr-3\tfiled\ty\n"))
 	if len(cs) != 1 || cs[0] != (Change{File: "/d/items/anfs-7k3q-a-bug.md", ID: "r-1", Kind: "filed", Text: "a bug", Item: "anfs-7k3q"}) {
 		t.Fatalf("%+v", cs)
@@ -255,11 +255,11 @@ func TestCommitChorusItem(t *testing.T) {
 	if got := run(t, dir, "show", "--name-only", "--format=", "HEAD"); got != "items/anfs-7k3q-a-bug.md" {
 		t.Errorf("HEAD touched %q", got)
 	}
-	want := "anfs-7k3q: r-1 filed: a bug (anfsd)\n\n" + ChorusTrailer + "anfs-7k3q\n" + Trailer
+	want := "anfs-7k3q: r-1 filed: a bug (anfsd)\n\n" + ItemTrailer + "anfs-7k3q\n" + Trailer
 	if got := run(t, dir, "log", "-1", "--format=%B"); got != want {
 		t.Errorf("message %q", got)
 	}
-	if got := run(t, dir, "log", "-1", "--format=%(trailers:key=Chorus-Item,valueonly)"); got != "anfs-7k3q" {
+	if got := run(t, dir, "log", "-1", "--format=%(trailers:key=Dsm-Item,valueonly)"); got != "anfs-7k3q" {
 		t.Errorf("trailer %q", got)
 	}
 	if got := run(t, dir, "status", "--porcelain", "--", "items/anfs-zzzz-other.md", "staged.md"); got != "M  staged.md\n?? items/anfs-zzzz-other.md" {

@@ -42,7 +42,7 @@ in a docs store (core/dsm's format 2), each report as the store's item (`items/<
 `lib/anfs/report.sh`); when the render wrote it and it is tracked in a git work tree (an item
 __sink made is added first), anfsd commits that one path (`git commit --only --no-verify --
 <file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer and, for an item,
-`Chorus-Item: <id>`, never pushed; skipped with one log line mid-rebase/merge/cherry-pick, on a
+`Dsm-Item: <id>`, never pushed; skipped with one log line mid-rebase/merge/cherry-pick, on a
 detached HEAD or an `index.lock`, and then named in the next write's commit). A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and

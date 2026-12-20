@@ -2,8 +2,8 @@ package sink
 
 // The commit of the sink's own write. `anfs report __sink` prints one line on stdout when its
 // render wrote the file (rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title or status>), or
-// a chorus project's item (item<TAB><item file><TAB><id><TAB><kind><TAB><text><TAB><item id>: a
-// new item is added first, and the message carries Chorus-Item: <item id>); anfsd then commits
+// a docs store's item (item<TAB><item file><TAB><id><TAB><kind><TAB><text><TAB><item id>: a
+// new item is added first, and the message carries Dsm-Item: <item id>); anfsd then commits
 // that one path in the git work tree around it, so the report file is never left dirty. Path-limited (`git commit --only -- <path>`: nothing else staged or modified is
 // touched), the repo's own identity, never pushed. Skipped with one log line when the file is in
 // no work tree or is not tracked (dropped), and when the repo is mid-rebase/merge/cherry-pick/
@@ -36,11 +36,11 @@ type Change struct {
 	ID   string // r-<date>-<n>
 	Kind string // filed, closed
 	Text string // the title (filed) or the Status value (closed)
-	Item string // a chorus project's item (its id), when the file is that item
+	Item string // a docs store's item (its id), when the file is that item
 }
 
-// ChorusTrailer is the trailer naming a chorus item (chorus's FORMAT.md 7).
-const ChorusTrailer = "Chorus-Item: "
+// ItemTrailer is the trailer naming a docs store's item (dsm's).
+const ItemTrailer = "Dsm-Item: "
 
 var itemID = regexp.MustCompile(`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`)
 
@@ -88,8 +88,8 @@ func (c Change) short() string {
 }
 
 // Message is the commit message for changes to one file: `BACKLOG: r-1 fixed in core abc (anfsd)`;
-// several name each id and list them in the body. A chorus item's is named by its id
-// (`anfs-7k3q: r-1 filed: title (anfsd)`) and carries Chorus-Item: <id> before anfsd's trailer.
+// several name each id and list them in the body. An item's is named by its id
+// (`anfs-7k3q: r-1 filed: title (anfsd)`) and carries Dsm-Item: <id> before anfsd's trailer.
 func Message(cs []Change) string {
 	if len(cs) == 0 {
 		return ""
@@ -98,7 +98,7 @@ func Message(cs []Change) string {
 	trailers := Trailer
 	if it := cs[len(cs)-1].Item; it != "" {
 		name = it
-		trailers = ChorusTrailer + it + "\n" + Trailer
+		trailers = ItemTrailer + it + "\n" + Trailer
 	}
 	if len(cs) == 1 {
 		return fmt.Sprintf("%s: %s (anfsd)\n\n%s\n", name, cs[0].short(), trailers)
@@ -206,7 +206,7 @@ func (s *Sink) commit(ctx context.Context, file string, cs []Change) error {
 		return errSkip{top + "'s HEAD is detached"}
 	}
 	if _, err := s.git(ctx, top, nil, "ls-files", "--error-unmatch", "--", rel); err != nil {
-		// a chorus item __sink made: added (that path only), then committed as any other
+		// an item __sink made: added (that path only), then committed as any other
 		if cs[len(cs)-1].Item == "" {
 			return fmt.Errorf("not tracked in %s", top)
 		}

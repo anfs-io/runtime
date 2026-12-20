@@ -42,7 +42,7 @@ func TestForeignHostNotRendered(t *testing.T) {
 	}
 }
 
-// a hub hands another host's report.* to __sink too (which writes it into a chorus project only)
+// a hub hands another host's report.* to __sink too (which writes it into a docs store only)
 func TestForeignHostRenderedOnHub(t *testing.T) {
 	f, b, ctx := setup(t)
 	s := &Sink{Anfs: f.Anfs, Logf: (&logs{}).logf, Host: "mbp2", Role: "hub"}

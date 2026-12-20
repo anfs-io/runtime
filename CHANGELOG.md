@@ -5,6 +5,11 @@ its section here. core's `packages/anfsd/pins.yml` pins each release's sums. Fro
 is released in lockstep with anfs (core's `release.yml`): core, runtime and the event spec are
 tagged together with one version, runtime too when it did not change.
 
+## Unreleased
+
+- The report sink commits a docs store's item with `Dsm-Item: <id>`, not `Chorus-Item:` (dsm reads
+  `Dsm-Item:`; `dsm migrate` maps older commits) (anfs-t7toz). runtime reads no trailers.
+
 ## v0.50.0
 
 anfs's first lockstep release (anfs-lje1i): anfsd's version is anfs's. Since v0.6.1, the last tag:
