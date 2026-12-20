@@ -39,7 +39,7 @@ const Consumer = "anfsd-recorder"
 // Filter is what it consumes: every layer, every scope.
 const Filter = "anfs.>"
 
-// HubConsumer is the durable consumer a leaf's anfsd keeps on its hub's ANFS (spec 1.3.0): one
+// HubConsumer is the durable consumer a leaf's anfsd keeps on its hub's ANFS (spec 0.50.0): one
 // per leaf host, named after it, so two leaves never share one.
 func HubConsumer(host string) string { return Consumer + "-" + host }
 

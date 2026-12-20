@@ -76,7 +76,7 @@ type Nats struct {
 	Link Link
 }
 
-// Link is ~/.local/state/nats/link.env (spec 1.3.0, "Several hosts, one bus"): core/nats writes
+// Link is ~/.local/state/nats/link.env (spec 0.50.0, "Several hosts, one bus"): core/nats writes
 // it from nats.env with server.conf, so anfsd and NATS never disagree. Absent: alone.
 //
 //	ANFS_NATS_ROLE=alone|hub|leaf
@@ -471,7 +471,7 @@ func ReadLink(p Paths) (Link, error) {
 }
 
 // Host is this host's name, the host extension anfsd's own events carry and the one dispatch
-// and the report sink act for (spec 1.3.0): ANFS_HOST, else the host link.env names (core/nats
+// and the report sink act for (spec 0.50.0): ANFS_HOST, else the host link.env names (core/nats
 // writes ANFS_NATS_HOST: ANFS_HOST as anfs's settings have it), else its domain, else the
 // OS's host name; each as cloudevent.HostName makes it (core's events.sh does the same).
 func Host(getenv func(string) string, link Link, osHost func() (string, error)) string {

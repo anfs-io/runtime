@@ -59,7 +59,7 @@ type StreamSettings struct {
 	DupWindow time.Duration
 	Replicas  int // 1 (tests may leave it 0)
 	// Sources are the JetStream domains (the leaves' host names) whose ANFS this host's ANFS
-	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 1.3.0). Each leaf's stream reaches it
+	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 0.50.0). Each leaf's stream reaches it
 	// over the leaf node connection, through $JS.<domain>.API; the events keep their subjects and
 	// ids, so the hub holds every host's events once each.
 	Sources []string
@@ -274,7 +274,7 @@ func (b *Bus) Consume(ctx context.Context, cfg jetstream.ConsumerConfig, h func(
 }
 
 // ConsumeDomain is Consume on the stream ANFS of another JetStream domain, over this connection:
-// a leaf's recorder of its hub's stream (spec 1.3.0). The durable consumer lives on that domain's
+// a leaf's recorder of its hub's stream (spec 0.50.0). The durable consumer lives on that domain's
 // server, so what arrives while the link is down is delivered once it is up again.
 func (b *Bus) ConsumeDomain(ctx context.Context, domain string, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error {
 	js, err := jetstream.NewWithDomain(b.nc, domain)

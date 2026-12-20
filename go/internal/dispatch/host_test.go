@@ -7,8 +7,8 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 )
 
-// spec 1.3.0: a report filed on another host (its host extension names it) starts nothing here,
-// though the hub's stream holds it; this host's, and one with no host (before 1.3.0), do
+// spec 0.50.0: a report filed on another host (its host extension names it) starts nothing here,
+// though the hub's stream holds it; this host's, and one with no host (before the host extension), do
 func TestForeignHostStartsNothing(t *testing.T) {
 	r := newRig(t, spaceYML)
 	r.d.Host = "mini"

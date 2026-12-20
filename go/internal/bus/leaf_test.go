@@ -11,7 +11,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// The two configs core/nats renders for spec 1.3.0's "several hosts, one bus" (lib/anfs.d/nats/
+// The two configs core/nats renders for spec 0.50.0's "several hosts, one bus" (lib/anfs.d/nats/
 // bus.sh), cut to what the link needs: a hub with a leaf node listener and a user per leaf host, a
 // leaf with one remote that never forwards anfs.> either way. Each in its own JetStream domain.
 func hubConf(leafPort int) string {

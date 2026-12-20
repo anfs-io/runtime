@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// LocalHost is the host extension anfsd's own events carry (spec 1.3.0): config.Host, set once
+// LocalHost is the host extension anfsd's own events carry (spec 0.50.0): config.Host, set once
 // at start (ANFS_HOST, else the OS's host name, as core's events.sh); "" writes none.
 var LocalHost string
 

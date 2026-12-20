@@ -221,7 +221,7 @@ land `git`, `ppm install` and `anfs report close` from its service's PATH (as `A
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
 
-### Several hosts, one bus (spec 1.3.0)
+### Several hosts, one bus (spec 0.50.0)
 
 core/nats joins hosts by NATS leaf nodes and writes `~/.local/state/nats/link.env` beside
 `server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf; `ANFS_NATS_HOST`, this host's name as anfs's

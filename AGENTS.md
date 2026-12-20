@@ -14,7 +14,7 @@ go/go.mod                    module github.com/anfs-io/runtime/go
 go/cmd/anfsd                 run | ship --once | rules | match | render | validate | inbox | version | help
                              (inbox.go: the inbox path, answer and request; refused inside a run)
 go/internal/config           anfsd.env (core's settings-file rules), the XDG paths, NATS's port and password,
-                             link.env (alone, hub, leaf: spec 1.3.0) and the host's name (Host)
+                             link.env (alone, hub, leaf: spec 0.50.0) and the host's name (Host)
 go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse validates an event (an *Error
                              names the spec's rule); Short/FullType/NatsSubject/SubjectParts; Canonical,
                              Noncanonical; Line/Append write one; StampLine (a run's line with its

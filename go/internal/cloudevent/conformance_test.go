@@ -46,6 +46,8 @@ func manifest(t *testing.T) []example {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
+	// events' former 1.3.0 (its numbering is anfs's since 0.50.0): the severity extension, 1.4.0's,
+	// is not vendored until anfsd validates it
 	if m.Version != "1.3.0" || len(m.Examples) < 75 {
 		t.Fatalf("manifest %s, %d examples", m.Version, len(m.Examples))
 	}

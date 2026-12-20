@@ -1,9 +1,36 @@
 # Changelog
 
 anfsd's releases, newest first. The version is the tag (`anfsd version`); a release's notes are
-its section here. core's `packages/anfsd/pins.yml` pins each release's sums.
+its section here. core's `packages/anfsd/pins.yml` pins each release's sums. From v0.50.0 anfsd
+is released in lockstep with anfs (core's `release.yml`): core, runtime and the event spec are
+tagged together with one version, runtime too when it did not change.
 
-## v0.10.0
+## v0.50.0
+
+anfs's first lockstep release (anfs-lje1i): anfsd's version is anfs's. Since v0.6.1, the last tag:
+v0.7.0 to v0.10.0 below were never tagged, and are this release's notes, summed up here. Needs
+core 0.50.0 (`anfs notify`, `anfs bus notify-test`, `anfs agents`'s TOOLS and SPENT, `wsm migrate`).
+
+- **Dispatch on, end to end** (v0.7.0): a rule whose host lacks its program is `unavailable` with
+  what to install, not `invalid`; the kill switches (the pause flag, a breaker after
+  `ANFSD_BREAKER` failures, a budget per event, the daily ceiling `ANFSD_DAILY_USD`); the trigger's
+  trace context reaches the run; `ANFSD_RUN_UNITS=systemd` (Linux, opt-in) runs each as a unit.
+- **A run's tools are declared** (v0.8.0): `tools:` and `disallowed_tools:` on a role or a rule;
+  **undeclared is read-only** (`Read Grep Glob`: a rule that relied on the old shell and edit
+  allows needs `tools:`). Harnesses that cannot be held to a tool set are `unavailable`.
+  `dispatch.json` has the 24 h spend.
+- **space.yml's top-level keys are resources** (v0.9.0): `rules:` (each `on:` and `wake: <role>`)
+  and `approvals:`, at the top level only. `dispatch:` (with `as:`) is still read while a space has
+  no `rules:`, with a warning: `wsm migrate` rewrites it. `policy.approvals` is not read.
+- **Notifications are core's, off by default** (v0.10.0): a `rules:` entry `{on: <type>, notify:
+  person}` is one, and none exist unless a space writes it; delivery is core's `anfs notify`
+  (`ANFS_NOTIFY=off` the switch; `ANFSD_NOTIFY_CMD` and the top-level `notify:` are not read,
+  warned). The hub, or a host alone, tells of every host's events; a leaf runs no sink.
+- The event spec's numbering is anfs's (anfs-io/events 0.50.0, formerly 1.4.0): comments that said
+  "spec 1.3.0" say "spec 0.50.0". anfsd vendors the examples of events' former 1.3.0 (commit
+  4a59ee0): the `severity` extension (formerly 1.4.0) is not validated by `anfsd validate` yet.
+
+## v0.10.0 (untagged: part of v0.50.0)
 
 Notifications are one core capability (anfs-hgiui step 3, anfs-9i7j): off until a space turns
 them on, delivered by core's `anfs notify`. Needs core/anfs 0.49.0 (`anfs notify`) and core/anfsd
@@ -25,7 +52,7 @@ them on, delivered by core's `anfs notify`. Needs core/anfs 0.49.0 (`anfs notify
 - `space.Subjects`: the dispatcher's filter set (none covering another, `anfs.>` on an overlap)
   is shared with the notify sink.
 
-## v0.9.0
+## v0.9.0 (untagged: part of v0.50.0)
 
 space.yml's top-level keys are resources (anfs-hgiui, anfs-pvkbg): anfsd's are `rules:` and
 `approvals:`. Replaces the untagged v0.8.1 (its `policy.approvals` read is taken back, anfs-jk4ju).
@@ -40,7 +67,7 @@ space.yml's top-level keys are resources (anfs-hgiui, anfs-pvkbg): anfsd's are `
 - A rule with `notify:` and no `wake:` is accepted and not loaded (the notifier's, later); one with
   both is invalid.
 
-## v0.8.0
+## v0.8.0 (untagged: part of v0.50.0)
 
 A run's tools are declared (anfs-f03d, slice 2). Needs core/anfsd 0.11.0 for the TOOLS column of
 `anfs agents rules`, SPENT in `anfs agents ls/show` and the spend in `anfs bus status`.
@@ -61,7 +88,7 @@ A run's tools are declared (anfs-f03d, slice 2). Needs core/anfsd 0.11.0 for the
 - `$ANFSD_STATE_HOME/dispatch.json`: the 24 h spend, the working runs' allowances and the
   ceiling, written at start, when a run starts and when one is charged.
 
-## v0.7.0
+## v0.7.0 (untagged: part of v0.50.0)
 
 Dispatch on, end to end (anfs-f03d). Needs core/anfsd 0.9.0 for `anfs agents pause|resume|status`,
 the `unavailable` and `pause` rows of `anfs bus status`, and stopping a unit.

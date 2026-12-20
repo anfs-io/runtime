@@ -9,7 +9,7 @@
 // /<layer>/spaces/<space id>[/...] or /<layer>/host[/...], type io.<namespace>.<segment>(.<segment>)+,
 // optional subject, time (UTC, exactly milliseconds, Z), datacontenttype application/json, the
 // extensions actor (always), actorclaimed, actorspace (only with actorrole), actorrole, actorrun,
-// spacepath, host (the host it was written on, a lower-case DNS label: spec 1.3.0), traceparent,
+// spacepath, host (the host it was written on, a lower-case DNS label: spec 0.50.0), traceparent,
 // tracestate (only with traceparent), anfsv 1, and data, a JSON object
 // (flat strings for io.anfs.*). No attribute is null; attribute strings hold no control
 // characters; member names are unique; integers in data stay within 2^53 - 1. Readers ignore
@@ -61,7 +61,7 @@ var (
 	tracestateRE  = regexp.MustCompile(`^[ -~]{1,512}$`)
 	controlRE     = regexp.MustCompile(`[\x00-\x1f\x{7f}-\x{9f}]`)
 	monthRE       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
-	// HostRE is the host extension's value (spec 1.3.0, host.form): a lower-case DNS label
+	// HostRE is the host extension's value (spec 0.50.0, host.form): a lower-case DNS label
 	HostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
 
@@ -88,7 +88,7 @@ func HostName(raw string) string {
 }
 
 // Foreign says whether the event was written on another host than host: it names a host, and
-// not this one. An event with no host (written before spec 1.3.0) is this host's. What acts on
+// not this one. An event with no host (written before the host extension) is this host's. What acts on
 // events (dispatch, the report sink, notifications) acts only on its own host's; the recorder
 // records every host's.
 func (e Event) Foreign(host string) bool { return e.Host != "" && host != "" && e.Host != host }
@@ -123,7 +123,7 @@ type Event struct {
 	ActorSpace string
 	ActorRole  string
 	SpacePath  string
-	// Host is the host the event was written on (spec 1.3.0); "" for an event written before it,
+	// Host is the host the event was written on (spec 0.50.0); "" for an event written before it,
 	// which a reader takes as its own host's
 	Host string
 	// ActorRun is the run id anfsd stamped on a line a run wrote (agents/02d); ActorClaimed what

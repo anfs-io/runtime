@@ -258,7 +258,7 @@ func TestOneAMinute(t *testing.T) {
 }
 
 // anfs-9i7j: the hub tells of every host's events (its stream holds its leaves'), the host named;
-// its own and one with no host (before spec 1.3.0) as before. A leaf runs no sink (main): nothing
+// its own and one with no host (before the host extension) as before. A leaf runs no sink (main): nothing
 // is told twice
 func TestTheHubTellsOfItsLeaves(t *testing.T) {
 	f := fakes(t)

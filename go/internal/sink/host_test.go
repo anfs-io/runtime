@@ -9,7 +9,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 )
 
-// spec 1.3.0: another host's report.* is acked, never rendered (its record is on that host)
+// spec 0.50.0: another host's report.* is acked, never rendered (its record is on that host)
 func TestForeignHostNotRendered(t *testing.T) {
 	f, b, ctx := setup(t)
 	s := &Sink{Anfs: f.Anfs, Logf: (&logs{}).logf, Host: "mini"}

@@ -7,7 +7,7 @@
 // then logged and dropped (the record is still there; the next report.* of it renders it, and so
 // does `anfs report new` or `close` while anfsd is down).
 //
-// Another host's events (spec 1.3.0's host extension) are acked, not rendered, but on a hub: there
+// Another host's events (spec 0.50.0's host extension) are acked, not rendered, but on a hub: there
 // they go to __sink too, which writes them into a chorus project only (one host per bus writes into
 // the project, the hub; its record is on that host, so the item is made from the event's data).
 package sink
@@ -44,7 +44,7 @@ type Sink struct {
 	Delay      func(n int) time.Duration
 	Git        string        // the git program (commit.go)
 	GitTimeout time.Duration // per git call (30 s)
-	// Host is this host's name (config.Host): a report.* another host wrote (spec 1.3.0's host
+	// Host is this host's name (config.Host): a report.* another host wrote (spec 0.50.0's host
 	// extension) is acked and not rendered: its record is on that host, and a report id is
 	// unique only per host and space. __sink is told it (ANFS_HOST), so both agree on what is
 	// another host's
