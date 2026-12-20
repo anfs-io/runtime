@@ -1,7 +1,8 @@
 # runtime
 
 Compiled programs of the anfs toolkit. `go/` is one Go module (`github.com/anfs-io/runtime/go`);
-its one program is `anfsd`, the anfs daemon.
+its one program is `anfsd`, the anfs daemon. Its version is anfs's (v0.50.0): runtime is released
+in lockstep with core and the event spec (Release, below).
 
 ## anfsd
 
@@ -37,7 +38,7 @@ job, in its own session, with the access its harness can enforce, its life recor
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
 `anfs report __sink`, which renders the report records into the report file, or, when that file is
-in a chorus format-2 project, each report as the project's item (`items/<id>-<slug>.md`, core's
+in a docs store (core/dsm's format 2), each report as the store's item (`items/<id>-<slug>.md`, core's
 `lib/anfs/report.sh`); when the render wrote it and it is tracked in a git work tree (an item
 __sink made is added first), anfsd commits that one path (`git commit --only --no-verify --
 <file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer and, for an item,
@@ -117,7 +118,7 @@ after install (after merge when install is skipped or not in `land:`; never afte
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
 branch moved, main diverged, the job gone, the run stopped (`anfs agents stop`), a newer policy.
 
-**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed and not-a-bug close the report (`anfs report close <id> --reason <verdict>: <reason>`, as anfsd, with `--commit` and `--source` when the reason names a commit on the main of a source among the job's repos); needs-decision, a `verify:` that failed again, a close that failed, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run), `closed` or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `report`, `next`, `detail`), which the coordinator wakes on and the notify sink pops by default. `anfs agents redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed and not-a-bug close the report (`anfs report close <id> --reason <verdict>: <reason>`, as anfsd, with `--commit` and `--source` when the reason names a commit on the main of a source among the job's repos); needs-decision, a `verify:` that failed again, a close that failed, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run), `closed` or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `report`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `anfs agents redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
 **Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
 `person`), but what is in force is the policy the person last accepted
@@ -264,7 +265,9 @@ go test ./internal/harness -update                          # rewrite the harnes
 
 ## Release
 
-A `v*` tag builds `anfsd-<tag>-<os>-<arch>.tar.gz` for darwin and linux on arm64 and amd64, and
+anfsd is released in lockstep with anfs (core's `release.yml`): core, runtime and the event spec
+are tagged `v<version>` together at each release, runtime too when it did not change (v0.50.0 is
+the first; v0.7.0 to v0.10.0 were never tagged and are its notes). A `v*` tag builds `anfsd-<tag>-<os>-<arch>.tar.gz` for darwin and linux on arm64 and amd64, and
 `SHA256SUMS`, attached to the tag's GitHub release (`.github/workflows/release.yml`). The version
 is the tag, stamped into the binary (`anfsd version`); nothing in the tree carries it. What each
 release brings is in [CHANGELOG.md](CHANGELOG.md), one section per tag (the release's notes:
