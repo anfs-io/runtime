@@ -169,7 +169,7 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 	}
 	o := bus.Options{URL: cfg.Nats.URL, User: cfg.Nats.User, Password: cfg.Nats.Password}
 	if len(cfg.Nats.Link.Hubs) > 0 && cfg.Host != "" {
-		// a join's hub delivers this host only its own inboxes (core/nats's permissions)
+		// what this host asks of a join's hub comes back to inboxes named after it
 		o.InboxPrefix = "_INBOX." + cfg.Host
 	}
 	b, err := bus.Connect(o, logf)

@@ -236,7 +236,8 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
   else the OS's short host name, lower-cased), as core's emitter does.
 - **A hub** stages each device's `ANFS` in a stream of its own, `ANFS_SRC_<device>` (no subjects;
   `$JS.<device>.API` over the leaf connection, delivered under `$JS.S.<device>`, the only deliver
-  subjects the device may publish; asking for its spaces only; kept for the duplicate window),
+  subjects the device's NATS account on the hub exports to the hub's; asking for its spaces
+  only; kept for the duplicate window),
   and its `ANFS` sources each staging stream here, filtered to the device's spaces (a subject
   transform `anfs.<id>.>` each). The second filter is the one that counts: a leaf may say any
   original subject for a delivery, and a source's own filter is the leaf's to apply. A device
@@ -245,8 +246,9 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
   host's `.bus.jsonl`.
 - **A host that joined hubs** (`ANFS_NATS_HUBS`, `<hub>=<space id>,... ...`) runs a recorder per
   joined hub and space: the durable `anfsd-recorder-<host>-<space id>` on the hub's `ANFS`,
-  filtered to `anfs.<id>.>`, its inbox prefix `_INBOX.<host>` (the hub's NATS allows the device
-  nothing else); its own events are found by id and skipped. The consumer lives on the hub, so
+  filtered to `anfs.<id>.>`, its inbox prefix `_INBOX.<host>` (the hub exports these consumers,
+  their fetch, info and acks, to the device's account and nothing else of its JetStream); its
+  own events are found by id and skipped. The consumer lives on the hub, so
   a device that slept catches up. A host can be a leaf in one join and the hub of another.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.

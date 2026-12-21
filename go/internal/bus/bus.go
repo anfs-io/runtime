@@ -69,8 +69,8 @@ type StreamSettings struct {
 	SourceSpaces map[string][]string
 }
 
-// DeliverPrefix is the deliver subjects' prefix of a device's source ($JS.S.<domain>): the hub's
-// permissions let a device publish only its own source's deliveries (anfs-u8krt, proposal 8)
+// DeliverPrefix is the deliver subjects' prefix of a device's source ($JS.S.<domain>): the only
+// deliveries the device's account on the hub exports to the hub's (anfs-u8krt)
 func DeliverPrefix(domain string) string { return "$JS.S." + domain }
 
 // StagingPrefix names the hub's staging streams, one per device (StagingStream).
@@ -121,7 +121,8 @@ type Options struct {
 	Password string
 	Name     string // the connection's name (anfsd)
 	// InboxPrefix replaces _INBOX for the replies this connection asks for: a host that joined a
-	// hub gets only its own inboxes over the link (_INBOX.<host>), the hub's permissions say so
+	// hub names its inboxes after itself (_INBOX.<host>), so what it asks of a hub is told apart
+	// by host in the hub's monitoring
 	InboxPrefix string
 	// ReconnectDelay replaces Backoff (tests)
 	ReconnectDelay func(attempt int) time.Duration

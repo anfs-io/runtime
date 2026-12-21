@@ -7,6 +7,11 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Devices in their own NATS accounts on the hub** (anfs-u8krt, proposal 12, dvm 0.2): nothing
+  changes in anfsd's code; the staging stream (`ANFS_SRC_<device>`, delivered under
+  `$JS.S.<device>`) and the recorder's consumers by space are what core's nats exports and
+  imports between the hub's account and each device's. Needs core's nats with the accounts
+  (and a device's `js_ack_fc_v2`) on both ends; the hub's `js_api_reply_v2` is no longer used.
 - **Only joins, staged and filtered on the hub** (anfs-u8krt, proposal 8 and the clean cut): a
   hub sources a device only through a staging stream `ANFS_SRC_<device>` (delivered under
   `$JS.S.<device>`, kept for the duplicate window), and its `ANFS` takes the device's spaces from

@@ -94,7 +94,8 @@ type Nats struct {
 //	                                               subjects (anfs.<id>.>) sourced from it
 //	ANFS_NATS_HUBS=<hub>=<id>,<id> ...             hub or leaf: the hubs this host joined, each
 //	                                               recorded for its spaces only, one consumer per
-//	                                               space (the hub's permissions allow no other)
+//	                                               space (the hub's account for this host
+//	                                               imports no other)
 //
 // A source without spaces is not sourced, a hub without spaces not recorded: nothing passes
 // whole (anfs-u8krt's clean cut: no shared-password leaves).

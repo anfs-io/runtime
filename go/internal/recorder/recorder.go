@@ -40,8 +40,8 @@ const Consumer = "anfsd-recorder"
 const Filter = "anfs.>"
 
 // SpaceConsumer is a leaf's durable consumer on a hub it joined, for one shared space: one per
-// space, so the hub's permissions can allow exactly these (the API subject names the consumer and
-// its filter) and nothing of a space not shared reaches the leaf.
+// space, so the hub can export exactly these to the leaf's account there (the API subject names
+// the consumer and its filter; anfs-u8krt) and nothing of a space not shared reaches the leaf.
 func SpaceConsumer(host, space string) string { return Consumer + "-" + host + "-" + space }
 
 // SpaceConfig is SpaceConsumer's: the hub's events of one space (anfs.<id>.>), every host's.

@@ -16,42 +16,61 @@ import (
 	"github.com/nats-io/nkeys"
 )
 
-// A device's join as core/nats renders it (lib/anfs.d/nats/bus.sh's anfs_bus_device_perms, from
-// dvm's active joins): on the hub the device is an nkey user that only a leaf node connection may
-// use, allowed its join's spaces and its own names only: its recorder's consumers (one per space,
-// by name and filter), the replies to the hub's API requests of its stream ($JSC.R.<device>: the
-// hub's js_api_reply_v2), its source's deliveries ($JS.S.<device>: bus.DeliverPrefix), the flow
-// control of its source and its own inboxes; the leaf's remote signs with the seed.
+// A device's join as core/nats renders it (lib/anfs.d/nats/bus.sh's anfs_bus_device_names, from
+// dvm's active joins; anfs-u8krt's proposal 12): on the hub the device is its own account
+// (DEVICE_<device>), its nkey a leaf node connection's only, the hub's users and streams in HOST;
+// only what the two export and import crosses. HOST gives the device its recorder's consumers (one
+// per space, by name and filter: create, fetch, info) and their acks; the device gives HOST its
+// stream's API, its source's deliveries (bus.DeliverPrefix) and flow control. $JS.API.INFO comes
+// from NONE, which answers nothing, so NATS gives the device's account no default JetStream
+// import. The leaf's remote signs with the seed, and names its flow control by its domain
+// (js_ack_fc_v2).
 const (
 	shared    = "aaaaaaaaa1" // the join's space
 	notShared = "bbbbbbbbb2" // a space of the hub's the join does not name
 )
 
 func joinHubConf(leafPort int, pub, leaf string, spaces []string) string {
-	var pubs, subs []string
+	acc := "DEVICE_" + leaf
+	var hostx, devi []string
 	for _, id := range spaces {
 		c := SpaceConsumer(leaf, id)
-		pubs = append(pubs, `"anfs.`+id+`.>"`,
-			`"$JS.hub.API.CONSUMER.CREATE.ANFS.`+c+`.anfs.`+id+`.>"`,
-			`"$JS.hub.API.CONSUMER.MSG.NEXT.ANFS.`+c+`"`,
-			`"$JS.hub.API.CONSUMER.INFO.ANFS.`+c+`"`,
-			`"$JS.ACK.ANFS.`+c+`.>"`)
-		subs = append(subs, `"anfs.`+id+`.>"`)
+		for _, s := range []string{"$JS.API.CONSUMER.CREATE.ANFS." + c + ".anfs." + id + ".>",
+			"$JS.API.CONSUMER.MSG.NEXT.ANFS." + c, "$JS.API.CONSUMER.INFO.ANFS." + c, "$JS.ACK.ANFS." + c + ".>"} {
+			rt := ""
+			if strings.Contains(s, ".MSG.NEXT.") {
+				rt = ", response_type: stream"
+			}
+			hostx = append(hostx, fmt.Sprintf("{service: %q, accounts: [%q]%s}", s, acc, rt))
+			devi = append(devi, fmt.Sprintf("{service: {account: \"HOST\", subject: %q}}", s))
+		}
 	}
-	pubs = append(pubs, `"$JSC.R.`+leaf+`.>"`, `"`+bus.DeliverPrefix(leaf)+`.>"`)
-	subs = append(subs, `"$JS.`+leaf+`.API.>"`, `"$JS.FC.ANFS.JS_SRC_*.*"`, `"$JS.FC.`+leaf+`.>"`, `"_INBOX.`+leaf+`.>"`)
+	gives := [][2]string{{"service", "$JS." + leaf + ".API.>"}, {"stream", bus.DeliverPrefix(leaf) + ".>"}, {"service", "$JS.FC." + leaf + ".>"}}
+	var hosti, deve []string
+	for _, g := range gives {
+		hosti = append(hosti, fmt.Sprintf("{%s: {account: %q, subject: %q}}", g[0], acc, g[1]))
+		deve = append(deve, fmt.Sprintf("{%s: %q, accounts: [\"HOST\"]}", g[0], g[1]))
+	}
+	devi = append(devi, `{service: {account: "NONE", subject: "$ANFS.NONE"}, to: "$JS.API.INFO"}`)
 	return fmt.Sprintf(`server_name: anfs-hub
 jetstream { domain: hub }
-authorization { users: [
-  {user: "anfsd", password: "pw", allowed_connection_types: ["STANDARD"]}
-  {nkey: %q, allowed_connection_types: ["LEAFNODE"], permissions: {
-    publish: {allow: [%s]}
-    subscribe: {allow: [%s]}
-  }}
-] }
+accounts {
+  HOST: {
+    jetstream: enabled
+    users: [ {user: "anfsd", password: "pw", allowed_connection_types: ["STANDARD"]} ]
+    exports: [ %s ]
+    imports: [ %s ]
+  }
+  %s: {
+    users: [ {nkey: %q, allowed_connection_types: ["LEAFNODE"]} ]
+    exports: [ %s ]
+    imports: [ %s ]
+  }
+  NONE: { exports: [ {service: "$ANFS.NONE"} ] }
+}
 leafnodes { listen: "127.0.0.1:%d" }
-feature_flags { js_api_reply_v2: true }
-`, pub, strings.Join(pubs, ", "), strings.Join(subs, ", "), leafPort)
+`, strings.Join(hostx, "\n      "), strings.Join(hosti, "\n      "), acc, pub, strings.Join(deve, "\n      "),
+		strings.Join(devi, "\n      "), leafPort)
 }
 
 func joinLeafConf(leafPort int, seed, leaf string) string {
@@ -66,6 +85,7 @@ leafnodes {
     deny_exports: ["anfs.>"]
   } ]
 }
+feature_flags { js_ack_fc_v2: true }
 `, leaf, leaf, leafPort, seed)
 }
 
@@ -118,8 +138,9 @@ func streamMsgs(t *testing.T, b *bus.Bus) uint64 {
 }
 
 // The bus filtered by space, both ways (anfs-u8krt): the hub sources only the join's spaces of
-// the leaf's stream, the leaf records only the join's spaces of the hub's, and the hub's
-// permissions refuse a consumer of anything else, so a space not shared does not pass.
+// the leaf's stream, the leaf records only the join's spaces of the hub's, and nothing in the
+// leaf's account on the hub answers a consumer of anything else, so a space not shared does not
+// pass.
 func TestJoinSpaces(t *testing.T) {
 	kp, err := nkeys.CreateUser()
 	if err != nil {
@@ -156,8 +177,8 @@ func TestJoinSpaces(t *testing.T) {
 		t.Fatalf("hub: %d, want 3 (its two, the leaf's shared one)", m)
 	}
 
-	// the hub's source of the leaf delivers under the leaf's own prefix, the only one the leaf may
-	// publish (the shared event above arrived under it)
+	// the hub's source of the leaf delivers under the leaf's own prefix, the only one the leaf's
+	// account exports to the hub (the shared event above arrived under it)
 	hinfo, err := hb.StreamInfo(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +204,7 @@ func TestJoinSpaces(t *testing.T) {
 		t.Errorf("a space not shared was recorded: %s", s)
 	}
 
-	// the hub refuses a consumer of a space not shared, or of everything, and one by another name
+	// the hub makes no consumer of a space not shared, or of everything, or by another name
 	nc, err := nats.Connect(leaf.URL(), nats.UserInfo("anfsd", "pw"), nats.CustomInboxPrefix("_INBOX.third"))
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +214,7 @@ func TestJoinSpaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the same connection may make the join's own consumer (so the refusals below are the hub's)
+	// the same connection may make the join's own consumer (so the failures below are the hub's)
 	ok, cancelOK := context.WithTimeout(context.Background(), 5*time.Second)
 	if _, err := js.CreateOrUpdateConsumer(ok, bus.Stream, SpaceConfig("third", shared)); err != nil {
 		t.Errorf("the join's own consumer: %v", err)
@@ -218,6 +239,6 @@ func TestJoinSpaces(t *testing.T) {
 		t.Error("the leaf deleted the hub's stream")
 	}
 	if m := streamMsgs(t, hb); m != 3 {
-		t.Errorf("hub after the refusals: %d, want 3", m)
+		t.Errorf("hub after the attempts: %d, want 3", m)
 	}
 }
