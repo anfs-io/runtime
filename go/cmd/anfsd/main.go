@@ -167,7 +167,12 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	b, err := bus.Connect(bus.Options{URL: cfg.Nats.URL, User: cfg.Nats.User, Password: cfg.Nats.Password}, logf)
+	o := bus.Options{URL: cfg.Nats.URL, User: cfg.Nats.User, Password: cfg.Nats.Password}
+	if len(cfg.Nats.Link.Hubs) > 0 && cfg.Host != "" {
+		// a join's hub delivers this host only its own inboxes (core/nats's permissions)
+		o.InboxPrefix = "_INBOX." + cfg.Host
+	}
+	b, err := bus.Connect(o, logf)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -175,10 +180,11 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 		Spool: sp,
 		Bus:   b,
 		Stream: bus.StreamSettings{
-			MaxAge:    cfg.Settings.StreamMaxAge,
-			MaxBytes:  cfg.Settings.StreamMaxBytes,
-			DupWindow: cfg.Settings.DupWindow,
-			Sources:   cfg.Nats.Link.Sources,
+			MaxAge:       cfg.Settings.StreamMaxAge,
+			MaxBytes:     cfg.Settings.StreamMaxBytes,
+			DupWindow:    cfg.Settings.DupWindow,
+			Sources:      cfg.Nats.Link.Sources,
+			SourceSpaces: cfg.Nats.Link.SourceSpaces,
 		},
 		Rate:   cfg.Settings.ShipRate,
 		Burst:  cfg.Settings.ShipBurst,
@@ -205,9 +211,20 @@ func daemon(logf func(string, ...any)) int {
 	case "hub":
 		logf("host %s, the hub: stream %s sources %d leaves' (%s)", cfg.Host, bus.Stream, len(l.Sources), strings.Join(l.Sources, ", "))
 	case "leaf":
-		logf("host %s, a leaf of %s: recording the hub's stream %s as %s", cfg.Host, l.HubDomain, bus.Stream, recorder.HubConsumer(cfg.Host))
+		if !l.Filtered(l.HubDomain) {
+			logf("host %s, a leaf of %s: recording the hub's stream %s as %s", cfg.Host, l.HubDomain, bus.Stream, recorder.HubConsumer(cfg.Host))
+		}
 	default:
 		logf("host %s, alone", cfg.Host)
+	}
+	l := cfg.Nats.Link
+	for _, h := range l.Hubs {
+		logf("host %s, joined to %s: recording the spaces %s of its stream %s", cfg.Host, h.Domain, strings.Join(h.Spaces, ", "), bus.Stream)
+	}
+	for _, h := range l.Sources {
+		if sp, ok := l.SourceSpaces[h]; ok {
+			logf("host %s, the hub of %s's join: sourcing the spaces %s", cfg.Host, h, strings.Join(sp, ", "))
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -268,9 +285,17 @@ func daemon(logf func(string, ...any)) int {
 	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()
-	if l := cfg.Nats.Link; l.Role == "leaf" && cfg.Host != "" {
+	if l := cfg.Nats.Link; l.Role == "leaf" && cfg.Host != "" && !l.Filtered(l.HubDomain) {
 		wg.Add(1)
 		go func() { defer wg.Done(); rec.RunHub(ctx, b, l.HubDomain, cfg.Host) }()
+	}
+	// the hubs this host joined (a hub may be a leaf of another): their shared spaces only
+	for _, h := range cfg.Nats.Link.Hubs {
+		if cfg.Host == "" {
+			break
+		}
+		wg.Add(1)
+		go func(h config.Hub) { defer wg.Done(); rec.RunJoin(ctx, b, h.Domain, cfg.Host, h.Spaces) }(h)
 	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {

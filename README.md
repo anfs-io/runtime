@@ -237,6 +237,14 @@ domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAI
 - **A leaf** runs a second recorder, the durable consumer `anfsd-recorder-<host>` on the hub's
   `ANFS` (in the hub's domain): every host's events into its own files; its own are found by id
   and skipped. The consumer lives on the hub, so a leaf that slept catches up.
+- **Joins, filtered by space** (core/dvm, anfs-u8krt): link.env's `ANFS_NATS_SOURCE_SPACES`
+  (`<leaf>=<space id>,... ...`) makes a hub source those leaves filtered to their joins' spaces
+  (a subject transform `anfs.<id>.>` each; a leaf named there is added to the sources), and
+  `ANFS_NATS_HUBS` (`<hub>=<space id>,... ...`) makes this host run a recorder per joined hub and
+  space: the durable `anfsd-recorder-<host>-<space id>` on the hub's `ANFS`, filtered to
+  `anfs.<id>.>`, its inbox prefix `_INBOX.<host>` (the hub's NATS allows the device nothing
+  else). The unfiltered leaf recorder runs only for a hub not named in `ANFS_NATS_HUBS`. A host
+  can be a leaf in one join and the hub of another. Without the two keys nothing changes.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.
 - **Only this host's events act here**: dispatch and the report sink skip an event whose `host`

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -83,12 +84,67 @@ type Nats struct {
 //	ANFS_NATS_DOMAIN=<this host>       the JetStream domain, this host's name (hub and leaf)
 //	ANFS_NATS_SOURCES=<host> <host>    hub: the leaves whose ANFS the hub's ANFS sources
 //	ANFS_NATS_HUB_DOMAIN=<host>        leaf: the hub's domain, whose ANFS anfsd records from
+//
+// A device's joins (core's dvm: a join names a hub and the spaces shared through it) filter the
+// bus by space, both ways; a host may be the hub of some and a leaf in others:
+//
+//	ANFS_NATS_SOURCE_SPACES=<host>=<id>,<id> ...   hub: a source host's join, only these spaces'
+//	                                               subjects (anfs.<id>.>) sourced from it
+//	ANFS_NATS_HUBS=<hub>=<id>,<id> ...             hub or leaf: the hubs this host joined, each
+//	                                               recorded for its spaces only, one consumer per
+//	                                               space (the hub's permissions allow no other)
+//
+// Older anfsd ignore both: they source and record whole, which a hub's per-device permissions
+// then refuse where they must (nothing passes that is not shared).
 type Link struct {
 	Role      string   // "alone", "hub", "leaf"
 	Domain    string   // this host's JetStream domain ("" alone)
 	Sources   []string // hub: the leaves' domains
 	HubDomain string   // leaf: the hub's domain
 	Host      string   // this host's name as core/nats resolved it (ANFS_NATS_HOST; any role)
+	// SourceSpaces: hub: a source host's shared spaces (its join); a host not in it is sourced
+	// whole (a leaf from before the joins, on its shared password)
+	SourceSpaces map[string][]string
+	// Hubs: the hubs this host joined and the spaces of each join (hub or leaf)
+	Hubs []Hub
+}
+
+// Hub is one join of this host's: the hub's domain and the spaces shared through it.
+type Hub struct {
+	Domain string
+	Spaces []string
+}
+
+// Filtered says whether the hub with this domain is one of the joins (recorded by space).
+func (l Link) Filtered(domain string) bool {
+	for _, h := range l.Hubs {
+		if h.Domain == domain {
+			return true
+		}
+	}
+	return false
+}
+
+// parseSpaces reads "<host>=<id>,<id> <host>=<id>" (a host once, an id a space's)
+func parseSpaces(f, key, v string) ([]Hub, error) {
+	var out []Hub
+	seen := map[string]bool{}
+	for _, w := range strings.Fields(v) {
+		h, ids, ok := strings.Cut(w, "=")
+		if !ok || !cloudevent.HostRE.MatchString(h) || seen[h] {
+			return nil, fmt.Errorf("%s: %s: %q is not <host>=<space id>,... (a host once)", f, key, w)
+		}
+		seen[h] = true
+		hub := Hub{Domain: h}
+		for _, id := range strings.Split(ids, ",") {
+			if !cloudevent.SpaceRE.MatchString(id) {
+				return nil, fmt.Errorf("%s: %s: %q is not a space's id", f, key, id)
+			}
+			hub.Spaces = append(hub.Spaces, id)
+		}
+		out = append(out, hub)
+	}
+	return out, nil
 }
 
 // Config is all of it.
@@ -448,14 +504,33 @@ func ReadLink(p Paths) (Link, error) {
 		l.Sources = append(l.Sources, h)
 	}
 	bad := func(k, h string) error { return fmt.Errorf("%s: %s: %q is not a host's name", f, k, h) }
+	ss, err := parseSpaces(f, "ANFS_NATS_SOURCE_SPACES", v["ANFS_NATS_SOURCE_SPACES"])
+	if err != nil {
+		return Link{}, err
+	}
+	for _, h := range ss {
+		if l.SourceSpaces == nil {
+			l.SourceSpaces = map[string][]string{}
+		}
+		l.SourceSpaces[h.Domain] = h.Spaces
+	}
+	if l.Hubs, err = parseSpaces(f, "ANFS_NATS_HUBS", v["ANFS_NATS_HUBS"]); err != nil {
+		return Link{}, err
+	}
 	switch l.Role {
 	case "alone":
-		l.Domain, l.Sources, l.HubDomain = "", nil, ""
+		l.Domain, l.Sources, l.HubDomain, l.SourceSpaces, l.Hubs = "", nil, "", nil, nil
 	case "hub":
 		if !cloudevent.HostRE.MatchString(l.Domain) {
 			return Link{}, bad("ANFS_NATS_DOMAIN", l.Domain)
 		}
 		l.HubDomain = ""
+		// a join's source host is a source, whether or not ANFS_NATS_SOURCES names it
+		for _, h := range ss {
+			if !slices.Contains(l.Sources, h.Domain) {
+				l.Sources = append(l.Sources, h.Domain)
+			}
+		}
 	case "leaf":
 		if !cloudevent.HostRE.MatchString(l.Domain) {
 			return Link{}, bad("ANFS_NATS_DOMAIN", l.Domain)
@@ -463,7 +538,7 @@ func ReadLink(p Paths) (Link, error) {
 		if !cloudevent.HostRE.MatchString(l.HubDomain) {
 			return Link{}, bad("ANFS_NATS_HUB_DOMAIN", l.HubDomain)
 		}
-		l.Sources = nil
+		l.Sources, l.SourceSpaces = nil, nil
 	default:
 		return Link{}, fmt.Errorf("%s: ANFS_NATS_ROLE=%q (alone, hub or leaf)", f, l.Role)
 	}

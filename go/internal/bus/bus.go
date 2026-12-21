@@ -63,16 +63,28 @@ type StreamSettings struct {
 	// over the leaf node connection, through $JS.<domain>.API; the events keep their subjects and
 	// ids, so the hub holds every host's events once each.
 	Sources []string
+	// SourceSpaces are the spaces a source's join shares (link.env's ANFS_NATS_SOURCE_SPACES): a
+	// domain named here is sourced for anfs.<id>.> of these only; one not named, whole
+	SourceSpaces map[string][]string
 }
 
-// SourcesOf is the stream's sources for these domains: ANFS in each, through its domain's API.
-func SourcesOf(domains []string) []*jetstream.StreamSource {
+// SourcesOf is the stream's sources for these domains: ANFS in each, through its domain's API;
+// a domain with spaces only their subjects (a subject transform each, to itself: one source).
+func SourcesOf(domains []string, spaces map[string][]string) []*jetstream.StreamSource {
 	var out []*jetstream.StreamSource
 	for _, d := range domains {
-		out = append(out, &jetstream.StreamSource{Name: Stream, External: &jetstream.ExternalStream{APIPrefix: "$JS." + d + ".API"}})
+		src := &jetstream.StreamSource{Name: Stream, External: &jetstream.ExternalStream{APIPrefix: "$JS." + d + ".API"}}
+		for _, id := range spaces[d] {
+			f := SpaceFilter(id)
+			src.SubjectTransforms = append(src.SubjectTransforms, jetstream.SubjectTransformConfig{Source: f, Destination: f})
+		}
+		out = append(out, src)
 	}
 	return out
 }
+
+// SpaceFilter is a space's subjects: every layer's events in it (anfs.<id>.>).
+func SpaceFilter(id string) string { return "anfs." + id + ".>" }
 
 // Options are how to reach NATS.
 type Options struct {
@@ -80,6 +92,9 @@ type Options struct {
 	User     string
 	Password string
 	Name     string // the connection's name (anfsd)
+	// InboxPrefix replaces _INBOX for the replies this connection asks for: a host that joined a
+	// hub gets only its own inboxes over the link (_INBOX.<host>), the hub's permissions say so
+	InboxPrefix string
 	// ReconnectDelay replaces Backoff (tests)
 	ReconnectDelay func(attempt int) time.Duration
 }
@@ -133,6 +148,9 @@ func Connect(o Options, logf func(string, ...any)) (*Bus, error) {
 	}
 	if o.User != "" {
 		opts = append(opts, nats.UserInfo(o.User, o.Password))
+	}
+	if o.InboxPrefix != "" {
+		opts = append(opts, nats.CustomInboxPrefix(o.InboxPrefix))
 	}
 	nc, err := nats.Connect(o.URL, opts...)
 	if err != nil {
@@ -235,7 +253,7 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 		Duplicates: s.DupWindow,
 		MaxMsgSize: int32(MaxMsgSize),
 		Replicas:   max(s.Replicas, 1),
-		Sources:    SourcesOf(s.Sources),
+		Sources:    SourcesOf(s.Sources, s.SourceSpaces),
 	}
 	if _, err := b.js.CreateOrUpdateStream(ctx, cfg); err != nil {
 		return fmt.Errorf("stream %s: %w", Stream, err)

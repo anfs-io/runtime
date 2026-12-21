@@ -54,6 +54,20 @@ func HubConfig(host string) jetstream.ConsumerConfig {
 	return c
 }
 
+// SpaceConsumer is a leaf's durable consumer on a hub it joined, for one shared space: one per
+// space, so the hub's permissions can allow exactly these (the API subject names the consumer and
+// its filter) and nothing of a space not shared reaches the leaf.
+func SpaceConsumer(host, space string) string { return HubConsumer(host) + "-" + space }
+
+// SpaceConfig is SpaceConsumer's: the hub's events of one space (anfs.<id>.>), every host's.
+func SpaceConfig(host, space string) jetstream.ConsumerConfig {
+	c := Config()
+	c.Durable = SpaceConsumer(host, space)
+	c.FilterSubject = "anfs." + space + ".>"
+	c.Description = "a leaf's recorder (" + host + "): the hub's events of the space " + space + " (a join's), into this host's <scope>/<YYYY-MM>.bus.jsonl"
+	return c
+}
+
 // Config is the consumer's.
 func Config() jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
@@ -207,4 +221,20 @@ type DomainConsuming interface {
 // up when the link is back. The files are shared with Run's (one lock: r.mu).
 func (r *Recorder) RunHub(ctx context.Context, b DomainConsuming, hub, host string) error {
 	return b.ConsumeDomain(ctx, hub, HubConfig(host), r.Handle)
+}
+
+// RunJoin records a hub this host joined, only the spaces the join shares: a consumer per space
+// (SpaceConfig), all until ctx is done. A space the join does not name is never asked for, and
+// the hub's permissions refuse it if it were.
+func (r *Recorder) RunJoin(ctx context.Context, b DomainConsuming, hub, host string, spaces []string) error {
+	var wg sync.WaitGroup
+	for _, sp := range spaces {
+		wg.Add(1)
+		go func(cfg jetstream.ConsumerConfig) {
+			defer wg.Done()
+			b.ConsumeDomain(ctx, hub, cfg, r.Handle)
+		}(SpaceConfig(host, sp))
+	}
+	wg.Wait()
+	return nil
 }

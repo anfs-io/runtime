@@ -7,6 +7,10 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Joins, filtered by space** (anfs-u8krt): link.env's `ANFS_NATS_SOURCE_SPACES` filters a hub's
+  sourcing of a leaf to its joins' spaces; `ANFS_NATS_HUBS` runs a recorder per joined hub and
+  space (`anfsd-recorder-<host>-<space id>`, inbox prefix `_INBOX.<host>`), so a device takes only
+  its joins' spaces. Older link.env files work as before.
 - The report sink commits a docs store's item with `Dsm-Item: <id>`, not `Chorus-Item:` (dsm reads
   `Dsm-Item:`; `dsm migrate` maps older commits) (anfs-t7toz). runtime reads no trailers.
 

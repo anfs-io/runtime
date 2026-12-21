@@ -61,6 +61,8 @@ var (
 	tracestateRE  = regexp.MustCompile(`^[ -~]{1,512}$`)
 	controlRE     = regexp.MustCompile(`[\x00-\x1f\x{7f}-\x{9f}]`)
 	monthRE       = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}$`)
+	// SpaceRE is a space's id, the scope token of anfs.<space id>.> (a join's spaces on the bus)
+	SpaceRE = spaceRE
 	// HostRE is the host extension's value (spec 0.50.0, host.form): a lower-case DNS label
 	HostRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
