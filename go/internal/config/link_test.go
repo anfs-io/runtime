@@ -27,12 +27,11 @@ func TestReadLinkAndHost(t *testing.T) {
 	// a device's joins (dvm): the hub sources a join's spaces only; a host records its hubs' by space
 	write("ANFS_NATS_ROLE=hub\nANFS_NATS_DOMAIN=sapphire\nANFS_NATS_SOURCES=bp1\nANFS_NATS_SOURCE_SPACES=third=aaaaaaaaa1,bbbbbbbbb2\nANFS_NATS_HUBS=mbp2=tkj76y3nfx\n")
 	if l, err = ReadLink(p); err != nil || l.Role != "hub" || len(l.Sources) != 2 || l.Sources[1] != "third" ||
-		len(l.SourceSpaces["third"]) != 2 || len(l.Hubs) != 1 || l.Hubs[0].Domain != "mbp2" || l.Hubs[0].Spaces[0] != "tkj76y3nfx" ||
-		!l.Filtered("mbp2") || l.Filtered("bp1") {
+		len(l.SourceSpaces["third"]) != 2 || len(l.Hubs) != 1 || l.Hubs[0].Domain != "mbp2" || l.Hubs[0].Spaces[0] != "tkj76y3nfx" {
 		t.Errorf("hub of a join and joined to another: %+v %v", l, err)
 	}
 	write("ANFS_NATS_ROLE=leaf\nANFS_NATS_DOMAIN=third\nANFS_NATS_HUB_DOMAIN=sapphire\nANFS_NATS_HUBS=sapphire=aaaaaaaaa1\nANFS_NATS_SOURCE_SPACES=x=aaaaaaaaa1\n")
-	if l, err = ReadLink(p); err != nil || l.Role != "leaf" || !l.Filtered("sapphire") || l.SourceSpaces != nil {
+	if l, err = ReadLink(p); err != nil || l.Role != "leaf" || len(l.Hubs) != 1 || l.Hubs[0].Domain != "sapphire" || l.SourceSpaces != nil {
 		t.Errorf("a joined leaf: %+v %v", l, err)
 	}
 	write("ANFS_NATS_ROLE=alone\nANFS_NATS_HOST=mini\n")

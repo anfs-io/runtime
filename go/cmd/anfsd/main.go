@@ -209,11 +209,9 @@ func daemon(logf func(string, ...any)) int {
 	logf("%s started (pid %d): %s to stream %s", version, os.Getpid(), cfg.Paths.Events, bus.Stream)
 	switch l := cfg.Nats.Link; l.Role {
 	case "hub":
-		logf("host %s, the hub: stream %s sources %d leaves' (%s)", cfg.Host, bus.Stream, len(l.Sources), strings.Join(l.Sources, ", "))
+		logf("host %s, the hub: stream %s sources %d devices' (%s)", cfg.Host, bus.Stream, len(l.Sources), strings.Join(l.Sources, ", "))
 	case "leaf":
-		if !l.Filtered(l.HubDomain) {
-			logf("host %s, a leaf of %s: recording the hub's stream %s as %s", cfg.Host, l.HubDomain, bus.Stream, recorder.HubConsumer(cfg.Host))
-		}
+		logf("host %s, a leaf of %s", cfg.Host, l.HubDomain)
 	default:
 		logf("host %s, alone", cfg.Host)
 	}
@@ -222,8 +220,10 @@ func daemon(logf func(string, ...any)) int {
 		logf("host %s, joined to %s: recording the spaces %s of its stream %s", cfg.Host, h.Domain, strings.Join(h.Spaces, ", "), bus.Stream)
 	}
 	for _, h := range l.Sources {
-		if sp, ok := l.SourceSpaces[h]; ok {
+		if sp, ok := l.SourceSpaces[h]; ok && len(sp) > 0 {
 			logf("host %s, the hub of %s's join: sourcing the spaces %s", cfg.Host, h, strings.Join(sp, ", "))
+		} else {
+			logf("host %s, the hub: %s has no spaces in ANFS_NATS_SOURCE_SPACES: not sourced", cfg.Host, h)
 		}
 	}
 
@@ -285,10 +285,6 @@ func daemon(logf func(string, ...any)) int {
 	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()
-	if l := cfg.Nats.Link; l.Role == "leaf" && cfg.Host != "" && !l.Filtered(l.HubDomain) {
-		wg.Add(1)
-		go func() { defer wg.Done(); rec.RunHub(ctx, b, l.HubDomain, cfg.Host) }()
-	}
 	// the hubs this host joined (a hub may be a leaf of another): their shared spaces only
 	for _, h := range cfg.Nats.Link.Hubs {
 		if cfg.Host == "" {

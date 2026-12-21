@@ -73,7 +73,8 @@ type Nats struct {
 	User     string
 	Password string
 	// Link is how this host's NATS joins others' (link.env, which core/nats renders beside
-	// server.conf): alone (none), a hub gathering its leaves' streams, or a leaf of one hub
+	// server.conf): alone (none), a hub gathering its devices' shared spaces, or a leaf of the
+	// hubs it joined
 	Link Link
 }
 
@@ -82,11 +83,12 @@ type Nats struct {
 //
 //	ANFS_NATS_ROLE=alone|hub|leaf
 //	ANFS_NATS_DOMAIN=<this host>       the JetStream domain, this host's name (hub and leaf)
-//	ANFS_NATS_SOURCES=<host> <host>    hub: the leaves whose ANFS the hub's ANFS sources
-//	ANFS_NATS_HUB_DOMAIN=<host>        leaf: the hub's domain, whose ANFS anfsd records from
+//	ANFS_NATS_SOURCES=<host> <host>    hub: the devices whose ANFS the hub's ANFS sources
+//	ANFS_NATS_HUB_DOMAIN=<host>        leaf: its first joined hub's domain (what notify names)
 //
-// A device's joins (core's dvm: a join names a hub and the spaces shared through it) filter the
-// bus by space, both ways; a host may be the hub of some and a leaf in others:
+// A host reaches a hub only through a device's join (core's dvm: a join names a hub and the
+// spaces shared through it), which filters the bus by space, both ways; a host may be the hub of
+// some and a leaf in others:
 //
 //	ANFS_NATS_SOURCE_SPACES=<host>=<id>,<id> ...   hub: a source host's join, only these spaces'
 //	                                               subjects (anfs.<id>.>) sourced from it
@@ -94,16 +96,16 @@ type Nats struct {
 //	                                               recorded for its spaces only, one consumer per
 //	                                               space (the hub's permissions allow no other)
 //
-// Older anfsd ignore both: they source and record whole, which a hub's per-device permissions
-// then refuse where they must (nothing passes that is not shared).
+// A source without spaces is not sourced, a hub without spaces not recorded: nothing passes
+// whole (anfs-u8krt's clean cut: no shared-password leaves).
 type Link struct {
 	Role      string   // "alone", "hub", "leaf"
 	Domain    string   // this host's JetStream domain ("" alone)
-	Sources   []string // hub: the leaves' domains
+	Sources   []string // hub: the devices' domains
 	HubDomain string   // leaf: the hub's domain
 	Host      string   // this host's name as core/nats resolved it (ANFS_NATS_HOST; any role)
-	// SourceSpaces: hub: a source host's shared spaces (its join); a host not in it is sourced
-	// whole (a leaf from before the joins, on its shared password)
+	// SourceSpaces: hub: a source host's shared spaces (its join); a host not in it is not
+	// sourced
 	SourceSpaces map[string][]string
 	// Hubs: the hubs this host joined and the spaces of each join (hub or leaf)
 	Hubs []Hub
@@ -113,16 +115,6 @@ type Link struct {
 type Hub struct {
 	Domain string
 	Spaces []string
-}
-
-// Filtered says whether the hub with this domain is one of the joins (recorded by space).
-func (l Link) Filtered(domain string) bool {
-	for _, h := range l.Hubs {
-		if h.Domain == domain {
-			return true
-		}
-	}
-	return false
 }
 
 // parseSpaces reads "<host>=<id>,<id> <host>=<id>" (a host once, an id a space's)

@@ -22,7 +22,8 @@ go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse valida
                              runs the vendored examples through Parse and the schema
 go/internal/spool            the month files, complete lines past each cursor, cursors.json; Watch (fsnotify + 30 s)
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
-                             headers), publish with Nats-Msg-Id; testdata: core/nats's layer users
+                             headers) and a hub's staging streams ANFS_SRC_<device> (its sources,
+                             filtered by space here), publish with Nats-Msg-Id; testdata: core/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
 go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while; notify: person rules: notify.go), approvals: (top level only), post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
@@ -66,7 +67,7 @@ go/internal/notify           the consumer anfsd-notify: the events a space's not
                              notify.json; the hub (or a host alone) for every host's, a leaf none
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
-                             on a leaf also anfsd-recorder-<host> on the hub's ANFS (RunHub)
+                             per joined hub also anfsd-recorder-<host>-<space> on its ANFS (RunJoin)
 go/internal/podman           podman events -> container.*, pod.* in the host scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json

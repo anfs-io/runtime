@@ -224,27 +224,30 @@ uses it through `anfs bus` (status, start, stop, logs).
 
 ### Several hosts, one bus (spec 0.50.0)
 
-core/nats joins hosts by NATS leaf nodes and writes `~/.local/state/nats/link.env` beside
-`server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf; `ANFS_NATS_HOST`, this host's name as anfs's
-settings have it, any role; `ANFS_NATS_DOMAIN`, this host's JetStream
-domain; on a hub `ANFS_NATS_SOURCES`, the leaves; on a leaf `ANFS_NATS_HUB_DOMAIN`). anfsd reads it:
+core/nats joins hosts by NATS leaf nodes, only through core/dvm's joins (a device's own key,
+approved by the hub: anfs-u8krt; no shared-password leaves), and writes
+`~/.local/state/nats/link.env` beside `server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf;
+`ANFS_NATS_HOST`, this host's name as anfs's settings have it, any role; `ANFS_NATS_DOMAIN`, this
+host's JetStream domain; on a hub `ANFS_NATS_SOURCES` and `ANFS_NATS_SOURCE_SPACES`, the devices
+and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spaces;
+`ANFS_NATS_HUB_DOMAIN`, a leaf's first). anfsd reads it:
 
 - **The host extension.** anfsd's own events carry `host` (`ANFS_HOST`, else link.env's host, else its domain,
   else the OS's short host name, lower-cased), as core's emitter does.
-- **A hub** makes its `ANFS` source each leaf's `ANFS` (`$JS.<leaf>.API` over the leaf
-  connection): it holds every host's events once each, and its recorder writes the others' into
-  this host's `.bus.jsonl`. The sources are set at each ensure: a leaf no longer listed is dropped.
-- **A leaf** runs a second recorder, the durable consumer `anfsd-recorder-<host>` on the hub's
-  `ANFS` (in the hub's domain): every host's events into its own files; its own are found by id
-  and skipped. The consumer lives on the hub, so a leaf that slept catches up.
-- **Joins, filtered by space** (core/dvm, anfs-u8krt): link.env's `ANFS_NATS_SOURCE_SPACES`
-  (`<leaf>=<space id>,... ...`) makes a hub source those leaves filtered to their joins' spaces
-  (a subject transform `anfs.<id>.>` each; a leaf named there is added to the sources), and
-  `ANFS_NATS_HUBS` (`<hub>=<space id>,... ...`) makes this host run a recorder per joined hub and
-  space: the durable `anfsd-recorder-<host>-<space id>` on the hub's `ANFS`, filtered to
-  `anfs.<id>.>`, its inbox prefix `_INBOX.<host>` (the hub's NATS allows the device nothing
-  else). The unfiltered leaf recorder runs only for a hub not named in `ANFS_NATS_HUBS`. A host
-  can be a leaf in one join and the hub of another. Without the two keys nothing changes.
+- **A hub** stages each device's `ANFS` in a stream of its own, `ANFS_SRC_<device>` (no subjects;
+  `$JS.<device>.API` over the leaf connection, delivered under `$JS.S.<device>`, the only deliver
+  subjects the device may publish; asking for its spaces only; kept for the duplicate window),
+  and its `ANFS` sources each staging stream here, filtered to the device's spaces (a subject
+  transform `anfs.<id>.>` each). The second filter is the one that counts: a leaf may say any
+  original subject for a delivery, and a source's own filter is the leaf's to apply. A device
+  without spaces is not sourced; the sources are set at each ensure, a device no longer listed
+  dropped with its staging stream. The hub's recorder writes the devices' events into this
+  host's `.bus.jsonl`.
+- **A host that joined hubs** (`ANFS_NATS_HUBS`, `<hub>=<space id>,... ...`) runs a recorder per
+  joined hub and space: the durable `anfsd-recorder-<host>-<space id>` on the hub's `ANFS`,
+  filtered to `anfs.<id>.>`, its inbox prefix `_INBOX.<host>` (the hub's NATS allows the device
+  nothing else); its own events are found by id and skipped. The consumer lives on the hub, so
+  a device that slept catches up. A host can be a leaf in one join and the hub of another.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.
 - **Only this host's events act here**: dispatch and the report sink skip an event whose `host`

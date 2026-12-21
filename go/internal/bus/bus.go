@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,27 +59,54 @@ type StreamSettings struct {
 	MaxBytes  int64
 	DupWindow time.Duration
 	Replicas  int // 1 (tests may leave it 0)
-	// Sources are the JetStream domains (the leaves' host names) whose ANFS this host's ANFS
-	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 0.50.0). Each leaf's stream reaches it
-	// over the leaf node connection, through $JS.<domain>.API; the events keep their subjects and
-	// ids, so the hub holds every host's events once each.
+	// Sources are the JetStream domains (the devices' host names) whose ANFS this host's ANFS
+	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 0.50.0). Each device's stream reaches
+	// it over the leaf node connection, through $JS.<domain>.API; the events keep their subjects
+	// and ids, so the hub holds every device's shared events once each.
 	Sources []string
-	// SourceSpaces are the spaces a source's join shares (link.env's ANFS_NATS_SOURCE_SPACES): a
-	// domain named here is sourced for anfs.<id>.> of these only; one not named, whole
+	// SourceSpaces are the spaces each source's join shares (link.env's ANFS_NATS_SOURCE_SPACES).
+	// A source is sourced for anfs.<id>.> of these only; one with none is not sourced at all.
 	SourceSpaces map[string][]string
 }
 
-// SourcesOf is the stream's sources for these domains: ANFS in each, through its domain's API;
-// a domain with spaces only their subjects (a subject transform each, to itself: one source).
+// DeliverPrefix is the deliver subjects' prefix of a device's source ($JS.S.<domain>): the hub's
+// permissions let a device publish only its own source's deliveries (anfs-u8krt, proposal 8)
+func DeliverPrefix(domain string) string { return "$JS.S." + domain }
+
+// StagingPrefix names the hub's staging streams, one per device (StagingStream).
+const StagingPrefix = "ANFS_SRC_"
+
+// StagingStream is the hub's stream that sources one device's ANFS (anfs-u8krt): it has no
+// subjects of its own, and ANFS sources it locally, filtered to the device's spaces. A device
+// cannot be trusted to deliver only what its source's filter asks for (a leaf node may say any
+// original subject for a delivery), so the filter that counts is the second, local one.
+func StagingStream(domain string) string { return StagingPrefix + domain }
+
+// StagingSource is a staging stream's one source: the device's ANFS, through its domain's API,
+// delivered under DeliverPrefix, asking for its spaces only (a subject transform each, to itself)
+func StagingSource(domain string, spaces []string) *jetstream.StreamSource {
+	return &jetstream.StreamSource{Name: Stream, External: &jetstream.ExternalStream{
+		APIPrefix: "$JS." + domain + ".API", DeliverPrefix: DeliverPrefix(domain)}, SubjectTransforms: spaceTransforms(spaces)}
+}
+
+func spaceTransforms(spaces []string) []jetstream.SubjectTransformConfig {
+	var out []jetstream.SubjectTransformConfig
+	for _, id := range spaces {
+		f := SpaceFilter(id)
+		out = append(out, jetstream.SubjectTransformConfig{Source: f, Destination: f})
+	}
+	return out
+}
+
+// SourcesOf is ANFS's sources for these domains: each one's staging stream, on this server,
+// filtered to its spaces. A domain without spaces is left out: nothing is sourced whole.
 func SourcesOf(domains []string, spaces map[string][]string) []*jetstream.StreamSource {
 	var out []*jetstream.StreamSource
 	for _, d := range domains {
-		src := &jetstream.StreamSource{Name: Stream, External: &jetstream.ExternalStream{APIPrefix: "$JS." + d + ".API"}}
-		for _, id := range spaces[d] {
-			f := SpaceFilter(id)
-			src.SubjectTransforms = append(src.SubjectTransforms, jetstream.SubjectTransformConfig{Source: f, Destination: f})
+		if len(spaces[d]) == 0 {
+			continue
 		}
-		out = append(out, src)
+		out = append(out, &jetstream.StreamSource{Name: StagingStream(d), SubjectTransforms: spaceTransforms(spaces[d])})
 	}
 	return out
 }
@@ -227,8 +255,9 @@ func (b *Bus) NeedsEnsure() bool {
 }
 
 // EnsureStream creates ANFS, or updates its limits and sources to these (a source no longer listed
-// is dropped: the settings are the truth, as for the limits); ErrForeignStream (wrapped, naming
-// it) when another stream already holds anfs.>.
+// is dropped: the settings are the truth, as for the limits), with a staging stream per source
+// (StagingStream; one no longer listed is deleted); ErrForeignStream (wrapped, naming it) when
+// another stream already holds anfs.>.
 func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 	b.mu.Lock()
 	gen := b.gen
@@ -241,6 +270,36 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 	}
 	if err := names.Err(); err != nil && !errors.Is(err, jetstream.ErrEndOfData) {
 		return fmt.Errorf("listing streams: %w", err)
+	}
+	// the staging streams first: ANFS's sources name them. Kept for the duplicate window only
+	// (ANFS takes from them at once, on this server), so a re-sourced ANFS never gets an event
+	// older than its own duplicate window again
+	staged := map[string]bool{}
+	for _, d := range s.Sources {
+		if len(s.SourceSpaces[d]) == 0 {
+			continue
+		}
+		age := s.MaxAge
+		if s.DupWindow > 0 && (age == 0 || s.DupWindow < age) {
+			age = s.DupWindow
+		}
+		st := jetstream.StreamConfig{
+			Name:        StagingStream(d),
+			Description: "anfsd: " + d + "'s ANFS, staged for ANFS's filter by space (anfs-u8krt)",
+			Storage:     jetstream.FileStorage,
+			Retention:   jetstream.LimitsPolicy,
+			Discard:     jetstream.DiscardOld,
+			MaxAge:      age,
+			MaxBytes:    s.MaxBytes,
+			Duplicates:  age,
+			MaxMsgSize:  int32(MaxMsgSize),
+			Replicas:    max(s.Replicas, 1),
+			Sources:     []*jetstream.StreamSource{StagingSource(d, s.SourceSpaces[d])},
+		}
+		if _, err := b.js.CreateOrUpdateStream(ctx, st); err != nil {
+			return fmt.Errorf("stream %s: %w", st.Name, err)
+		}
+		staged[st.Name] = true
 	}
 	cfg := jetstream.StreamConfig{
 		Name:       Stream,
@@ -257,6 +316,22 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 	}
 	if _, err := b.js.CreateOrUpdateStream(ctx, cfg); err != nil {
 		return fmt.Errorf("stream %s: %w", Stream, err)
+	}
+	// a staging stream whose device is no longer sourced (its join revoked)
+	all := b.js.StreamNames(ctx)
+	var gone []string
+	for n := range all.Name() {
+		if strings.HasPrefix(n, StagingPrefix) && !staged[n] {
+			gone = append(gone, n)
+		}
+	}
+	if err := all.Err(); err != nil && !errors.Is(err, jetstream.ErrEndOfData) {
+		return fmt.Errorf("listing streams: %w", err)
+	}
+	for _, n := range gone {
+		if err := b.js.DeleteStream(ctx, n); err != nil && !errors.Is(err, jetstream.ErrStreamNotFound) {
+			return fmt.Errorf("stream %s: %w", n, err)
+		}
 	}
 	b.mu.Lock()
 	b.ensured = gen

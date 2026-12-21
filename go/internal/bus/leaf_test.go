@@ -11,9 +11,10 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// The two configs core/nats renders for spec 0.50.0's "several hosts, one bus" (lib/anfs.d/nats/
-// bus.sh), cut to what the link needs: a hub with a leaf node listener and a user per leaf host, a
-// leaf with one remote that never forwards anfs.> either way. Each in its own JetStream domain.
+// The two configs of spec 0.50.0's "several hosts, one bus", cut to what the link needs: a hub
+// with a leaf node listener, a leaf with one remote that never forwards anfs.> either way. Each in
+// its own JetStream domain. The link's own authentication is a device's nkey with its join's
+// permissions in core/nats (internal/recorder's TestJoinSpaces); here a plain fixture user.
 func hubConf(leafPort int) string {
 	return fmt.Sprintf(`server_name: anfs-hub
 jetstream { domain: hub }
@@ -83,10 +84,11 @@ func msgs(t *testing.T, b *Bus) uint64 {
 	return info.State.Msgs
 }
 
-// A hub's ANFS sources its leaf's ANFS across the leaf node connection: each host keeps its own
-// stream (and works alone), the hub holds both hosts' events once each, the leaf only its own; a
-// leaf that was down catches up when it is back; the leaf's recorder reads the hub's stream in
-// the hub's domain with a durable consumer on the hub.
+// A hub's ANFS sources its leaf's ANFS across the leaf node connection, for the join's space
+// only, delivered under the leaf's prefix: each host keeps its own stream (and works alone), the
+// hub holds both hosts' events once each, the leaf only its own; a leaf that was down catches up
+// when it is back; the leaf's reader reads the hub's stream in the hub's domain with a durable
+// consumer on the hub. A source without spaces is not sourced.
 func TestLeafSourcing(t *testing.T) {
 	lp := testnats.FreePort(t)
 	hub := testnats.StartConfig(t, hubConf(lp))
@@ -100,7 +102,8 @@ func TestLeafSourcing(t *testing.T) {
 		t.Fatal(err)
 	}
 	hset := set
-	hset.Sources = []string{"mbp2"}
+	hset.Sources = []string{"mbp2", "nospaces"}
+	hset.SourceSpaces = map[string][]string{"mbp2": {"tkj76y3nfx"}}
 	if err := hb.EnsureStream(ctx(t), hset); err != nil {
 		t.Fatal(err)
 	}
@@ -108,9 +111,22 @@ func TestLeafSourcing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(info.Config.Sources); n != 1 || info.Config.Sources[0].Name != Stream || info.Config.Sources[0].External == nil ||
-		info.Config.Sources[0].External.APIPrefix != "$JS.mbp2.API" {
+	if n := len(info.Config.Sources); n != 1 || info.Config.Sources[0].Name != StagingStream("mbp2") || info.Config.Sources[0].External != nil ||
+		len(info.Config.Sources[0].SubjectTransforms) != 1 || info.Config.Sources[0].SubjectTransforms[0].Source != "anfs.tkj76y3nfx.>" {
 		t.Fatalf("hub's sources: %+v", info.Config.Sources)
+	}
+	// the staging stream: the leaf's ANFS through its domain, under its deliver prefix
+	st, err := hb.js.Stream(ctx(t), StagingStream("mbp2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	si, _ := st.Info(ctx(t))
+	if src := si.Config.Sources; len(src) != 1 || src[0].Name != Stream || src[0].External == nil ||
+		src[0].External.APIPrefix != "$JS.mbp2.API" || src[0].External.DeliverPrefix != "$JS.S.mbp2" || len(si.Config.Subjects) != 0 {
+		t.Fatalf("staging stream: %+v", si.Config)
+	}
+	if _, err := hb.js.Stream(ctx(t), StagingStream("nospaces")); err == nil {
+		t.Error("a source without spaces was staged")
 	}
 
 	// one event on each host: the hub gathers both, the leaf keeps its own only (nothing on
@@ -145,7 +161,7 @@ func TestLeafSourcing(t *testing.T) {
 	lb3 := connect(t, leaf, "anfsd", "pw")
 	got := make(chan string, 16)
 	cctx := ctx(t)
-	cfg := jetstream.ConsumerConfig{Durable: "anfsd-recorder-mbp2", FilterSubject: "anfs.>",
+	cfg := jetstream.ConsumerConfig{Durable: "anfsd-recorder-mbp2-tkj76y3nfx", FilterSubject: "anfs.tkj76y3nfx.>",
 		DeliverPolicy: jetstream.DeliverAllPolicy, AckPolicy: jetstream.AckExplicitPolicy}
 	go lb3.ConsumeDomain(cctx, "hub", cfg, func(m jetstream.Msg) {
 		ev, err := cloudevent.Parse(m.Data())
@@ -175,5 +191,8 @@ func TestLeafSourcing(t *testing.T) {
 	}
 	if info, _ := hb.StreamInfo(ctx(t)); len(info.Config.Sources) != 0 {
 		t.Errorf("sources kept: %+v", info.Config.Sources)
+	}
+	if _, err := hb.js.Stream(ctx(t), StagingStream("mbp2")); err == nil {
+		t.Error("the staging stream of a source no longer named was kept")
 	}
 }

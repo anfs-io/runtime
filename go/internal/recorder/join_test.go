@@ -16,10 +16,12 @@ import (
 	"github.com/nats-io/nkeys"
 )
 
-// A device's join as core/nats renders it (lib/anfs.d/nats/bus.sh, from dvm's active joins): on
-// the hub the device is an nkey user that only a leaf node connection may use, its permissions
-// the join's spaces (anfs.<id>.>), its recorder's consumers (one per space, by name and filter),
-// the hub's sourcing of its stream and its own inboxes; the leaf's remote signs with the seed.
+// A device's join as core/nats renders it (lib/anfs.d/nats/bus.sh's anfs_bus_device_perms, from
+// dvm's active joins): on the hub the device is an nkey user that only a leaf node connection may
+// use, allowed its join's spaces and its own names only: its recorder's consumers (one per space,
+// by name and filter), the replies to the hub's API requests of its stream ($JSC.R.<device>: the
+// hub's js_api_reply_v2), its source's deliveries ($JS.S.<device>: bus.DeliverPrefix), the flow
+// control of its source and its own inboxes; the leaf's remote signs with the seed.
 const (
 	shared    = "aaaaaaaaa1" // the join's space
 	notShared = "bbbbbbbbb2" // a space of the hub's the join does not name
@@ -36,8 +38,8 @@ func joinHubConf(leafPort int, pub, leaf string, spaces []string) string {
 			`"$JS.ACK.ANFS.`+c+`.>"`)
 		subs = append(subs, `"anfs.`+id+`.>"`)
 	}
-	pubs = append(pubs, `"$JSC.R.>"`, `"$JS.S.>"`)
-	subs = append(subs, `"$JS.`+leaf+`.API.>"`, `"$JS.FC.>"`, `"_INBOX.`+leaf+`.>"`)
+	pubs = append(pubs, `"$JSC.R.`+leaf+`.>"`, `"`+bus.DeliverPrefix(leaf)+`.>"`)
+	subs = append(subs, `"$JS.`+leaf+`.API.>"`, `"$JS.FC.ANFS.JS_SRC_*.*"`, `"$JS.FC.`+leaf+`.>"`, `"_INBOX.`+leaf+`.>"`)
 	return fmt.Sprintf(`server_name: anfs-hub
 jetstream { domain: hub }
 authorization { users: [
@@ -48,6 +50,7 @@ authorization { users: [
   }}
 ] }
 leafnodes { listen: "127.0.0.1:%d" }
+feature_flags { js_api_reply_v2: true }
 `, pub, strings.Join(pubs, ", "), strings.Join(subs, ", "), leafPort)
 }
 
@@ -153,6 +156,16 @@ func TestJoinSpaces(t *testing.T) {
 		t.Fatalf("hub: %d, want 3 (its two, the leaf's shared one)", m)
 	}
 
+	// the hub's source of the leaf delivers under the leaf's own prefix, the only one the leaf may
+	// publish (the shared event above arrived under it)
+	hinfo, err := hb.StreamInfo(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := hinfo.Config.Sources; len(src) != 1 || src[0].Name != bus.StagingStream("third") {
+		t.Errorf("the hub's source of the leaf: %+v", src)
+	}
+
 	// the leaf records the hub's shared space only
 	dir := t.TempDir()
 	r := &Recorder{Events: dir, Logf: t.Logf}
@@ -189,7 +202,7 @@ func TestJoinSpaces(t *testing.T) {
 	for _, cfg := range []jetstream.ConsumerConfig{
 		{Durable: SpaceConsumer("third", notShared), FilterSubject: "anfs." + notShared + ".>"},
 		{Durable: SpaceConsumer("third", shared), FilterSubject: "anfs." + notShared + ".>"},
-		{Durable: HubConsumer("third"), FilterSubject: "anfs.>"},
+		{Durable: "anfsd-recorder-third", FilterSubject: "anfs.>"},
 	} {
 		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_, err := js.CreateOrUpdateConsumer(c, bus.Stream, cfg)
