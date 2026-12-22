@@ -49,7 +49,7 @@ const (
 	StatusUnenforced = "unenforced" // pi: no permission system
 	StatusPartial    = "partial"    // opencode, antigravity: no read/write split
 	StatusOff        = "off"        // valid, but the space's dispatcher: is none (02d)
-	// StatusUnavailable: the rule is valid, but this host lacks what it needs (its harness, or anfs
+	// StatusUnavailable: the rule is valid, but this machine lacks what it needs (its harness, or anfs
 	// work for a job:): not loaded, and not the rule's fault (anfs-f03d). Reason says what to install.
 	StatusUnavailable = "unavailable"
 )
@@ -168,7 +168,7 @@ type Rule struct {
 	Status   string
 	Reason   string   // why it is invalid, or unavailable
 	Warnings []string // said at load, not fatal
-	// missing is what this host lacks for the rule (a program not on anfsd's PATH): the rule is
+	// missing is what this machine lacks for the rule (a program not on anfsd's PATH): the rule is
 	// unavailable, not invalid
 	missing []string
 }
@@ -211,7 +211,7 @@ type Space struct {
 	Warnings []string
 }
 
-// Env is what validation needs of the host: HOME, the environment, and which programs exist.
+// Env is what validation needs of this machine: HOME, the environment, and which programs exist.
 type Env struct {
 	Home     string
 	Getenv   func(string) string

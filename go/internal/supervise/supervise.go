@@ -331,7 +331,7 @@ func (s *Supervisor) IsRunOf(spaceID, rule, actor string) bool {
 }
 
 // Full says whether a run of the role would have to wait beyond its queue: no free slot (the
-// role's or the host's), or others already waiting, and queue runs waiting.
+// role's or this machine's), or others already waiting, and queue runs waiting.
 func (s *Supervisor) Full(spaceID, role string, concurrency, queue int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

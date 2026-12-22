@@ -22,7 +22,7 @@ import (
 // Landing end to end in one process: a supervisor running the fake harness in jobs whose repos
 // are worktrees of real git repositories in a temp dir (the origins, as a source's live clone),
 // the lander performing with a fake ppm and a fake anfs (report close). No real harness, ppm or
-// remote; no test touches this host's sources.
+// remote; no test touches this machine's sources.
 
 const sid = "abcde23456"
 
@@ -635,7 +635,7 @@ func TestRestartMidStep(t *testing.T) {
 	}
 }
 
-// F6: an approval.given line appended to a spool, a run's (forged actor) or the host's, is a
+// F6: an approval.given line appended to a spool, a run's (forged actor) or this machine's, is a
 // record and nothing more: the run's is stamped with the run's actor and the claim; nothing merged
 func TestAnApprovalLineIsNotAnAnswer(t *testing.T) {
 	r := newRig(t)
@@ -647,7 +647,7 @@ func TestAnApprovalLineIsNotAnAnswer(t *testing.T) {
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
 	m := r.approval(rc.ID, "merge")
 	base := gitIn(t, kernel, "rev-parse", "main")
-	// the host's spool too, naming the real approval
+	// this machine's spool too, naming the real approval
 	line, _, _ := cloudevent.Line(cloudevent.New{Scope: sid, Type: "approval.given", Subject: m.ID, Actor: "shell:roberto",
 		Data: map[string]string{"step": "merge", "via": "cli"}}, time.Now())
 	cloudevent.AppendLine(r.events, sid, time.Now().UTC().Format("2006-01"), line)

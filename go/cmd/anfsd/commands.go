@@ -379,7 +379,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				case "disabled":
 					row.Result, row.Why = "disabled", "would submit, but the rule has enabled: false"
 				case space.StatusUnavailable:
-					row.Result, row.Why = "unavailable", "would submit, but not on this host: "+r.Reason
+					row.Result, row.Why = "unavailable", "would submit, but not on this machine: "+r.Reason
 				}
 			}
 			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "unavailable" || row.Result == "reject") {

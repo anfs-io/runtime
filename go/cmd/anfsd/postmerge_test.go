@@ -20,7 +20,7 @@ import (
 )
 
 // post_merge: end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
-// main in the host spool is a run of the suite (a script committed in the temp source) in a
+// main in the machine scope's spool is a run of the suite (a script committed in the temp source) in a
 // scratch checkout, then tests.passed in the space on the bus and the result in
 // ~/.local/state/anfsd/post-merge/anfs/kernel/<commit>/. anfsd rules --json shows the space's post_merge:.
 func TestRunPostMerge(t *testing.T) {

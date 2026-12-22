@@ -6,13 +6,13 @@ package supervise
 //   - the pause flag: a file (ANFSD_STATE_HOME/paused, one line: who paused and why). While it
 //     is there no run starts; what is queued waits. anfs agent pause writes it, resume removes
 //     it and sends SIGHUP (a reload wakes the scheduler). The circuit breaker writes it too.
-//   - the circuit breaker: BreakAfter runs failing in a row on this host (exit, timeout, spawn,
+//   - the circuit breaker: BreakAfter runs failing in a row on this machine (exit, timeout, spawn,
 //     job) pause dispatch. A completed run resets the count; so does a resume.
 //   - the budget per event: what every run of one event cost (retries and redispatches included:
 //     claude's --max-budget-usd counts only its own process) is summed; a run whose event has
 //     spent its rule's budget_usd is rejected (budget), and a run that starts gets only what is
 //     left as its --max-budget-usd.
-//   - the daily ceiling: the spend of the last 24 h on this host, plus what the working runs may
+//   - the daily ceiling: the spend of the last 24 h on this machine, plus what the working runs may
 //     still spend (their budget), plus what the next run may spend, stays under DailyUSD; else
 //     nothing starts until older spend rolls out of the window.
 //
@@ -74,7 +74,7 @@ func (s *Supervisor) Pause(by, why string) bool {
 	return true
 }
 
-// spent: what the event's runs cost; daySpent: the host's spend since t (s.mu held)
+// spent: what the event's runs cost; daySpent: this machine's spend since t (s.mu held)
 func (s *Supervisor) spent(event string) float64 {
 	var sum float64
 	for _, e := range s.ledger {
@@ -104,7 +104,7 @@ func (s *Supervisor) reserved() float64 {
 	return sum
 }
 
-// Spend is the host's spend in the last 24 h, what the working runs may still spend, and the
+// Spend is this machine's spend in the last 24 h, what the working runs may still spend, and the
 // ceiling (0: none): anfs bus status's dispatch row, through anfsd's log and run records.
 func (s *Supervisor) Spend() (day, reserved, ceiling float64) {
 	s.mu.Lock()
@@ -193,7 +193,7 @@ func (s *Supervisor) charge(r *Record) {
 	s.writeSpend()
 }
 
-// SpendState is dispatch.json: the host's spend in the last 24 h, what the working runs may still
+// SpendState is dispatch.json: this machine's spend in the last 24 h, what the working runs may still
 // spend, and the ceiling (0: none), as anfsd last counted them (anfs bus status's dispatch row)
 type SpendState struct {
 	DayUSD      float64 `json:"day_usd"`

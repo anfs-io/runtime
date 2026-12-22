@@ -321,7 +321,7 @@ func TestDecideDry(t *testing.T) {
 	}
 }
 
-// a rule this host lacks a program for (anfs work here) is unavailable: not loaded, counted and
+// a rule this machine lacks a program for (anfs work here) is unavailable: not loaded, counted and
 // logged apart from invalid ones, and anfsd match still says what it would do (anfs-f03d)
 func TestUnavailableRule(t *testing.T) {
 	f := testfake.New(t)

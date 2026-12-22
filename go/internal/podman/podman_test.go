@@ -29,7 +29,7 @@ func fixture(t *testing.T) []byte {
 	return b
 }
 
-// every event in the host scope, in order
+// every event in the machine scope, in order
 func spooled(t *testing.T, events string) []cloudevent.Event {
 	t.Helper()
 	files, _ := filepath.Glob(filepath.Join(events, "host", "*.jsonl"))
@@ -83,7 +83,7 @@ func brief(e cloudevent.Event) string {
 	return e.Short() + " " + e.Subject + " " + strings.Join(d, " ")
 }
 
-// Each kept status is one valid line of the host scope with its type, subject and data; the
+// Each kept status is one valid line of the machine scope with its type, subject and data; the
 // rest (exec, exec_died, attach, init, sync, cleanup) none; a health check only when it changes
 func TestRecordedLines(t *testing.T) {
 	w, _ := watcher(t)

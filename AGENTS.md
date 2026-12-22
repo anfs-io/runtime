@@ -69,7 +69,7 @@ go/internal/notify           the consumer anfsd-notify: the events a space's not
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
                              per joined hub also anfsd-recorder-<host>-<space> on its ANFS (RunJoin)
-go/internal/podman           podman events -> container.*, pod.* in the host scope: kept statuses, health
+go/internal/podman           podman events -> container.*, pod.* in the machine scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
                              (testdata/events.jsonl: recorded on a Mac, podman 6.1.1)
