@@ -4,7 +4,7 @@ package supervise
 // scheduler before every start, so they hold runs back without dropping them:
 //
 //   - the pause flag: a file (ANFSD_STATE_HOME/paused, one line: who paused and why). While it
-//     is there no run starts; what is queued waits. anfs agent pause writes it, resume removes
+//     is there no run starts; what is queued waits. agm pause writes it, resume removes
 //     it and sends SIGHUP (a reload wakes the scheduler). The circuit breaker writes it too.
 //   - the circuit breaker: BreakAfter runs failing in a row on this machine (exit, timeout, spawn,
 //     job) pause dispatch. A completed run resets the count; so does a resume.
@@ -36,6 +36,10 @@ import (
 
 // Day is the daily ceiling's window.
 const Day = 24 * time.Hour
+
+// OtherSpendCheck is how often a scheduler held by the ceiling looks again when OtherSpend counts
+// (that spend's age is not the ledger's)
+var OtherSpendCheck = 10 * time.Minute
 
 type spend struct {
 	at    time.Time
@@ -87,6 +91,9 @@ func (s *Supervisor) spent(event string) float64 {
 
 func (s *Supervisor) daySpent(t time.Time) float64 {
 	var sum float64
+	if s.OtherSpend != nil {
+		sum = s.OtherSpend(t)
+	}
 	for _, e := range s.ledger {
 		if !e.at.Before(t) {
 			sum += e.usd
@@ -160,10 +167,19 @@ func (s *Supervisor) wakeWhenSpendAges() {
 			oldest = e.at
 		}
 	}
-	if oldest.IsZero() || s.ceilingTimer != nil {
+	if s.ceilingTimer != nil {
 		return
 	}
-	s.ceilingTimer = time.AfterFunc(time.Until(oldest.Add(Day))+time.Second, func() {
+	wait := time.Until(oldest.Add(Day)) + time.Second
+	switch {
+	case !oldest.IsZero() && (s.OtherSpend == nil || wait < OtherSpendCheck):
+	case s.OtherSpend != nil:
+		// the long-running agents' spend ages out of the window too: look again in a while
+		wait = OtherSpendCheck
+	default:
+		return
+	}
+	s.ceilingTimer = time.AfterFunc(wait, func() {
 		s.mu.Lock()
 		s.ceilingTimer = nil
 		s.mu.Unlock()
@@ -236,7 +252,7 @@ func (s *Supervisor) breaker(r *Record, state, reason string) {
 	n := s.fails
 	s.mu.Unlock()
 	if n >= s.BreakAfter {
-		if s.Pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); anfs agent resume", n, r.ID, r.Rule, reason)) {
+		if s.Pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm resume", n, r.ID, r.Rule, reason)) {
 			s.mu.Lock()
 			s.fails = 0
 			s.mu.Unlock()

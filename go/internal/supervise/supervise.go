@@ -60,8 +60,12 @@ type Supervisor struct {
 	PauseFile string
 	// SpendFile is where the spend is written for anfs bus status (guard.go, writeSpend:
 	// $ANFSD_STATE_HOME/dispatch.json; "" none)
-	SpendFile  string
-	DailyUSD   float64
+	SpendFile string
+	DailyUSD  float64
+	// OtherSpend is what else this machine spent since a time, counted in the daily ceiling with
+	// the runs' (the long-running agents', internal/resident); nil: nothing. Called with s.mu held:
+	// it must not call back into the Supervisor
+	OtherSpend func(since time.Time) float64
 	BreakAfter int
 	// Units is how a run is started: "" (a process group, as on macOS) or UnitsSystemd (a
 	// transient systemd --user unit, units.go); SystemdRun and Systemctl are the programs
@@ -280,7 +284,7 @@ func (s *Supervisor) Seen(spaceID, rule, eventID string) bool {
 }
 
 // Handled says whether the rule has a run for the event that is not rejected for queue or rate
-// (02d): an unhandled event is what anfs agent redispatch takes.
+// (02d): an unhandled event is what agm redispatch takes.
 func (s *Supervisor) Handled(spaceID, rule, eventID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

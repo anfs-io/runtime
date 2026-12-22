@@ -8,7 +8,7 @@
 // never overtakes an earlier one (02d). One record per rule and event id: a redelivery finds it
 // and is acked. The message is acked only once the record is written.
 //
-// anfs agent redispatch (02d) leaves a request in ~/.local/state/anfsd/redispatch/: read at start
+// agm redispatch (02d) leaves a request in ~/.local/state/anfsd/redispatch/: read at start
 // and after each reload (SIGHUP), it submits a run skipping stale, rate and loop.
 //
 // The rules are read at start, on SIGHUP (anfs bus reload) and on a source.updated event, which
@@ -58,7 +58,7 @@ type Dispatcher struct {
 	Load func(ctx context.Context) ([]*space.Space, error)
 	Logf func(string, ...any)
 	Now  func() time.Time
-	// RedispatchDir holds anfs agent redispatch's requests (empty: none are read)
+	// RedispatchDir holds agm redispatch's requests (empty: none are read)
 	RedispatchDir string
 	// Loaded is told the spaces after each load (04: the lander compares their approvals: with
 	// the policy in force); nil in anfsd match

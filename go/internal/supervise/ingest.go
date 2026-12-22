@@ -291,7 +291,7 @@ func tailIDs(path string) map[string]bool {
 	return ids
 }
 
-// Pending is how many bytes of a run's spool are past its cursors (anfs agent show says them)
+// Pending is how many bytes of a run's spool are past its cursors (agm run show says them)
 func (s Store) Pending(id string) int64 {
 	sp, err := spool.Open(s.SpoolDir(id), s.RunDir(id), func(string, ...any) {})
 	if err != nil {

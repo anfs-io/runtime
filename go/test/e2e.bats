@@ -11,7 +11,7 @@
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
-# with ANFS_CORE_LIB, the kernel's anfs agent ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
+# with ANFS_CORE_LIB, the kernel's agm run ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
 # host's /usr/bin/podman is never run; the only anfs on its PATH is the fake one and every one says ANFS_NOTIFY=off, so
 # the notify sink never runs a real notifier. Skipped, saying so, when nats-server or the nats CLI is not
@@ -254,7 +254,7 @@ YML
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
   # the trigger's trace context reached the run (anfs-f03d)
   grep -q '^TRACEPARENT=00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01$' "$BATS_TEST_TMPDIR"/log/claude.*/env
-  # anfs agent (the kernel's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
+  # agm (the kernel's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
   # record: ls, show, logs (rendered by this anfsd)
   [[ -n "${ANFS_CORE_LIB:-}" ]] || return 0
   local core="${ANFS_CORE_LIB%/distro/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
@@ -265,7 +265,7 @@ YML
   printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$sys/yq"; ln -s "$(command -v bash)" "$sys/bash"; ln -s "$(command -v perl)" "$sys/perl"
   id=$(basename "$(ls -d "$HOME"/.local/state/anfsd/runs/*/ | head -1)")
-  agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/anfsd/home/.local/bin/anfs-agent" "$@" </dev/null; }
+  agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/agm/home/.local/bin/agm" run "$@" </dev/null; }
   run agents ls --all
   [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*maintainer*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
   run agents show "${id: -8}"

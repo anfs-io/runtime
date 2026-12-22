@@ -83,8 +83,8 @@ full`). Held runs leave hold oldest first when the queue has room and the rule's
 start (one timer per rule while it holds runs), survive a restart (they are records), and are
 checked against `stale` again when they would start. `rate:` counts runs as they enter the queue.
 **Spend and the kill switches** (anfs-f03d; `supervise/guard.go`), checked by the scheduler before
-every start: the pause flag (`~/.local/state/anfsd/paused`, its first line who and why; `anfs
-agents pause|resume`), which the breaker also writes after `ANFSD_BREAKER` (3) runs failing in a
+every start: the pause flag (`~/.local/state/anfsd/paused`, its first line who and why; `agm
+pause|resume`), which the breaker also writes after `ANFSD_BREAKER` (3) runs failing in a
 row; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
 nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
 its role's `budget_usd` is rejected `budget`, a run that starts gets the rest as
@@ -96,9 +96,28 @@ a program for (its harness, `anfs work`) is `unavailable`, not `invalid`. The tr
 `traceparent`/`tracestate` reach the run as `TRACEPARENT`/`TRACESTATE`. With
 `ANFSD_RUN_UNITS=systemd` (Linux) each run is a transient unit, `systemd-run --user --wait
 --unit=anfs-run-<run id>.service` (`supervise/units.go`): one cgroup killed as a whole by a timeout
-or `anfs agent stop` (`systemctl --user kill`).
+or `agm run stop` (`systemctl --user kill`).
 
-An event rejected for `queue` or `rate` is unhandled; `anfs agent redispatch` leaves a request in
+**A space's long-running agents** (anfs-1msga; `internal/resident`): a space's `agents:` entry
+with `run: always` (the entry's, or its `agent:` definition's) is agm's to declare and anfsd's to
+keep running. `agm status --json` (`ANFSD_AGM`, agm) lists them, at start and on each SIGHUP (`agm
+up` and `agm down` send one). Each has a directory, `~/.local/state/anfsd/agents/<space id>/<role>/`:
+agm's `up` and `down` markers, anfsd's `state.json` (state, pid, restarts, reason, `spent_usd`,
+since, updated: what `agm status` shows), agm's `agent.json`, the harness adapter's `spend.jsonl`
+(`{"time":"<UTC>","usd":0.12}` a line) and `out.log`. Nothing starts without `agm up`. anfsd runs
+`agm __exec <space>/<role>` in a session of its own (setsid), its environment the runs' allow-list
+plus `AGM_AGENT_DIR`, `ANFS_AS`, `ANFS_ACTOR=agent:<role>` and `ANFS_SPACE_ID` (never `ANFS_RUN`),
+and on a tick (`ANFSD_AGENTS_TICK`, 10s) holds it to: `ANFSD_AGENTS=off` and the space's
+`dispatcher: none` (`off`); an invalid role (`invalid`); the pause flag (`paused`: stopped until
+`agm resume`); its `budget_usd` over the last 24 h of `spend.jsonl`, and the daily ceiling, which
+counts that spend with the runs' (`budget`). One that ends starts again after a backoff (2 s,
+doubling, at most a minute); five ends in ten minutes leave it `crashed` until `agm up` again.
+Stopping is SIGTERM to its session, SIGKILL after 10 s. anfsd stopping leaves the agents running:
+its next start adopts each whose pid still runs and started when `state.json` says. A rule may not
+`wake:` a `run: always` role (its definition's `wake:` types reach it, through agm), and a role
+with only `agent:` needs a `harness:` on the rule that wakes it.
+
+An event rejected for `queue` or `rate` is unhandled; `agm redispatch` leaves a request in
 `~/.local/state/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
 
 **Landing** (agents/04): a rule may say which steps follow a run that ends with commits,
@@ -118,9 +137,9 @@ under it; push: `git -C <origin> push origin main:main`), emits `approval.done` 
 skipped (`run.completed`, data `landed`). When the trigger is a report, `anfs report close` runs
 after install (after merge when install is skipped or not in `land:`; never after push).
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
-branch moved, main diverged, the job gone, the run stopped (`anfs agent stop`), a newer policy.
+branch moved, main diverged, the job gone, the run stopped (`agm run stop`), a newer policy.
 
-**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed and not-a-bug close the report (`anfs report close <id> --reason <verdict>: <reason>`, as anfsd, with `--commit` and `--source` when the reason names a commit on the main of a source among the job's repos); needs-decision, a `verify:` that failed again, a close that failed, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run), `closed` or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `report`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `anfs agent redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed and not-a-bug close the report (`anfs report close <id> --reason <verdict>: <reason>`, as anfsd, with `--commit` and `--source` when the reason names a commit on the main of a source among the job's repos); needs-decision, a `verify:` that failed again, a close that failed, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run), `closed` or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `report`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
 **Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
 `person`), but what is in force is the policy the person last accepted
@@ -145,7 +164,7 @@ ID --space-path P]` records a request for a job worked in by hand (the person's)
 was asked from (the kernel passes the space at `.`; its coordinator hears the outcome), else the machine
 scope. Unhandled dispatch work (a run rejected for
 stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed through the same path
-(`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agent redispatch`; a run
+(`inbox.dismissed`; a held run is canceled), or redispatched (`agm redispatch`; a run
 held for the rate is released from that hold).
 
 **The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
@@ -214,10 +233,10 @@ anfsd run          ship, record, dispatch, supervise, land, notify, follow podma
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
                    reload); SIGUSR1 reads the inbox's answers (anfs inbox)
 anfsd ship --once  ship what is pending, then exit
-anfsd rules [--json] [space.yml...]       the rules and their status (anfs agent rules)
+anfsd rules [--json] [space.yml...]       the rules and their status (agm rules)
 anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --event FILE
-                   what the rules would do with that event, starting nothing (anfs agent match)
-anfsd render HARNESS                      a run's output as text (anfs agent logs)
+                   what the rules would do with that event, starting nothing (agm match)
+anfsd render HARNESS                      a run's output as text (agm run logs)
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
                    a spool file's scope and month too; exit 1 on an invalid line (anfs event validate)
 anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]

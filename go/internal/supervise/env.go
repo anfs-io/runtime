@@ -98,3 +98,8 @@ func Passed(env []string, harness string) []string {
 	sort.Strings(out)
 	return out
 }
+
+// RunEnv is the part of env (anfsd's environment; nil: os.Environ) a process of the harness gets:
+// the allow-list above, the harness's credentials, no ANFSD_* and none of anfsd's own ANFS_*
+// (internal/resident starts a long-running agent with it)
+func RunEnv(env []string, harness string) []string { return runEnv(env, harness) }

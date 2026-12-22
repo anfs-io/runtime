@@ -13,7 +13,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/space"
 )
 
-// Request is one anfs agent redispatch request: <state>/anfsd/redispatch/<uuid>.json.
+// Request is one agm redispatch request: <state>/anfsd/redispatch/<uuid>.json.
 type Request struct {
 	Event string `json:"event"` // the event's line, as in the log
 	Rule  string `json:"rule"`  // one rule's name, or "" for every rule that matches

@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -298,4 +300,129 @@ func TestNotifyOnAndOff(t *testing.T) {
 			t.Errorf("log:\n%s", stderr.String())
 		}
 	}
+}
+
+// anfsd run supervises a space's long-running agents (anfs-1msga): agm status --json lists them,
+// agm up's marker starts one (agm __exec <space>/<role>), agm down's and a SIGHUP stop it, and
+// anfsd stopping leaves it running (its next start adopts it)
+func TestRunSupervisesAgents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a daemon")
+	}
+	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+	h := home(t, srv, "pw")
+	os.MkdirAll(filepath.Join(h, ".config/anfsd"), 0o755)
+	os.WriteFile(filepath.Join(h, ".config/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\nANFSD_AGENTS_TICK=1s\n"), 0o644)
+	f, e := env(t, h)
+	ctl := filepath.Join(filepath.Dir(h), "ctl")
+	os.WriteFile(filepath.Join(f.Ctl, "agm.json"), []byte(`[{"space":"anfs","space_id":"abcde23456","role":"coordinator","harness":"claude","session":"interactive","budget_usd":""}]`), 0o644)
+	os.WriteFile(filepath.Join(f.Bin, "agm"), []byte(`#!/bin/sh
+c="$(dirname "$HOME")/ctl"
+case "$1" in
+status) cat "$c/agm.json"; exit 0 ;;
+__exec) echo "$$ $2 $ANFS_ACTOR" >> "$c/agm-starts"; trap 'exit 0' TERM; while :; do sleep 0.1; done ;;
+esac
+exit 64
+`), 0o755)
+	d := filepath.Join(h, ".local/state/anfsd/agents/abcde23456/coordinator")
+	os.MkdirAll(d, 0o700)
+	os.WriteFile(filepath.Join(d, "up"), []byte("up 2026-12-23T00:00:00Z by shell:t\n"), 0o600)
+	var pids []int
+	t.Cleanup(func() {
+		for _, p := range pids {
+			syscall.Kill(-p, syscall.SIGKILL)
+		}
+	})
+	state := func() string { b, _ := os.ReadFile(filepath.Join(d, "state.json")); return string(b) }
+	wait := func(cmd *exec.Cmd, stderr *syncBuf, want string) {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for !strings.Contains(state(), want) {
+			if time.Now().After(deadline) {
+				cmd.Process.Kill()
+				t.Fatalf("state.json %s, want %s; stderr:\n%s", state(), want, stderr.String())
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	bin := build(t)
+	daemon := func() (*exec.Cmd, *syncBuf) {
+		cmd := exec.Command(bin, "run")
+		cmd.Env = e
+		stderr := &syncBuf{}
+		cmd.Stderr = stderr
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd, stderr
+	}
+	cmd, stderr := daemon()
+	wait(cmd, stderr, `"state": "running"`)
+	b, _ := os.ReadFile(filepath.Join(ctl, "agm-starts"))
+	var pid int
+	var spec, actor string
+	fmt.Sscan(string(b), &pid, &spec, &actor)
+	pids = append(pids, pid)
+	if spec != "anfs/coordinator" || actor != "agent:coordinator" || syscall.Kill(pid, 0) != nil {
+		t.Fatalf("started %q", b)
+	}
+	// agm down: the marker and a SIGHUP
+	os.Remove(filepath.Join(d, "up"))
+	os.WriteFile(filepath.Join(d, "down"), []byte("down 2026-12-23T00:00:01Z by shell:t\n"), 0o600)
+	cmd.Process.Signal(syscall.SIGHUP)
+	wait(cmd, stderr, `"state": "down"`)
+	deadline := time.Now().Add(5 * time.Second)
+	for syscall.Kill(pid, 0) == nil && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if syscall.Kill(pid, 0) == nil {
+		t.Error("down: still running")
+	}
+	// agm up again; anfsd stops and leaves it, the next anfsd adopts it
+	os.Remove(filepath.Join(d, "down"))
+	os.WriteFile(filepath.Join(d, "up"), []byte("up 2026-12-23T00:00:02Z by shell:t\n"), 0o600)
+	cmd.Process.Signal(syscall.SIGHUP)
+	wait(cmd, stderr, `"state": "running"`)
+	b, _ = os.ReadFile(filepath.Join(ctl, "agm-starts"))
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	fmt.Sscan(lines[len(lines)-1], &pid)
+	pids = append(pids, pid)
+	cmd.Process.Signal(syscall.SIGTERM)
+	cmd.Wait()
+	if syscall.Kill(pid, 0) != nil {
+		t.Fatalf("anfsd stopped its agent; stderr:\n%s", stderr.String())
+	}
+	cmd, stderr = daemon()
+	deadline = time.Now().Add(15 * time.Second)
+	for !strings.Contains(stderr.String(), "adopted (pid "+strconv.Itoa(pid)+")") {
+		if time.Now().After(deadline) {
+			cmd.Process.Kill()
+			t.Fatalf("not adopted; stderr:\n%s", stderr.String())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if b, _ := os.ReadFile(filepath.Join(ctl, "agm-starts")); strings.Count(string(b), "\n") != 2 {
+		t.Errorf("starts %q", b)
+	}
+	cmd.Process.Signal(syscall.SIGTERM)
+	cmd.Wait()
+}
+
+// syncBuf is a daemon's stderr, read while it writes
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }

@@ -667,7 +667,7 @@ func (l *Lander) fail(a *Approval, reason, detail string) {
 func (l *Lander) check(a *Approval) (string, string) {
 	if a.Run != "" {
 		if by, ok := l.RunStore.Canceled(a.Run); ok {
-			return "canceled", "anfs agent stop by " + by
+			return "canceled", "agm run stop by " + by
 		}
 	}
 	switch a.Step {

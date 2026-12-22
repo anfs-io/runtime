@@ -3,7 +3,7 @@
 // <space path>/<role>) and rules: (which event wakes which role; dispatch: and its as: before
 // anfs-hgiui, read with a warning while a space has no rules:; a rule with notify: and no wake:
 // is a notification, NotifyRules: notify.go). One parser, used by anfsd's
-// dispatcher and by `anfsd rules` (the kernel's `anfs agent rules` reads its --json), so what is
+// dispatcher and by `anfsd rules` (the kernel's `agm rules` reads its --json), so what is
 // refused is refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other
@@ -97,8 +97,27 @@ type Role struct {
 	// Tools and DisallowedTools are tools: and disallowed_tools: (anfs-f03d): nil when not given
 	Tools           []string `json:"tools,omitempty"`
 	DisallowedTools []string `json:"disallowed_tools,omitempty"`
-	err             error
+	// Agent, Run and Session are agm's (anfs-1msga): the agent definition the role is (an agents/
+	// catalog entry, <org>/<name>), whether it is woken per event (event, the default: rules:'
+	// wake:) or runs always (a long-running agent, agm up; anfsd supervises it, internal/resident),
+	// and how it runs (interactive, in a session host's terminal, or headless). Run and Session are
+	// empty when the entry does not say: its definition's then (agm resolves it)
+	Agent   string `json:"agent,omitempty"`
+	Run     string `json:"run,omitempty"`
+	Session string `json:"session,omitempty"`
+	err     error
 }
+
+// Err is why the role is invalid (nil: valid).
+func (r *Role) Err() error { return r.err }
+
+// What a role's run: and session: may be (anfs-1msga).
+const (
+	RunEvent           = "event"
+	RunAlways          = "always"
+	SessionInteractive = "interactive"
+	SessionHeadless    = "headless"
+)
 
 // On is what an event must be for a rule to act on it.
 type On struct {
@@ -237,6 +256,7 @@ var (
 	idRE       = regexp.MustCompile(`^[a-z0-9]{10}$`)
 	ruleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	roleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+	agentRE    = regexp.MustCompile(`^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$`)
 	rateRE     = regexp.MustCompile(`^([0-9]+)/(s|m|h|d)$`)
 	repoRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	// a source's id, <org>/<label> (anfs/kernel): two names, as anfs's gitsrc_id_ok
@@ -434,6 +454,9 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 			BudgetUSD   *float64  `yaml:"budget_usd"`
 			Tools       *[]string `yaml:"tools"`
 			Disallowed  *[]string `yaml:"disallowed_tools"`
+			Agent       string    `yaml:"agent"`
+			Run         string    `yaml:"run"`
+			Session     string    `yaml:"session"`
 		}
 		r := &Role{Name: name, Concurrency: 1, Queue: DefaultQueue}
 		s.Roles[name] = r
@@ -446,6 +469,7 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 			continue
 		}
 		r.Harness, r.Model = raw.Harness, raw.Model
+		r.Agent, r.Run, r.Session = raw.Agent, raw.Run, raw.Session
 		if raw.Concurrency != nil {
 			r.Concurrency = *raw.Concurrency
 		}
@@ -462,9 +486,17 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 		switch {
 		case terr != nil:
 			r.err = fmt.Errorf("agents.%s: %v", name, terr)
-		case r.Harness == "":
-			r.err = fmt.Errorf("agents.%s: harness: is required (%s)", name, harnessList())
-		case Harnesses[r.Harness] == "":
+		case r.Agent != "" && !agentRE.MatchString(r.Agent):
+			r.err = fmt.Errorf("agents.%s: agent %q is an agent definition, <org>/<name> or <name> (agm ls)", name, r.Agent)
+		case r.Run != "" && r.Run != RunEvent && r.Run != RunAlways:
+			r.err = fmt.Errorf("agents.%s: run %q is event or always", name, r.Run)
+		case r.Session != "" && r.Session != SessionInteractive && r.Session != SessionHeadless:
+			r.err = fmt.Errorf("agents.%s: session %q is interactive or headless", name, r.Session)
+		case r.Harness == "" && r.Agent == "":
+			// an agent definition names its harness (agm resolves it); without one the role must
+			r.err = fmt.Errorf("agents.%s: harness: is required (%s), or agent: a definition that names it", name, harnessList())
+		case r.Harness != "" && r.Run != RunAlways && Harnesses[r.Harness] == "":
+			// a long-running agent's harness is agm's (its harness packages), not a rule's
 			r.err = fmt.Errorf("agents.%s: harness %q is not one of %s", name, r.Harness, harnessList())
 		case r.Concurrency < 1:
 			r.err = fmt.Errorf("agents.%s: concurrency is at least 1", name)
@@ -654,6 +686,9 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 	if role.err != nil {
 		return role.err
 	}
+	if role.Run == RunAlways {
+		return fmt.Errorf("%s: %s runs always (agm up): its agent's wake: types reach it, not a rule (a role of its own for a rule)", field, want)
+	}
 	r.As, r.Role = want, role
 	r.Harness, r.Model, r.BudgetUSD = role.Harness, role.Model, role.BudgetUSD
 	if raw.Harness != "" {
@@ -661,6 +696,9 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 			return fmt.Errorf("harness %q is not one of %s", raw.Harness, harnessList())
 		}
 		r.Harness = raw.Harness
+	}
+	if r.Harness == "" {
+		return fmt.Errorf("%s: %s has no harness: (its agent: definition's is agm's): give the role or the rule one (%s)", field, want, harnessList())
 	}
 	if err := env.lookPath(Harnesses[r.Harness]); err != nil {
 		r.missing = append(r.missing, fmt.Sprintf("harness %s: %s is not on anfsd's PATH", r.Harness, Harnesses[r.Harness]))

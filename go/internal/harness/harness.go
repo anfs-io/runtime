@@ -28,7 +28,7 @@ var Denied = []string{
 	"wsm install", "wsm remove",
 	"anfs report close", "anfs report reopen",
 	"gh", "sudo", "launchctl", "systemctl",
-	"anfs bus", "anfs agent", "anfs inbox",
+	"anfs bus", "agm", "anfs inbox",
 	"anfs source add", "anfs source remove", "anfs source set",
 	"anfs organization add", "anfs organization remove", "anfs organization set",
 }
@@ -162,7 +162,7 @@ func Cut(s string, n int) string {
 	return s
 }
 
-// Render turns a run's output into text for a person (anfs agent logs): claude's stream-json,
+// Render turns a run's output into text for a person (agm run logs): claude's stream-json,
 // opencode's and pi's JSON events; anything that is not JSON as it is.
 func Render(harness string, line []byte) string {
 	line = bytes.TrimSpace(line)

@@ -732,3 +732,43 @@ func TestRules(t *testing.T) {
 		}
 	}
 }
+
+// agm's keys (anfs-1msga): agent:, run:, session:; a long-running role is agm's, not a rule's
+func TestAgmRoleKeys(t *testing.T) {
+	y := `id: abcde23456
+agents:
+  coordinator: {agent: anfs/coordinator, run: always, session: interactive}
+  helper: {agent: helper, run: always, session: headless, harness: some-harness, budget_usd: 2}
+  def: {agent: reviewer}
+  m: {harness: claude, run: event}
+  bad-run: {harness: claude, run: sometimes}
+  bad-session: {harness: claude, session: tty}
+  bad-agent: {agent: "a/b/c"}
+  none: {model: x}
+rules:
+  - {name: r, on: {type: x.y}, wake: m, prompt: x}
+  - {name: c, on: {type: x.y}, wake: coordinator, prompt: x}
+  - {name: d, on: {type: x.y}, wake: def, prompt: x}
+  - {name: e, on: {type: x.y}, wake: def, harness: claude, prompt: x}
+`
+	s := Parse([]byte(y), "anfs", "/sp", env(t))
+	c := s.Roles["coordinator"]
+	if c.Err() != nil || c.Agent != "anfs/coordinator" || c.Run != RunAlways || c.Session != SessionInteractive || c.Harness != "" {
+		t.Errorf("coordinator %+v %v", c, c.Err())
+	}
+	if h := s.Roles["helper"]; h.Err() != nil || h.Harness != "some-harness" || h.BudgetUSD != 2 {
+		t.Errorf("helper %+v %v", h, h.Err())
+	}
+	for name, want := range map[string]string{"bad-run": "event or always", "bad-session": "interactive or headless", "bad-agent": "agent definition", "none": "harness: is required"} {
+		if err := s.Roles[name].Err(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+	got := map[string]string{}
+	for _, r := range s.Rules {
+		got[r.Name] = r.Status + " " + r.Reason
+	}
+	if !strings.HasPrefix(got["r"], StatusOK) || !strings.Contains(got["c"], "runs always") || !strings.Contains(got["d"], "has no harness") || !strings.HasPrefix(got["e"], StatusOK) {
+		t.Errorf("%q", got)
+	}
+}

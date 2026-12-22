@@ -7,6 +7,20 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **A space's long-running agents** (anfs-1msga, agm): anfsd starts, supervises and stops the
+  `agents:` entries with `run: always` that agm declares (`internal/resident`): listed by `agm
+  status --json` (`ANFSD_AGM`) at start and on SIGHUP; started by `agm up`'s marker as `agm __exec
+  <space>/<role>` (setsid, the runs' env allow-list plus `AGM_AGENT_DIR`, `ANFS_AS`,
+  `ANFS_ACTOR=agent:<role>`, `ANFS_SPACE_ID`); stopped by `agm down`'s, the pause flag, its
+  `budget_usd` over 24 h of `spend.jsonl`, the daily ceiling (which counts that spend:
+  `Supervisor.OtherSpend`), `ANFSD_AGENTS=off` and `dispatcher: none`; a backoff between ends,
+  `crashed` after five in ten minutes until `agm up`; adopted after anfsd restarts. State in
+  `~/.local/state/anfsd/agents/<space id>/<role>/state.json`. New settings `ANFSD_AGENTS` (on),
+  `ANFSD_AGENTS_TICK` (10s), `ANFSD_AGM` (agm). `agents:` takes `agent:`, `run: event|always` and
+  `session: interactive|headless`; `harness:` is optional with `agent:`; a rule may not wake a
+  `run: always` role. `anfs agent` is `agm` everywhere (`Denied` denies `agm` to a run; the e2e
+  test runs `agm run`).
+
 - **The machine scope is `machine` on the wire; `report.created`** (anfs-2l8z9, events 0.51.0,
   vendored in `internal/cloudevent/testdata/spec/`): anfsd writes `/anfs/machine` into
   `events/machine/`, publishes `anfs.machine.<type>`, keys cursors `machine/<YYYY-MM>.jsonl`, and

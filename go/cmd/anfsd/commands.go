@@ -99,7 +99,7 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 	return out, nil
 }
 
-// ruleRow is a rule as --json gives it (anfs agent rules reads it)
+// ruleRow is a rule as --json gives it (agm rules reads it)
 type ruleRow struct {
 	Rule     string   `json:"rule"`
 	Status   string   `json:"status"`

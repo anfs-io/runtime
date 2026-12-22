@@ -38,8 +38,11 @@ type Paths struct {
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
-	// Paused is dispatch's pause flag (anfs agent pause; the breaker): no run starts while it is
-	Paused       string // $XDG_STATE_HOME/anfsd/paused
+	// Paused is dispatch's pause flag (agm pause; the breaker): no run starts while it is
+	Paused string // $XDG_STATE_HOME/anfsd/paused
+	// Agents is the long-running agents' state (agm's contract): <space id>/<role>/, each with
+	// agm's up and down markers, anfsd's state.json, agm's agent.json, spend.jsonl and out.log
+	Agents       string // $XDG_STATE_HOME/anfsd/agents
 	Sources      string
 	PpmInstalled string
 }
@@ -68,6 +71,12 @@ type Settings struct {
 	DailyUSD   float64
 	BreakAfter int
 	RunUnits   string
+	// The long-running agents (agm up; internal/resident): ANFSD_AGENTS (on; off: none starts, and
+	// those running stop), the supervision's tick (ANFSD_AGENTS_TICK, 10s) and the agm program
+	// (ANFSD_AGM, agm)
+	Agents     bool
+	AgentsTick time.Duration
+	Agm        string
 }
 
 // Nats is how anfsd connects: the URL from anfs/nats's port file, the anfsd user and its password.
@@ -166,6 +175,9 @@ func Defaults() Settings {
 		DailyUSD:       20,
 		BreakAfter:     3,
 		RunUnits:       "process",
+		Agents:         true,
+		AgentsTick:     10 * time.Second,
+		Agm:            "agm",
 	}
 }
 
@@ -202,6 +214,7 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Policy = filepath.Join(p.State, "policy")
 	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
 	p.Paused = filepath.Join(p.State, "paused")
+	p.Agents = filepath.Join(p.State, "agents")
 	p.Sources = filepath.Join(data, "anfs", "sources")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		p.Sources = filepath.Join(v, "sources")
@@ -386,6 +399,21 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		if s.HooksPort, err = strconv.Atoi(v); err != nil || s.HooksPort < 1 || s.HooksPort > 65535 {
 			return s, fmt.Errorf("ANFSD_HOOKS_PORT=%s: a port (1-65535), or off", v)
 		}
+	}
+	switch v := vals["ANFSD_AGENTS"]; v {
+	case "", "on":
+	case "off":
+		s.Agents = false
+	default:
+		return s, fmt.Errorf("ANFSD_AGENTS=%s: on or off", v)
+	}
+	if v := vals["ANFSD_AGENTS_TICK"]; v != "" {
+		if s.AgentsTick, err = ParseDuration(v); err != nil || s.AgentsTick < time.Second {
+			return s, fmt.Errorf("ANFSD_AGENTS_TICK=%s: a duration of a second or more (10s)", v)
+		}
+	}
+	if v := vals["ANFSD_AGM"]; v != "" {
+		s.Agm = v
 	}
 	switch v := vals["ANFSD_PODMAN"]; v {
 	case "", "on":
