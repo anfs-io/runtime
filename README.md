@@ -176,7 +176,7 @@ osascript, notify-send or `ANFS_NOTIFY_CMD`; `ANFS_NOTIFY=off` drops them), its 
 `notify.json` (`ok` with its `via`, `off`, `unavailable`, `failing` with the `error`; how many
 were sent on `day`; `rules`, the notify rules loaded; `test`, the last `notify.test`'s) for
 `anfs bus status`, and a log line per notification sent, dropped or failed. `notify.test` (the kernel's
-`anfs bus notify-test`) is told at once, whatever the rules. The old `ANFSD_NOTIFY=off` is read
+`anfs bus test-notify`) is told at once, whatever the rules. The old `ANFSD_NOTIFY=off` is read
 for a while (off, with a warning); `ANFSD_NOTIFY_CMD` and the top-level `notify:` list are not
 read (warned).
 
