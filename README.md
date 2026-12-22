@@ -113,7 +113,15 @@ and on a tick (`ANFSD_AGENTS_TICK`, 10s) holds it to: `ANFSD_AGENTS=off` and the
 counts that spend with the runs' (`budget`). One that ends starts again after a backoff (2 s,
 doubling, at most a minute); five ends in ten minutes leave it `crashed` until `agm up` again.
 Stopping is SIGTERM to its session, SIGKILL after 10 s. anfsd stopping leaves the agents running:
-its next start adopts each whose pid still runs and started when `state.json` says. A rule may not
+its next start adopts each whose pid still runs and started when `state.json` says. On Linux each
+agent starts in a transient scope of its own (`systemd-run --user --scope`,
+`anfs-agent-<space id>-<role>-<epoch>.scope`, when the user's manager runs), outside
+`anfsd.service`'s control group: no stop or restart of the unit, whatever its `KillMode`, reaches
+it or the session host's server it started. What happens to an agent is an `agent.*` event
+in its space (anfs-io/events REGISTRY.md, "Long-running agents"): `started`, `restarted`,
+`adopted`, `stopped` (`down`, `paused`, `off`, `invalid`, `undeclared`), `budget-exceeded`
+(`agent`, `daily`), `failed` (`crashed`) and `waiting` (blocked on the person, with the session
+host's reason: `session.json`, which `agm __exec` writes). A rule may not
 `wake:` a `run: always` role (its definition's `wake:` types reach it, through agm), and a role
 with only `agent:` needs a `harness:` on the rule that wakes it.
 

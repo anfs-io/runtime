@@ -7,6 +7,15 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Agent lifecycle events; agents outside anfsd's unit** (anfs-1msga): `internal/resident` writes
+  `agent.started`, `agent.restarted`, `agent.adopted`, `agent.stopped`, `agent.budget-exceeded`,
+  `agent.failed` (crashed) and `agent.waiting` (from `session.json`, the session host's status that
+  `agm __exec` writes) in the agent's space, subject the role, actor `anfsd`. On Linux each agent
+  runs in a transient scope of its own (`systemd-run --user --scope`): an `anfsd.service` stop or
+  restart, under any `KillMode`, leaves it and its session host's server running, and the next
+  anfsd adopts it (proved on a Debian 13 VM, systemd 257). `state.json` gains `session` and
+  `waiting`.
+
 - **anfsd serves the toolkit API** (anfs-rgori, `internal/rpc`): the wire of the kernel's `anfs
   rpc`, unchanged, from one resident process instead of one `anfs rpc` per connection (launchd's
   inetd socket, systemd's `Accept=yes`). The method table is the CLI's (`anfs __rpctable`:

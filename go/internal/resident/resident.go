@@ -24,7 +24,15 @@
 // budget_usd over the last 24 h of spend.jsonl, and the machine's daily ceiling, which counts that
 // spend too (budget). One that ends is started again after a backoff; CrashAfter ends within
 // CrashWindow leave it crashed until agm up again. anfsd stopping leaves the agents running: its
-// next start adopts each whose pid still runs (and started when state.json says).
+// next start adopts each whose pid still runs (and started when state.json says). On Linux each
+// agent runs in a transient scope of its own (systemd-run --user --scope: anfs-agent-<space
+// id>-<role>-<epoch>.scope), outside anfsd.service's control group, so no stop or restart of the
+// unit, whatever its KillMode, reaches it.
+//
+// What happens to an agent is an agent.* event in its space (subject the role, actor anfsd; the
+// registry's "Long-running agents"): started, restarted, adopted, stopped, budget-exceeded,
+// failed (crashed), and waiting, read from session.json, which agm __exec writes from the session
+// host's status ({"status":"blocked","reason":"permission"}).
 package resident
 
 import (
@@ -37,6 +45,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +53,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
@@ -98,6 +108,8 @@ type State struct {
 	Next      string   `json:"next,omitempty"`    // backoff: when it starts again
 	Up        string   `json:"up,omitempty"`      // the up line acted on
 	Ends      []string `json:"ends,omitempty"`    // its ends within the crash window
+	Session   string   `json:"session,omitempty"` // the session host's last status (session.json)
+	Waiting   string   `json:"waiting,omitempty"` // blocked: on what (the host's reason)
 	Updated   string   `json:"updated"`
 	Space     string   `json:"space,omitempty"`
 	Role      string   `json:"role,omitempty"`
@@ -126,6 +138,10 @@ type Manager struct {
 	// Discover lists the agents (nil: agm status --json)
 	Discover func(ctx context.Context) ([]Agent, error)
 	Now      func() time.Time
+	// Events is the event log's directory, where the agent.* events go ("" none)
+	Events string
+	// SystemdRun, when set, starts each agent in a scope of its own (see SystemdRun)
+	SystemdRun string
 
 	reload chan struct{}
 	wg     sync.WaitGroup
@@ -238,6 +254,9 @@ func (m *Manager) Start(ctx context.Context) {
 	if m.Off != "" {
 		m.logf("agents: off (%s)", m.Off)
 	}
+	if m.SystemdRun != "" {
+		m.logf("agents: each in a scope of its own (%s --user --scope)", m.SystemdRun)
+	}
 	m.wg.Add(1)
 	go m.loop()
 }
@@ -292,8 +311,7 @@ func (m *Manager) discover() {
 	for k, a := range m.agents {
 		if _, ok := next[k]; !ok {
 			m.logf("agents: %s/%s is no longer declared: stopped", a.Space, a.Role)
-			m.stop(k)
-			m.set(k, a, StateOff, "no longer declared (agents: ... run: always)")
+			m.halt(k, a, StateOff, "no longer declared (agents: ... run: always)", "undeclared")
 		}
 	}
 	m.agents = next
@@ -346,7 +364,7 @@ func (m *Manager) stepOne(k string, a Agent) {
 		}
 	}
 	up, hasUp := marker(filepath.Join(d, "up"))
-	_, hasDown := marker(filepath.Join(d, "down"))
+	down, hasDown := marker(filepath.Join(d, "down"))
 	if hasUp && up != st.Up {
 		// agm up (again): a crashed agent starts afresh
 		st.Up, st.Ends, st.Restarts, st.Next = up, nil, 0, ""
@@ -363,34 +381,30 @@ func (m *Manager) stepOne(k string, a Agent) {
 	}
 	switch {
 	case hasDown || !hasUp:
-		m.stop(k)
+		if m.stop(k) {
+			m.emit(a, "agent.stopped", map[string]string{"reason": "down", "by": by(down)})
+		}
 		if hasDown || st.State != "" {
 			m.set(k, a, StateDown, "")
 		}
 	case sp != nil && sp.Err != nil:
-		m.stop(k)
-		m.set(k, a, StateInvalid, "space.yml: "+sp.Err.Error())
+		m.halt(k, a, StateInvalid, "space.yml: "+sp.Err.Error(), "invalid")
 	case role != nil && role.Err() != nil:
-		m.stop(k)
-		m.set(k, a, StateInvalid, role.Err().Error())
+		m.halt(k, a, StateInvalid, role.Err().Error(), "invalid")
 	case m.Off != "":
-		m.stop(k)
-		m.set(k, a, StateOff, m.Off)
+		m.halt(k, a, StateOff, m.Off, "off")
 	case sp != nil && sp.Dispatcher == space.DispatcherNone:
-		m.stop(k)
-		m.set(k, a, StateOff, "the space's dispatcher: none")
+		m.halt(k, a, StateOff, "the space's dispatcher: none", "off")
 	case m.Paused != nil && m.Paused() != "":
-		m.stop(k)
-		m.set(k, a, StatePaused, "dispatch is paused ("+m.Paused()+"): agm resume")
+		m.halt(k, a, StatePaused, "dispatch is paused ("+m.Paused()+"): agm resume", "paused")
 	case a.BudgetUSD > 0 && spent >= a.BudgetUSD-0.005:
-		m.stop(k)
-		m.set(k, a, StateBudget, fmt.Sprintf("budget_usd %.2f spent in 24 h (%.2f): it starts as older spend leaves the window", a.BudgetUSD, spent))
+		m.overBudget(k, a, st, "agent", spent, fmt.Sprintf("budget_usd %.2f spent in 24 h (%.2f): it starts as older spend leaves the window", a.BudgetUSD, spent))
 	case m.DayOver != nil && m.DayOver() != "":
-		m.stop(k)
-		m.set(k, a, StateBudget, m.DayOver())
+		m.overBudget(k, a, st, "daily", spent, m.DayOver())
 	case st.State == StateCrashed:
 		m.set(k, a, StateCrashed, st.Reason)
 	case m.procs[k] != nil && !m.procs[k].stopping:
+		m.watch(a, st)
 		m.set(k, a, StateRunning, "")
 	case m.procs[k] != nil:
 		// stopping (a limit that has passed since): it starts again once it ended
@@ -400,13 +414,104 @@ func (m *Manager) stepOne(k string, a Agent) {
 			m.set(k, a, StateBackoff, st.Reason)
 			return
 		}
+		// a start after an end it did not ask for (backoff) is a restart; after a wish or a limit, a start
+		again, exit := st.State == StateBackoff, st.Exit
 		if err := m.start(k, a, st); err != nil {
 			st.Ends = append(st.Ends, stamp(now))
 			m.backoff(k, a, st, now, "not started: "+err.Error())
 			return
 		}
+		pid := strconv.Itoa(m.procs[k].pid)
+		if again {
+			d := map[string]string{"pid": pid, "session": a.Session, "restarts": strconv.Itoa(st.Restarts)}
+			if exit != nil {
+				d["exit"] = strconv.Itoa(*exit)
+			}
+			m.emit(a, "agent.restarted", d)
+		} else {
+			m.emit(a, "agent.started", map[string]string{"pid": pid, "session": a.Session, "by": by(up)})
+		}
 		m.set(k, a, StateRunning, "")
 	}
+}
+
+// halt stops an agent for a wish or a limit, and records why: agent.stopped (reason: why) when
+// it was running
+func (m *Manager) halt(k string, a Agent, state, reason, why string) {
+	if m.stop(k) {
+		m.emit(a, "agent.stopped", map[string]string{"reason": why, "detail": reason})
+	}
+	m.set(k, a, state, reason)
+}
+
+// overBudget stops an agent over its budget or the machine's daily ceiling (limit: agent, daily):
+// agent.budget-exceeded once, as it enters the state
+func (m *Manager) overBudget(k string, a Agent, st *State, limit string, spent float64, reason string) {
+	was := st.State
+	m.stop(k)
+	if was != StateBudget {
+		d := map[string]string{"limit": limit, "spent_usd": strconv.FormatFloat(round4(spent), 'f', -1, 64), "detail": reason}
+		if a.BudgetUSD > 0 {
+			d["budget_usd"] = strconv.FormatFloat(a.BudgetUSD, 'f', -1, 64)
+		}
+		m.emit(a, "agent.budget-exceeded", d)
+	}
+	m.set(k, a, StateBudget, reason)
+}
+
+// watch reads session.json (agm __exec's: the session host's last status) for a running agent:
+// agent.waiting as it turns blocked, or its reason changes
+func (m *Manager) watch(a Agent, st *State) {
+	var s struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	}
+	b, err := os.ReadFile(filepath.Join(m.dir(a), "session.json"))
+	if err != nil || json.Unmarshal(b, &s) != nil {
+		return
+	}
+	if s.Status == "blocked" && (st.Session != "blocked" || st.Waiting != s.Reason) {
+		m.logf("agents: %s/%s waiting on the person (%s)", a.Space, a.Role, or(s.Reason, "blocked"))
+		m.emit(a, "agent.waiting", map[string]string{"reason": s.Reason, "session": a.Session})
+	}
+	st.Session, st.Waiting = s.Status, ""
+	if s.Status == "blocked" {
+		st.Waiting = s.Reason
+	}
+}
+
+// emit writes an agent.* event into the agent's space: subject the role, actor anfsd
+func (m *Manager) emit(a Agent, typ string, data map[string]string) {
+	if m.Events == "" || a.SpaceID == "" {
+		return
+	}
+	d := map[string]string{}
+	for k, v := range map[string]string{"definition": a.Definition, "harness": a.Harness} {
+		if v != "" {
+			d[k] = v
+		}
+	}
+	for k, v := range data {
+		if v != "" {
+			d[k] = v
+		}
+	}
+	if _, err := cloudevent.Append(m.Events, cloudevent.New{Scope: a.SpaceID, Type: typ, Subject: a.Role, Actor: "anfsd", SpacePath: a.Space, Data: d}); err != nil {
+		m.logf("agents: %s/%s: %s not recorded: %v", a.Space, a.Role, typ, err)
+	}
+}
+
+// by is who an up or down line names ("up <time> by <who>")
+func by(line string) string {
+	_, who, _ := strings.Cut(line, " by ")
+	return strings.TrimSpace(who)
+}
+
+func or(s, dflt string) string {
+	if s == "" {
+		return dflt
+	}
+	return s
 }
 
 // ends records an end it did not ask for: a backoff, or crashed after CrashAfter in the window
@@ -433,6 +538,11 @@ func (m *Manager) backoff(k string, a Agent, st *State, now time.Time, why strin
 	if len(keep) >= m.CrashAfter {
 		st.Next = ""
 		m.logf("agents: %s/%s crashed: %d ends in %s (agm up %s starts it again)", a.Space, a.Role, len(keep), m.CrashWindow, a.Space)
+		d := map[string]string{"reason": "crashed", "ends": strconv.Itoa(len(keep)), "window": m.CrashWindow.String(), "detail": why}
+		if st.Exit != nil {
+			d["exit"] = strconv.Itoa(*st.Exit)
+		}
+		m.emit(a, "agent.failed", d)
 		m.set(k, a, StateCrashed, fmt.Sprintf("%s; %d ends in %s: agm up starts it again", why, len(keep), m.CrashWindow))
 		return
 	}
@@ -455,7 +565,7 @@ func (m *Manager) set(k string, a Agent, state, reason string) {
 	if p := m.procs[k]; p != nil {
 		st.Pid, st.PidStart = p.pid, p.start
 	} else {
-		st.Pid, st.PidStart, st.Started = 0, "", ""
+		st.Pid, st.PidStart, st.Started, st.Session, st.Waiting = 0, "", "", "", ""
 	}
 	if state != StateBackoff {
 		st.Next = ""
@@ -486,7 +596,15 @@ func (m *Manager) start(k string, a Agent, st *State) error {
 		return err
 	}
 	defer out.Close()
-	c := exec.Command(m.Agm, "__exec", a.Space+"/"+a.Role)
+	// a session status of the agent's last process is not this one's
+	os.Remove(filepath.Join(d, "session.json"))
+	argv := []string{m.Agm, "__exec", a.Space + "/" + a.Role}
+	if m.SystemdRun != "" {
+		// systemd-run --scope execs the command itself: the pid is the agent's
+		argv = append([]string{m.SystemdRun, "--user", "--scope", "--quiet", "--collect",
+			"--unit=" + ScopeName(a, m.now()), "--"}, argv...)
+	}
+	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir = d
 	c.Stdout, c.Stderr = out, out
 	c.Env = append(supervise.RunEnv(m.Env, a.Harness),
@@ -511,15 +629,16 @@ func (m *Manager) start(k string, a Agent, st *State) error {
 	return nil
 }
 
-// stop asks the agent's process to end (SIGTERM to its session, SIGKILL after Grace)
-func (m *Manager) stop(k string) {
+// stop asks the agent's process to end (SIGTERM to its session, SIGKILL after Grace); true when
+// it was running and is asked now
+func (m *Manager) stop(k string) bool {
 	p := m.procs[k]
 	if p == nil || p.stopping {
-		return
+		return false
 	}
 	if m.ended(p) {
 		delete(m.procs, k)
-		return
+		return false
 	}
 	p.stopping = true
 	_ = syscall.Kill(-p.pid, syscall.SIGTERM)
@@ -537,6 +656,7 @@ func (m *Manager) stop(k string) {
 			_ = syscall.Kill(-p.pid, syscall.SIGKILL)
 		}
 	}()
+	return true
 }
 
 // ended says whether p has ended (its Wait returned; adopted: its pid gone or another's)
@@ -581,7 +701,36 @@ func (m *Manager) adopt() {
 		k := sid + "/" + role
 		m.procs[k] = p
 		m.logf("agents: %s adopted (pid %d)", k, p.pid)
+		m.emit(Agent{Space: st.Space, SpaceID: sid, Role: role}, "agent.adopted", map[string]string{"pid": strconv.Itoa(p.pid)})
 	}
+}
+
+// ScopeName is an agent's transient scope (Linux): anfs-agent-<space id>-<role>-<epoch>.scope,
+// the start's time keeping it new while a daemon the last one left (a session host's server)
+// keeps that scope alive
+func ScopeName(a Agent, at time.Time) string {
+	return "anfs-agent-" + a.SpaceID + "-" + a.Role + "-" + strconv.FormatInt(at.Unix(), 10) + ".scope"
+}
+
+// SystemdRun is the systemd-run that gives each agent a scope of its own: on Linux, with
+// systemd-run on PATH and this user's manager running ($XDG_RUNTIME_DIR/systemd/private); else
+// "" (macOS: launchd stops anfsd's process group only, and an agent has a session of its own)
+func SystemdRun() string {
+	if runtime.GOOS != "linux" {
+		return ""
+	}
+	rt := os.Getenv("XDG_RUNTIME_DIR")
+	if rt == "" {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(rt, "systemd", "private")); err != nil {
+		return ""
+	}
+	p, err := exec.LookPath("systemd-run")
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // readSpend reads the agent's spend.jsonl: the last 24 h, kept for SpentSince; their sum

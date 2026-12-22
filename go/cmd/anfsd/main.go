@@ -294,6 +294,7 @@ func daemon(logf func(string, ...any)) int {
 	// a space's long-running agents (agm up; anfs-1msga): started, kept running and held to their
 	// budgets here, their spend counted in the daily ceiling
 	res := &resident.Manager{Agm: cfg.Settings.Agm, Dir: cfg.Paths.Agents, Tick: cfg.Settings.AgentsTick, Logf: logf,
+		Events: cfg.Paths.Events, SystemdRun: resident.SystemdRun(),
 		Paused: sup.Paused, DayOver: func() string {
 			day, reserved, ceiling := sup.Spend()
 			if ceiling > 0 && day+reserved >= ceiling-0.005 {
