@@ -196,6 +196,19 @@ is one event, at most 20 a second. Podman away (not installed, the podman machin
 child is started again after 5, 10, 30, then every 60 s, with `podman.connected` and
 `podman.disconnected` around each connection; nothing polls. `ANFSD_PODMAN=off` turns it off.
 
+And, when `ANFSD_HOOKS_PORT` is set (off by default), **the webhook receiver** (anfs-mszto):
+this machine's own services post their alerts to `http://127.0.0.1:<port>/hooks/<source>/<token>`
+(a container reaches it at `host.containers.internal`), and each becomes an event in the machine
+scope: GlitchTip's new issues as `error.created` (subject `glitchtip:<org>/issues/<id>`, data the
+service, the issue's link, its title, release, environment and `trace_id`), Grafana's alerts as
+`telemetry.alert` (subject `grafana:<fingerprint>`, data the rule, `status`, service, route, status
+code, the rule's link). A doorbell, not the record: an agent reads the rest from GlitchTip and
+Grafana. Deduped by fingerprint (written again when its status changes, or a day later), 10 posts a
+second, 1 MiB a body, loopback only. The token (32 random bytes, `~/.local/state/anfsd/hooks/token`,
+0600) is in every path: `anfsd hooks url glitchtip|grafana` prints a source's whole address for the
+service's own settings (GlitchTip's bind `webhook=anfsd`, telemetry's `TELEMETRY_ALERT_WEBHOOK`),
+never for a log. `anfsd hooks serve` runs the receiver alone, beside a running anfsd.
+
 ```
 anfsd run          ship, record, dispatch, supervise, land, notify, follow podman until SIGTERM (launchd or
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus

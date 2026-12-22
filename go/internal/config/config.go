@@ -59,6 +59,9 @@ type Settings struct {
 	// are anfs notify's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
 	Notify   bool
 	Warnings []string
+	// HooksPort is ANFSD_HOOKS_PORT (empty: off): the loopback port of the receiver of this
+	// machine's services' webhooks (GlitchTip's alerts, Grafana's), internal/hooks
+	HooksPort int
 	// The kill switches (anfs-f03d): this machine's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
 	// 20; off: none), the runs failing in a row that pause dispatch (ANFSD_BREAKER, 3; off: none),
 	// and how runs start (ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
@@ -256,7 +259,7 @@ func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]strin
 }
 
 var settingNames = []string{
-	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN",
+	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN", "ANFSD_HOOKS_PORT",
 	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE", "ANFSD_NOTIFY", "ANFSD_NOTIFY_CMD",
 }
 
@@ -378,6 +381,11 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		s.ClaudeBare = true
 	default:
 		return s, fmt.Errorf("ANFSD_CLAUDE_BARE=%s: on or off", v)
+	}
+	if v := vals["ANFSD_HOOKS_PORT"]; v != "" && v != "off" {
+		if s.HooksPort, err = strconv.Atoi(v); err != nil || s.HooksPort < 1 || s.HooksPort > 65535 {
+			return s, fmt.Errorf("ANFSD_HOOKS_PORT=%s: a port (1-65535), or off", v)
+		}
 	}
 	switch v := vals["ANFSD_PODMAN"]; v {
 	case "", "on":

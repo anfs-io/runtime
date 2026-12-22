@@ -76,6 +76,18 @@ func TestPathsAndSettings(t *testing.T) {
 	if _, err := ParseSettings(map[string]string{"ANFSD_PODMAN": "no"}); err == nil {
 		t.Error("ANFSD_PODMAN=no parsed (on or off)")
 	}
+	// the webhook receiver (internal/hooks): off unless a port
+	if d := Defaults(); d.HooksPort != 0 {
+		t.Error("hooks on by default")
+	}
+	if s, err := ParseSettings(map[string]string{"ANFSD_HOOKS_PORT": "4319"}); err != nil || s.HooksPort != 4319 {
+		t.Errorf("ANFSD_HOOKS_PORT=4319: %d %v", s.HooksPort, err)
+	}
+	for _, v := range []string{"0", "70000", "x"} {
+		if _, err := ParseSettings(map[string]string{"ANFSD_HOOKS_PORT": v}); err == nil {
+			t.Errorf("ANFSD_HOOKS_PORT=%s parsed", v)
+		}
+	}
 	if s, err := ParseSettings(map[string]string{"ANFSD_NOTIFY": "on"}); err != nil || !s.Notify || len(s.Warnings) != 1 {
 		t.Errorf("ANFSD_NOTIFY=on: %+v %v (not read, said)", s, err)
 	}

@@ -42,6 +42,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
+	"github.com/anfs-io/runtime/go/internal/hooks"
 	"github.com/anfs-io/runtime/go/internal/land"
 	"github.com/anfs-io/runtime/go/internal/notify"
 	"github.com/anfs-io/runtime/go/internal/podman"
@@ -92,6 +93,13 @@ Usage:
               [--space-path P]] [--json]
                      a step for a job worked in by hand: recorded and requested,
                      the person's to answer; its events in that space (else host)
+  anfsd hooks serve  the webhook receiver alone, in the foreground, until SIGTERM: what
+                     anfsd run starts when ANFSD_HOOKS_PORT is set, for a trial beside
+                     a running anfsd (its events go to the same spool, shipped by it)
+  anfsd hooks url glitchtip|grafana [--host HOST]
+                     the address a service posts its alerts to (ANFSD_HOOKS_PORT), its
+                     token in it: for the service's own settings, never a log. HOST is
+                     host.containers.internal (a container's way to this machine)
   anfsd render HARNESS
                      a run's out.log on stdin as text (anfs agent logs)
   anfsd version      print the version
@@ -145,6 +153,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return validateCmd(args[1:], os.Stdin, stdout, stderr)
 	case "inbox":
 		return inboxCmd(args[1:], os.Stdin, stdout, stderr)
+	case "hooks":
+		return hooksCmd(args[1:], stdout, stderr)
 	case "render":
 		if len(args) != 2 {
 			fmt.Fprint(stderr, usage)
@@ -293,6 +303,17 @@ func daemon(logf func(string, ...any)) int {
 		wg.Add(1)
 		go func(h config.Hub) { defer wg.Done(); rec.RunJoin(ctx, b, h.Domain, cfg.Host, h.Spaces) }(h)
 	}
+	// this machine's services' webhooks (ANFSD_HOOKS_PORT; off by default): internal/hooks
+	if port := cfg.Settings.HooksPort; port > 0 {
+		hr := &hooks.Receiver{Events: cfg.Paths.Events, State: filepath.Join(cfg.Paths.State, "hooks"), Logf: logf}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := hr.Serve(port, ctx.Done()); err != nil {
+				logf("hooks: %v (off until anfsd restarts)", err)
+			}
+		}()
+	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {
 		wg.Add(1)
@@ -387,5 +408,47 @@ func shipOnce(stdout io.Writer, logf func(string, ...any)) int {
 		logf("%v", err)
 		return 1
 	}
+	return 0
+}
+
+// hooksCmd is `anfsd hooks url <source> [--host H]`: the receiver's address for a service
+func hooksCmd(args []string, stdout, stderr io.Writer) int {
+	host := hooks.ContainerHost
+	if len(args) == 4 && args[2] == "--host" && args[3] != "" {
+		host, args = args[3], args[:2]
+	}
+	serve := len(args) == 1 && args[0] == "serve"
+	if !serve && (len(args) != 2 || args[0] != "url") {
+		fmt.Fprint(stderr, usage)
+		return 64
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "anfsd: %v\n", err)
+		return 1
+	}
+	if cfg.Settings.HooksPort == 0 {
+		fmt.Fprintln(stderr, "anfsd: hooks: off (set ANFSD_HOOKS_PORT in ~/.config/anfsd/anfsd.local.env, then anfs bus restart)")
+		return 1
+	}
+	if serve {
+		logf := func(format string, a ...any) {
+			fmt.Fprintf(stderr, "%s anfsd: %s\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), fmt.Sprintf(format, a...))
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+		defer stop()
+		hr := &hooks.Receiver{Events: cfg.Paths.Events, State: filepath.Join(cfg.Paths.State, "hooks"), Logf: logf}
+		if err := hr.Serve(cfg.Settings.HooksPort, ctx.Done()); err != nil {
+			logf("hooks: %v", err)
+			return 1
+		}
+		return 0
+	}
+	u, err := hooks.URL(filepath.Join(cfg.Paths.State, "hooks"), args[1], host, cfg.Settings.HooksPort)
+	if err != nil {
+		fmt.Fprintf(stderr, "anfsd: hooks: %v\n", err)
+		return 64
+	}
+	fmt.Fprintln(stdout, u)
 	return 0
 }
