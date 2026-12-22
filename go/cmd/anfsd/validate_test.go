@@ -22,7 +22,7 @@ func TestValidate(t *testing.T) {
 	}
 	dir := t.TempDir()
 	good := filepath.Join(dir, "good.jsonl")
-	os.WriteFile(good, append(append(ex("valid/report-filed.jsonl"), ex("valid/cnfs-partitia-report-filed.jsonl")...), ex("valid/noncanonical.jsonl")...), 0o644)
+	os.WriteFile(good, append(append(ex("valid/report-created.jsonl"), ex("valid/cnfs-partitia-report-filed.jsonl")...), ex("valid/noncanonical.jsonl")...), 0o644)
 	bad := filepath.Join(dir, "bad.jsonl")
 	os.WriteFile(bad, append(append(ex("valid/report-closed.jsonl"), ex("invalid/time-not-id.jsonl")...), []byte("\nnot json")...), 0o644)
 
@@ -50,15 +50,15 @@ func TestValidate(t *testing.T) {
 	}
 	// a spool file: its directory is the scope, its name the month; the recorder's too
 	ev := filepath.Join(dir, "events")
-	os.MkdirAll(filepath.Join(ev, "host"), 0o755)
+	os.MkdirAll(filepath.Join(ev, "machine"), 0o755)
 	os.MkdirAll(filepath.Join(ev, "tkj76y3nfx"), 0o755)
-	os.WriteFile(filepath.Join(ev, "host", "2026-10.jsonl"), append(ex("valid/source-updated.jsonl"), ex("valid/report-closed.jsonl")...), 0o644)
+	os.WriteFile(filepath.Join(ev, "machine", "2026-10.jsonl"), append(ex("valid/source-updated.jsonl"), ex("valid/report-closed.jsonl")...), 0o644)
 	os.WriteFile(filepath.Join(ev, "tkj76y3nfx", "2026-09.bus.jsonl"), ex("valid/report-closed.jsonl"), 0o644)
 	out.Reset()
-	if c := validateCmd([]string{filepath.Join(ev, "host", "2026-10.jsonl"), filepath.Join(ev, "tkj76y3nfx", "2026-09.bus.jsonl")}, nil, &out, &errb); c != 1 {
+	if c := validateCmd([]string{filepath.Join(ev, "machine", "2026-10.jsonl"), filepath.Join(ev, "tkj76y3nfx", "2026-09.bus.jsonl")}, nil, &out, &errb); c != 1 {
 		t.Fatalf("exit %d", c)
 	}
-	if !strings.Contains(out.String(), "host/2026-10.jsonl:2 spool.scope an event of tkj76y3nfx (its source /anfs/spaces/tkj76y3nfx) in host's directory\n") ||
+	if !strings.Contains(out.String(), "machine/2026-10.jsonl:2 spool.scope an event of tkj76y3nfx (its source /anfs/spaces/tkj76y3nfx) in machine's directory\n") ||
 		!strings.Contains(out.String(), "tkj76y3nfx/2026-09.bus.jsonl:1 spool.month an event of 2026-10 (its time) in 2026-09's file\n") ||
 		!strings.HasSuffix(out.String(), "3 events, 2 invalid, 0 noncanonical (2 files)\n") {
 		t.Errorf("%s", out.String())

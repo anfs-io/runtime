@@ -48,7 +48,7 @@ var Namespaces = []string{"anfs", "cnfs", "lgat", "rws", "roteoh"}
 
 var (
 	idRE          = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	sourceRE      = regexp.MustCompile(`^/[a-z][a-z0-9-]*/(host|spaces/([a-z0-9]{10}))(/[A-Za-z0-9._~-]+)*$`)
+	sourceRE      = regexp.MustCompile(`^/[a-z][a-z0-9-]*/(machine|host|spaces/([a-z0-9]{10}))(/[A-Za-z0-9._~-]+)*$`)
 	typeRE        = regexp.MustCompile(`^io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
 	timeRE        = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$`)
 	actorRE       = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[^\x00-\x20\x{7f}-\x{9f}]+)?$`)
@@ -118,7 +118,7 @@ func Rule(err error) string {
 type Event struct {
 	ID         string
 	Source     string
-	Type       string // full: io.anfs.report.filed, io.cnfs.partitia.report.filed
+	Type       string // full: io.anfs.report.created, io.cnfs.partitia.report.filed
 	Subject    string
 	Time       string
 	Actor      string
@@ -138,7 +138,7 @@ type Event struct {
 	// strings); RawData is data as written, any JSON object
 	Data    map[string]string
 	RawData json.RawMessage
-	Scope   string // the space id in source, or "host"
+	Scope   string // the space id in source, or "machine" (a /<layer>/host source, before spec 0.51.0, too)
 }
 
 // Namespace is the type's owner: anfs, cnfs, lgat.
@@ -146,7 +146,7 @@ func (e Event) Namespace() string {
 	return strings.SplitN(strings.TrimPrefix(e.Type, "io."), ".", 2)[0]
 }
 
-// Short is the short type (SPEC.md §2): io.anfs. dropped from anfs's types (report.filed), io.
+// Short is the short type (SPEC.md §2): io.anfs. dropped from anfs's types (report.created), io.
 // from every other namespace's (cnfs.partitia.report.filed). What --type and on.type are.
 func (e Event) Short() string { return ShortType(e.Type) }
 
@@ -172,8 +172,8 @@ func IsNamespace(n string) bool {
 }
 
 // FullType is the full type of a short one (or a glob of one): io. before it when its first
-// segment is a registered namespace (cnfs.partitia.report.filed, anfs.report.filed), io.anfs.
-// otherwise (report.filed). A full type is returned as it is.
+// segment is a registered namespace (cnfs.partitia.report.filed, anfs.report.created), io.anfs.
+// otherwise (report.created). A full type is returned as it is.
 func FullType(short string) string {
 	if strings.HasPrefix(short, "io.") {
 		return short
@@ -189,8 +189,8 @@ func FullType(short string) string {
 func NormalShort(t string) string { return ShortType(FullType(t)) }
 
 // NatsSubject is the NATS subject the event is published on (SPEC.md §5): anfs.<scope>. and the
-// type without io., one shape for every layer: anfs.<id>.anfs.report.filed,
-// anfs.host.anfs.container.started, anfs.<id>.cnfs.partitia.report.filed.
+// type without io., one shape for every layer: anfs.<id>.anfs.report.created,
+// anfs.machine.anfs.container.started, anfs.<id>.cnfs.partitia.report.filed.
 func (e Event) NatsSubject() string {
 	return "anfs." + e.Scope + "." + strings.TrimPrefix(e.Type, "io.")
 }
@@ -199,7 +199,7 @@ func (e Event) NatsSubject() string {
 // when it is not one (the recorder checks a message's subject against its event with it).
 func SubjectParts(subject string) (scope, typ string, ok bool) {
 	t := strings.SplitN(subject, ".", 3)
-	if len(t) != 3 || t[0] != "anfs" || (t[1] != "host" && !spaceRE.MatchString(t[1])) || !typeRE.MatchString("io."+t[2]) {
+	if len(t) != 3 || t[0] != "anfs" || (t[1] != "machine" && !spaceRE.MatchString(t[1])) || !typeRE.MatchString("io."+t[2]) {
 		return "", "", false
 	}
 	return t[1], "io." + t[2], true
@@ -209,7 +209,7 @@ func SubjectParts(subject string) (scope, typ string, ok bool) {
 var known = map[string]bool{"specversion": true, "id": true, "source": true, "type": true, "subject": true,
 	"time": true, "datacontenttype": true, "dataschema": true, "data": true, "actor": true, "actorclaimed": true,
 	"actorspace": true, "actorrole": true, "actorrun": true, "spacepath": true, "host": true, "traceparent": true,
-	"tracestate": true, "anfsv": true, "commitment": true}
+	"tracestate": true, "severity": true, "anfsv": true, "commitment": true}
 
 // Parse validates one event as one line (without or with its newline) against the profile: the
 // schema's rules and the line rules. The error is an *Error.
@@ -291,9 +291,9 @@ func Parse(line []byte) (Event, error) {
 	}
 	m := sourceRE.FindStringSubmatch(e.Source)
 	if m == nil {
-		return e, fail("source.form", "source %q is not /<layer>/spaces/<space id>[/...] or /<layer>/host[/...]", e.Source)
+		return e, fail("source.form", "source %q is not /<layer>/spaces/<space id>[/...] or /<layer>/machine[/...]", e.Source)
 	}
-	e.Scope = "host"
+	e.Scope = "machine"
 	if m[2] != "" {
 		e.Scope = m[2]
 	}
@@ -386,6 +386,11 @@ func Parse(line []byte) (Event, error) {
 			return e, fail("host.form", "host %q is not a lower-case DNS label", s)
 		}
 		e.Host = s
+	}
+	if s, has, err := str("severity", "severity.value"); err != nil {
+		return e, err
+	} else if has && s != "debug" && s != "info" && s != "warn" && s != "error" {
+		return e, fail("severity.value", "severity %q is not debug, info, warn or error", s)
 	}
 	if s, has, err := str("traceparent", "traceparent.form"); err != nil {
 		return e, err

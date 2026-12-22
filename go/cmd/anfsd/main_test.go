@@ -84,7 +84,7 @@ func TestRunIdleAndStop(t *testing.T) {
 	h := home(t, srv, "pw")
 	events := filepath.Join(h, ".local/state/anfs/events")
 	for i := 0; i < 10; i++ {
-		if _, err := cloudevent.Append(events, cloudevent.New{Scope: "host", Type: "x.y", Actor: "t"}); err != nil {
+		if _, err := cloudevent.Append(events, cloudevent.New{Scope: "machine", Type: "x.y", Actor: "t"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -119,7 +119,7 @@ func TestRunIdleAndStop(t *testing.T) {
 		t.Errorf("pid file %q", p)
 	}
 	// a line appended now is shipped without waiting for the 30 s reconcile
-	cloudevent.Append(events, cloudevent.New{Scope: "host", Type: "x.y", Actor: "t"})
+	cloudevent.Append(events, cloudevent.New{Scope: "machine", Type: "x.y", Actor: "t"})
 	deadline = time.Now().Add(3 * time.Second)
 	for {
 		info, _ := b.StreamInfo(context.Background())
@@ -167,7 +167,7 @@ func TestRunIdleAndStop(t *testing.T) {
 		t.Errorf("podman.json %s", st)
 	}
 	c, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/cursors.json"))
-	if !strings.Contains(string(c), "host/") {
+	if !strings.Contains(string(c), "machine/") {
 		t.Errorf("cursors %s", c)
 	}
 	if !strings.Contains(stderr.String(), "anfsd: dev started") || !strings.Contains(stderr.String(), "stopped (11 shipped since start)") {
@@ -179,7 +179,7 @@ func TestRunIdleAndStop(t *testing.T) {
 func TestShipOnce(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
-	cloudevent.Append(filepath.Join(h, ".local/state/anfs/events"), cloudevent.New{Scope: "host", Type: "x.y", Actor: "t"})
+	cloudevent.Append(filepath.Join(h, ".local/state/anfs/events"), cloudevent.New{Scope: "machine", Type: "x.y", Actor: "t"})
 	t.Setenv("HOME", h)
 	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", "")

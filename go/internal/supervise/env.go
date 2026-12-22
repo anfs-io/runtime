@@ -25,7 +25,7 @@ var passNames = map[string]bool{
 // anfsOwn are the ANFS_* names that never pass: anfsd sets them per run, or they would point a
 // run's tools at a job's copy (ANFS_WORK)
 var anfsOwn = map[string]bool{
-	"ANFS_WORK": true, "ANFS_WORK_SAID": true, "ANFS_EVENTS_SPOOL": true,
+	"ANFS_WORK": true, "ANFS_WORK_SAID": true, "ANFS_EVENT_SPOOL": true,
 	"ANFS_ACTOR": true, "ANFS_AS": true, "ANFS_RUN": true, "ANFS_EVENT": true,
 }
 

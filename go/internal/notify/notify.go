@@ -216,8 +216,8 @@ func Config(filters []string) jetstream.ConsumerConfig {
 }
 
 func (s *Sink) spacePath(scope string) string {
-	if scope == "host" {
-		return "host"
+	if scope == "machine" {
+		return "machine"
 	}
 	return s.paths[scope]
 }
@@ -314,7 +314,7 @@ func (s *Sink) test(ev cloudevent.Event) {
 	if ev.Foreign(s.Host) {
 		title, msg = "anfs: a test notification from "+ev.Host, "anfs bus notify-test on "+ev.Host+": its hub tells you"
 	}
-	st, detail := s.send("host", title, msg)
+	st, detail := s.send("machine", title, msg)
 	s.mu.Lock()
 	s.state.Test = &TestResult{Subject: ev.Subject, Host: ev.Host, Status: st, Detail: detail, At: s.now().UTC().Format(time.RFC3339)}
 	s.mu.Unlock()
@@ -531,7 +531,7 @@ func (s *Sink) send(scope, title, msg string) (string, string) {
 
 // Probe is the state at start: anfs notify -n, the notifier there would be (nothing is sent).
 func (s *Sink) Probe() {
-	r := s.run("host", "probe", "probe", true)
+	r := s.run("machine", "probe", "probe", true)
 	switch {
 	case r.Status == "would send":
 		s.setState(State{State: "ok", Via: r.Detail}, false)

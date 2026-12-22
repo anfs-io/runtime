@@ -15,7 +15,7 @@ import (
 //
 //	rules:
 //	  - {on: approval.requested, notify: person}
-//	  - {name: kernel-reports, on: {type: report.filed, data: {package: "anfs/*"}}, notify: person}
+//	  - {name: kernel-reports, on: {type: report.created, data: {package: "anfs/*"}}, notify: person}
 //
 // on: is a wake: rule's (a glob on the short type, subject:, data:, space:), and may name anfsd's
 // own run.* (run.failed is worth telling). notify: is person, the only one for now; name: is

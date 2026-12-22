@@ -242,7 +242,7 @@ func TestPassed(t *testing.T) {
 			t.Errorf("%s=%s, not under %s", k, env[k], scratch)
 		}
 	}
-	for _, k := range []string{"ANFS_STATE_HOME", "WSM_SPACES_HOME", "ANFSD_STATE_HOME", "GH_TOKEN", "ANFS_RUN", "ANFS_WORK", "FAKE_CTL", "ANFS_EVENTS"} {
+	for _, k := range []string{"ANFS_STATE_HOME", "WSM_SPACES_HOME", "ANFSD_STATE_HOME", "GH_TOKEN", "ANFS_RUN", "ANFS_WORK", "FAKE_CTL", "ANFS_EVENT_LOG"} {
 		if v, ok := env[k]; ok {
 			t.Errorf("%s=%s passed", k, v)
 		}

@@ -14,7 +14,7 @@ import (
 
 var (
 	spoolFileRE = regexp.MustCompile(`^([0-9]{4}-[0-9]{2})(\.bus)?\.jsonl$`)
-	scopeDirRE  = regexp.MustCompile(`^(host|[a-z0-9]{10})$`)
+	scopeDirRE  = regexp.MustCompile(`^(machine|[a-z0-9]{10})$`)
 )
 
 // validateCmd is anfsd validate [FILE...|-]: every line of each file (stdin for -) checked

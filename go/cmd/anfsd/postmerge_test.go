@@ -84,7 +84,7 @@ func TestRunPostMerge(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	events := filepath.Join(h, ".local/state/anfs/events")
-	up, err := cloudevent.Append(events, cloudevent.New{Scope: "host", Type: "source.updated", Subject: "anfs/kernel", Actor: "shell:t",
+	up, err := cloudevent.Append(events, cloudevent.New{Scope: "machine", Type: "source.updated", Subject: "anfs/kernel", Actor: "shell:t",
 		Data: map[string]string{"from": strings.Repeat("0", 40), "to": head}})
 	if err != nil {
 		t.Fatal(err)

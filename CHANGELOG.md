@@ -7,6 +7,14 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The machine scope is `machine` on the wire; `report.created`** (anfs-2l8z9, events 0.51.0,
+  vendored in `internal/cloudevent/testdata/spec/`): anfsd writes `/anfs/machine` into
+  `events/machine/`, publishes `anfs.machine.<type>`, keys cursors `machine/<YYYY-MM>.jsonl`, and
+  calls the scope `machine` everywhere (land, notify, dispatch, podman, recorder, shipper, spool,
+  `validate`, `--space machine`); a line whose source is `/<layer>/host` is read as the machine
+  scope; a subject `anfs.host.*` is no longer one. `report.filed` is `report.created`; the sink's
+  `__sink` kind is `created` (was `filed`). `ANFS_EVENTS*` is `ANFS_EVENT_*` (`ANFS_EVENT_LOG`,
+  `ANFS_EVENT_SPOOL`). `validate` checks the severity extension (`severity.value`, events 0.50.0).
 - **How the parts talk** (anfs-2l8z9): the kernel's names follow the cut: `anfs_publish` is
   `anfs_event_log` (a tool logs an event; "publish" is the bus's only), `anfs_events_*` is
   `anfs_event_*`, `anfs_callback_emit` is `anfs_callback_invoke`, `organizations.yml` is

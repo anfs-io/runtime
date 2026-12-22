@@ -33,7 +33,7 @@ import (
 const Consumer = "anfsd-dispatch"
 
 // SourceUpdated is always in the filter: a source that moved may bring new rules.
-const SourceUpdated = "anfs.host.anfs.source.updated"
+const SourceUpdated = "anfs.machine.anfs.source.updated"
 
 // Submitter is what the dispatcher needs of the supervisor.
 type Submitter interface {
@@ -188,8 +188,8 @@ type Decision struct {
 func (d *Dispatcher) SpacePath(id string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if id == "host" {
-		return "host"
+	if id == "machine" {
+		return "machine"
 	}
 	return d.paths[id]
 }

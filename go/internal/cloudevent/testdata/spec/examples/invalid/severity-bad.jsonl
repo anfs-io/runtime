@@ -1,0 +1,1 @@
+{"specversion":"1.0","id":"01a2881a-3c75-7301-9220-2ed56ab39636","source":"/anfs/host","type":"io.anfs.container.died","subject":"valkey_valkey_1","time":"2026-12-18T07:42:30.517Z","datacontenttype":"application/json","actor":"podman","host":"mbp2","severity":"critical","anfsv":1,"data":{"id":"3f2a9c1b7d4e","image":"docker.io/valkey/valkey:8","exit":"137"}}

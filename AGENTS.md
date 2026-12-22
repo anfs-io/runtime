@@ -69,7 +69,7 @@ go/internal/notify           the consumer anfsd-notify: the events a space's not
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
                              per joined hub also anfsd-recorder-<host>-<space> on its ANFS (RunJoin)
-go/internal/podman           podman events -> container.*, pod.* in the host scope: kept statuses, health
+go/internal/podman           podman events -> container.*, pod.* in the machine scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
                              (testdata/events.jsonl: recorded on a Mac, podman 6.1.1)
@@ -101,7 +101,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   mirror of everything. Nothing rewrites or deletes a line; the shipper never reads `.bus.jsonl`.
 - **The spec is anfs-io/events.** `cloudevent` follows it; a change of the profile is a change
   there first, then a newer tag's examples copied into `testdata/spec/`. Subjects are
-  `anfs.<scope>.<type without io.>` for every layer; the short type (`report.filed`,
+  `anfs.<scope>.<type without io.>` for every layer; the short type (`report.created`,
   `cnfs.x.y`) is what rules and `--type` take, never a subject.
 - **Exactly once per event id**: `Nats-Msg-Id` is the CloudEvent id; a cursor moves only over the
   contiguous prefix NATS acknowledged; every consumer is idempotent by event id too.

@@ -52,7 +52,7 @@ type Settings struct {
 	ShipRate       float64       // ANFSD_SHIP_RATE (100 events/s per scope)
 	ShipBurst      int           // ANFSD_SHIP_BURST (1000)
 	MaxRuns        int           // ANFSD_MAX_RUNS (2): runs at once on this host
-	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the host scope
+	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
 	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
 	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications

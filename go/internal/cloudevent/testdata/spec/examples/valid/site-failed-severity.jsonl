@@ -1,0 +1,1 @@
+{"specversion":"1.0","id":"01a28818-fe82-75ae-a162-26dfa732a5bc","source":"/anfs/spaces/abcde23456","type":"io.anfs.site.failed","subject":"sg/network/router","time":"2026-12-18T07:41:09.122Z","datacontenttype":"application/json","actor":"shell:ada","host":"mbp2","severity":"error","anfsv":1,"data":{"site":"sg","layer":"network","entry":"router","version":"0.5.1","step":"apply"}}

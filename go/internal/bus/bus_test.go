@@ -81,7 +81,7 @@ func TestEnsureStream(t *testing.T) {
 func TestForeignStream(t *testing.T) {
 	s := testnats.Start(t, nil)
 	b := connect(t, s, "", "")
-	if _, err := b.JetStream().CreateStream(ctx(t), jetstream.StreamConfig{Name: "OTHER", Subjects: []string{"anfs.host.>"}}); err != nil {
+	if _, err := b.JetStream().CreateStream(ctx(t), jetstream.StreamConfig{Name: "OTHER", Subjects: []string{"anfs.machine.>"}}); err != nil {
 		t.Fatal(err)
 	}
 	err := b.EnsureStream(ctx(t), StreamSettings{MaxAge: time.Hour, MaxBytes: 1 << 20, DupWindow: time.Minute})
@@ -101,7 +101,7 @@ func TestPublishDedup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		f, err := b.Publish("anfs.host.anfs.x.y", []byte(`{"a":1}`), "id-1")
+		f, err := b.Publish("anfs.machine.anfs.x.y", []byte(`{"a":1}`), "id-1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,7 @@ func TestPublishDedup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Header.Get(nats.MsgIdHdr) != "id-1" || m.Header.Get("Content-Type") != "application/cloudevents+json" || m.Subject != "anfs.host.anfs.x.y" {
+	if m.Header.Get(nats.MsgIdHdr) != "id-1" || m.Header.Get("Content-Type") != "application/cloudevents+json" || m.Subject != "anfs.machine.anfs.x.y" {
 		t.Errorf("message %+v", m)
 	}
 }
@@ -177,7 +177,7 @@ func TestMaxMsgSize(t *testing.T) {
 		n  int
 		ok bool
 	}{{4095, true}, {4096, false}} {
-		f, err := b.Publish("anfs.host.anfs.x.y", bytes.Repeat([]byte("x"), c.n), fmt.Sprintf("01a16d78-ab3d-7aed-a913-%012d", c.n))
+		f, err := b.Publish("anfs.machine.anfs.x.y", bytes.Repeat([]byte("x"), c.n), fmt.Sprintf("01a16d78-ab3d-7aed-a913-%012d", c.n))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,10 +224,10 @@ func TestLayerUser(t *testing.T) {
 	if err := pub("anfs.m2vq7cfr4k.cnfs.partitia.report.filed"); err != nil {
 		t.Errorf("its own subject: %v", err)
 	}
-	if err := pub("anfs.host.cnfs.appwork.worker.started"); err != nil {
+	if err := pub("anfs.machine.cnfs.appwork.worker.started"); err != nil {
 		t.Errorf("its own subject on the host: %v", err)
 	}
-	for _, subj := range []string{"anfs.m2vq7cfr4k.anfs.report.filed", "anfs.q7mwx4ne2r.lgat.escrow.payment.settled", "anfs.m2vq7cfr4k.report.filed"} {
+	for _, subj := range []string{"anfs.m2vq7cfr4k.anfs.report.created", "anfs.q7mwx4ne2r.lgat.escrow.payment.settled", "anfs.m2vq7cfr4k.report.created"} {
 		if err := pub(subj); err == nil {
 			t.Errorf("%s: stored", subj)
 		}

@@ -12,11 +12,11 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 )
 
-// a line of the profile in scope (a space id or host), with the given id's last digits and actor
+// a line of the profile in scope (a space id or machine), with the given id's last digits and actor
 // attributes, at now
 func spoolLine(scope string, n int, typ, actorAttrs string) string {
-	src := "/anfs/host"
-	if scope != "host" {
+	src := "/anfs/machine"
+	if scope != "machine" {
 		src = "/anfs/spaces/" + scope
 	}
 	t := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
@@ -71,7 +71,7 @@ func TestRunSpoolStamped(t *testing.T) {
 	honest := spoolLine(sid, 1, "report.closed", `"actor":"claude:ACTOR8","actorspace":"`+sid+`","actorrole":"m","spacepath":"anfs-dev"`)
 	forged := spoolLine(sid, 2, "report.closed", `"actor":"shell:person","actorrole":"person"`)
 	runDone := spoolLine(sid, 3, "run.completed", `"actor":"claude:ACTOR8"`)
-	r.f.Touch("script", `mkdir -p "$ANFS_EVENTS_SPOOL/`+sid+`" && sed "s/ACTOR8/${ANFS_ACTOR#claude:}/" "$FAKE_CTL/lines" >> "$ANFS_EVENTS_SPOOL/`+sid+`/`+month()+`.jsonl"`)
+	r.f.Touch("script", `mkdir -p "$ANFS_EVENT_SPOOL/`+sid+`" && sed "s/ACTOR8/${ANFS_ACTOR#claude:}/" "$FAKE_CTL/lines" >> "$ANFS_EVENT_SPOOL/`+sid+`/`+month()+`.jsonl"`)
 	r.f.Touch("lines", honest+"\n"+forged+"\n"+runDone+"\n")
 	r.f.Mode("script")
 	r.start()
@@ -84,8 +84,8 @@ func TestRunSpoolStamped(t *testing.T) {
 	}
 	// the harness got its spool
 	s := r.f.Starts()[0]
-	if s.Env["ANFS_EVENTS_SPOOL"] != r.sup.Store.SpoolDir(rc.ID) || !strings.Contains(s.Argv[len(s.Argv)-1], "Events you emit go through `$ANFS_EVENTS_SPOOL`") {
-		t.Errorf("env %s", s.Env["ANFS_EVENTS_SPOOL"])
+	if s.Env["ANFS_EVENT_SPOOL"] != r.sup.Store.SpoolDir(rc.ID) || !strings.Contains(s.Argv[len(s.Argv)-1], "Events you emit go through `$ANFS_EVENT_SPOOL`") {
+		t.Errorf("env %s", s.Env["ANFS_EVENT_SPOOL"])
 	}
 	if st, _ := os.Stat(r.sup.Store.SpoolDir(rc.ID)); st.Mode().Perm() != 0o700 {
 		t.Errorf("spool mode %v", st.Mode())
@@ -136,7 +136,7 @@ func TestRunSpoolRefusals(t *testing.T) {
 	}
 	appendTo(t, f, "\n")
 	// in host/: a line whose source is the space; a symlinked month file; not an event
-	appendTo(t, filepath.Join(sp, "host", month()+".jsonl"), spoolLine(sid, 3, "a.b", a)+"\nnot an event\n")
+	appendTo(t, filepath.Join(sp, "machine", month()+".jsonl"), spoolLine(sid, 3, "a.b", a)+"\nnot an event\n")
 	other := filepath.Join(t.TempDir(), "x.jsonl")
 	appendTo(t, other, spoolLine(sid, 4, "a.b", a)+"\n")
 	os.Symlink(other, filepath.Join(sp, sid, "2020-01.jsonl"))
@@ -160,7 +160,7 @@ func TestRunSpoolRefusals(t *testing.T) {
 	if rc.EventsIngested != 3 || rc.EventsRefused != 4 {
 		t.Errorf("ingested %d refused %d\n%s", rc.EventsIngested, rc.EventsRefused, r.logs)
 	}
-	for _, w := range []string{"its source is /anfs/spaces/" + sid + ", in the directory host", "not an event", "once stamped", "past ANFSD_RUN_EVENTS_MAX (3)"} {
+	for _, w := range []string{"its source is /anfs/spaces/" + sid + ", in the directory machine", "not an event", "once stamped", "past ANFSD_RUN_EVENTS_MAX (3)"} {
 		if !strings.Contains(r.logs.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, r.logs)
 		}
@@ -234,7 +234,7 @@ func TestRunSpoolFinishDead(t *testing.T) {
 // in the log once, before its run.completed
 func TestRunSpoolAdopted(t *testing.T) {
 	r := newRig(t, 2)
-	r.f.Touch("script", `f="$ANFS_EVENTS_SPOOL/`+sid+`/`+month()+`.jsonl"
+	r.f.Touch("script", `f="$ANFS_EVENT_SPOOL/`+sid+`/`+month()+`.jsonl"
 mkdir -p "${f%/*}"
 sed -n 1p "$FAKE_CTL/lines" >> "$f"
 while [ ! -f "$FAKE_CTL/go" ]; do sleep 0.1; done

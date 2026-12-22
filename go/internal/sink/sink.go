@@ -92,7 +92,7 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	defer cancel()
 	c := exec.CommandContext(ctx, anfs, "report", "__sink")
 	c.Stdin = bytes.NewReader(line)
-	c.Env = append(c.Environ(), "ANFS_EVENTS=off")
+	c.Env = append(c.Environ(), "ANFS_EVENT_LOG=off")
 	if s.Host != "" {
 		c.Env = append(c.Env, "ANFS_HOST="+s.Host)
 	}

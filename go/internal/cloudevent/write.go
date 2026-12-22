@@ -18,9 +18,9 @@ import (
 var LocalHost string
 
 // New is an event anfsd writes: the short type, its subject and data, who; Line fills the rest.
-// anfsd's own events are anfs's: source /anfs/spaces/<id> or /anfs/host, data flat strings.
+// anfsd's own events are anfs's: source /anfs/spaces/<id> or /anfs/machine, data flat strings.
 type New struct {
-	Scope      string // a space id, or "" / "host" for the host scope
+	Scope      string // a space id, or "" / "machine" for the machine scope
 	Type       string // short (run.completed; another namespace's with it: cnfs.x.y) or full
 	Subject    string
 	Actor      string
@@ -47,10 +47,10 @@ func Line(n New, now time.Time) ([]byte, Event, error) {
 	}
 	scope := n.Scope
 	if scope == "" {
-		scope = "host"
+		scope = "machine"
 	}
-	source := "/anfs/host"
-	if scope != "host" {
+	source := "/anfs/machine"
+	if scope != "machine" {
 		if !spaceRE.MatchString(scope) {
 			return nil, Event{}, fmt.Errorf("space id %q", scope)
 		}
@@ -169,7 +169,7 @@ func AppendRecorded(events, scope, month string, line []byte) error {
 }
 
 func appendFile(events, scope, name string, line []byte) error {
-	if scope != "host" && !spaceRE.MatchString(scope) {
+	if scope != "machine" && !spaceRE.MatchString(scope) {
 		return fmt.Errorf("scope %q", scope)
 	}
 	if len(line) == 0 || line[len(line)-1] != '\n' {

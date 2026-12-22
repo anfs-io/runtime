@@ -45,7 +45,7 @@ agents:
 dispatch:
   - name: fix-core-report
     on:
-      type: report.filed
+      type: report.created
       subject: "r-*"
       data: {to: file, package: "core/*"}
     as: maintainer
@@ -98,7 +98,7 @@ func TestDefaults(t *testing.T) {
 	s := Parse([]byte(`id: abcde23456
 agents: {m: {harness: claude}}
 dispatch:
-  - {name: r, on: {type: report.filed}, as: m, prompt: hi}
+  - {name: r, on: {type: report.created}, as: m, prompt: hi}
 `), "x", "/x", env(t))
 	r := s.Rules[0]
 	if r.Status != StatusOK || r.Timeout != time.Hour || r.Stale != 24*time.Hour || r.Rate != (Rate{20, time.Hour}) ||
@@ -122,42 +122,42 @@ func rule(t *testing.T, extraTop, ruleYAML string, e Env) *Rule {
 
 func TestInvalid(t *testing.T) {
 	cases := []struct{ top, rule, reason string }{
-		{"", `{on: {type: report.filed}, as: m, prompt: x}`, "name: is required"},
-		{"", `{name: Bad_Name, on: {type: report.filed}, as: m, prompt: x}`, "a-z, 0-9 and -"},
+		{"", `{on: {type: report.created}, as: m, prompt: x}`, "name: is required"},
+		{"", `{name: Bad_Name, on: {type: report.created}, as: m, prompt: x}`, "a-z, 0-9 and -"},
 		{"", `{name: r, as: m, prompt: x}`, "on: is required"},
 		{"", `{name: r, on: {subject: x}, as: m, prompt: x}`, "on.type: is required"},
 		{"", `{name: r, on: {type: run.completed}, as: m, prompt: x}`, "anfsd's own run.completed"},
 		{"", `{name: r, on: {type: "run.*"}, as: m, prompt: x}`, "a run would start runs"},
 		{"", `{name: r, on: {type: "*"}, as: m, prompt: x}`, "a run would start runs"},
-		{"", `{name: r, on: {type: report.filed, colour: red}, as: m, prompt: x}`, "unknown key colour"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, colour: red}`, "unknown key colour"},
-		{"", `{name: r, on: {type: report.filed}, prompt: x}`, "as: is required"},
-		{"", `{name: r, on: {type: report.filed}, as: nobody, prompt: x}`, "not a role of agents:"},
-		{"", `{name: r, on: {type: report.filed}, as: m, harness: gpt, prompt: x}`, `harness "gpt" is not one of`},
-		{"", `{name: r, on: {type: report.filed}, as: m}`, "prompt: or prompt_file: is required"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, prompt_file: prompts/p.md}`, "exactly one"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/none.md}`, "prompt_file prompts/none.md: no such file"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: "{{colour}}"}`, "{{colour}} is not a template name"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: "{{run}}", repos: [core]}}`, "job.name: {{run}} is not a template name"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: x}}`, "job: needs a name and repos"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: always}`, "job: is {name, repos} or none"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, timeout: 13h}`, "not within 12h"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, timeout: soon}`, "timeout:"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, rate: lots}`, "starts per window"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, retries: 3}`, "retries: 3 is 0 to 2"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, overflow: drop}`, `overflow: "drop" is delay or reject`},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, hold: 201}`, "hold: 201 is 0 to 200"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, hold: -1}`, "hold: -1 is 0 to 200"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, args: [--dangerously-skip-permissions]}`, "anfsd never skips permissions"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, args: ["--permission-mode=bypassPermissions"]}`, "anfsd never skips permissions"},
-		{"", `{name: r, on: {type: report.filed}, as: o, prompt: x, args: [--auto]}`, "anfsd never skips permissions"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, args: ["--mcp-config=/x.json"]}`, "anfsd never skips permissions"},
-		{"", `{name: r, on: {type: report.filed}, as: m, prompt: x, args: [--plugin-dir, /p]}`, "anfsd never skips permissions"},
-		{"access: [{path: /, mode: read}]\n", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, "not / or $HOME itself"},
-		{"access: [{path: \"~\", mode: write}]\n", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, "not / or $HOME itself"},
-		{"access: [{path: $HOME/, mode: write}]\n", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, "not / or $HOME itself"},
-		{"access: [{path: $NOPE/x, mode: read}]\n", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, "$NOPE is not set"},
-		{"access: [{path: /srv, mode: rw}]\n", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, "mode is read or write"},
+		{"", `{name: r, on: {type: report.created, colour: red}, as: m, prompt: x}`, "unknown key colour"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, colour: red}`, "unknown key colour"},
+		{"", `{name: r, on: {type: report.created}, prompt: x}`, "as: is required"},
+		{"", `{name: r, on: {type: report.created}, as: nobody, prompt: x}`, "not a role of agents:"},
+		{"", `{name: r, on: {type: report.created}, as: m, harness: gpt, prompt: x}`, `harness "gpt" is not one of`},
+		{"", `{name: r, on: {type: report.created}, as: m}`, "prompt: or prompt_file: is required"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, prompt_file: prompts/p.md}`, "exactly one"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt_file: prompts/none.md}`, "prompt_file prompts/none.md: no such file"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: "{{colour}}"}`, "{{colour}} is not a template name"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: "{{run}}", repos: [core]}}`, "job.name: {{run}} is not a template name"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: x}}`, "job: needs a name and repos"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, job: always}`, "job: is {name, repos} or none"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, timeout: 13h}`, "not within 12h"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, timeout: soon}`, "timeout:"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, rate: lots}`, "starts per window"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, retries: 3}`, "retries: 3 is 0 to 2"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, overflow: drop}`, `overflow: "drop" is delay or reject`},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, hold: 201}`, "hold: 201 is 0 to 200"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, hold: -1}`, "hold: -1 is 0 to 200"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, args: [--dangerously-skip-permissions]}`, "anfsd never skips permissions"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, args: ["--permission-mode=bypassPermissions"]}`, "anfsd never skips permissions"},
+		{"", `{name: r, on: {type: report.created}, as: o, prompt: x, args: [--auto]}`, "anfsd never skips permissions"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, args: ["--mcp-config=/x.json"]}`, "anfsd never skips permissions"},
+		{"", `{name: r, on: {type: report.created}, as: m, prompt: x, args: [--plugin-dir, /p]}`, "anfsd never skips permissions"},
+		{"access: [{path: /, mode: read}]\n", `{name: r, on: {type: report.created}, as: m, prompt: x}`, "not / or $HOME itself"},
+		{"access: [{path: \"~\", mode: write}]\n", `{name: r, on: {type: report.created}, as: m, prompt: x}`, "not / or $HOME itself"},
+		{"access: [{path: $HOME/, mode: write}]\n", `{name: r, on: {type: report.created}, as: m, prompt: x}`, "not / or $HOME itself"},
+		{"access: [{path: $NOPE/x, mode: read}]\n", `{name: r, on: {type: report.created}, as: m, prompt: x}`, "$NOPE is not set"},
+		{"access: [{path: /srv, mode: rw}]\n", `{name: r, on: {type: report.created}, as: m, prompt: x}`, "mode is read or write"},
 	}
 	for _, c := range cases {
 		r := rule(t, c.top, c.rule, env(t))
@@ -174,35 +174,35 @@ func TestInvalid(t *testing.T) {
 // right, the host is not ready for it; the reason says what to install. A rule wrong in itself
 // is still invalid when a program is missing too; a disabled one stays disabled, with a warning.
 func TestMissingPrograms(t *testing.T) {
-	r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, env(t, "claude"))
+	r := rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x}`, env(t, "claude"))
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "harness claude: claude is not on anfsd's PATH") || r.Loaded() {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: a, prompt: x}`, env(t, "agy"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: a, prompt: x}`, env(t, "agy"))
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "agy is not on") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs anfs work") || !strings.Contains(r.Reason, "ppm install anfs/anfs") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// both missing: both said
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work", "claude"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work", "claude"))
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "anfs work") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// wrong in itself: invalid, whatever the host has
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
 	if r.Status != StatusInvalid || !strings.Contains(r.Reason, "prompt") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// disabled: disabled, the missing program a warning
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, enabled: false, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, enabled: false, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
 	if r.Status != StatusDisabled || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "unavailable here: job: needs anfs work") {
 		t.Errorf("%s %v", r.Status, r.Warnings)
 	}
 	// job: none needs no anfs work
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: none}`, env(t, "anfs-work"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: none}`, env(t, "anfs-work"))
 	if r.Status != StatusOK || r.Job != nil {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
@@ -211,27 +211,27 @@ func TestMissingPrograms(t *testing.T) {
 func TestStatuses(t *testing.T) {
 	e := env(t)
 	for _, c := range []struct{ rule, status string }{
-		{`{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md, enabled: false}`, StatusDisabled},
+		{`{name: r, on: {type: report.created}, as: m, prompt_file: prompts/p.md, enabled: false}`, StatusDisabled},
 		// no harness but claude can be held to a tool set (anfs-f03d): unavailable, not run unlimited
-		{`{name: r, on: {type: report.filed}, as: p, prompt: x}`, StatusUnavailable},
-		{`{name: r, on: {type: report.filed}, as: a, prompt: x}`, StatusUnavailable},
-		{`{name: r, on: {type: report.filed}, as: m, harness: opencode, prompt: x}`, StatusUnavailable},
-		{`{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md}`, StatusOK},
+		{`{name: r, on: {type: report.created}, as: p, prompt: x}`, StatusUnavailable},
+		{`{name: r, on: {type: report.created}, as: a, prompt: x}`, StatusUnavailable},
+		{`{name: r, on: {type: report.created}, as: m, harness: opencode, prompt: x}`, StatusUnavailable},
+		{`{name: r, on: {type: report.created}, as: m, prompt_file: prompts/p.md}`, StatusOK},
 	} {
 		r := rule(t, "", c.rule, e)
 		if r.Status != c.status {
 			t.Errorf("%s: %s (%s), want %s", c.rule, r.Status, r.Reason, c.status)
 		}
 	}
-	r := rule(t, "", `{name: r, on: {type: report.filed}, as: p, prompt: x}`, e)
+	r := rule(t, "", `{name: r, on: {type: report.created}, as: p, prompt: x}`, e)
 	if !strings.Contains(r.Reason, "tools: pi cannot be held to a tool set") || r.Loaded() {
 		t.Errorf("pi: %s %s", r.Status, r.Reason)
 	}
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: o, prompt: x}`, e)
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: o, prompt: x}`, e)
 	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "budget_usd is claude's only") {
 		t.Errorf("warnings %v", r.Warnings)
 	}
-	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt_file: prompts/p.md}`, e)
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt_file: prompts/p.md}`, e)
 	if r.Prompt != "A report: {{subject}}\n" || !strings.HasSuffix(r.PromptFile, "/prompts/p.md") {
 		t.Errorf("prompt %q from %s", r.Prompt, r.PromptFile)
 	}
@@ -285,7 +285,7 @@ func TestDuplicateAndOthersLoad(t *testing.T) {
 	s := Parse([]byte(`id: abcde23456
 agents: {m: {harness: claude}}
 dispatch:
-  - {name: r, on: {type: report.filed}, as: m, prompt: x}
+  - {name: r, on: {type: report.created}, as: m, prompt: x}
   - {name: r, on: {type: report.closed}, as: m, prompt: x}
   - {name: s, on: {type: report.closed}, as: m, prompt: "{{bogus}}"}
   - {name: t, on: {type: source.updated, space: "*"}, as: m, prompt: x}
@@ -325,13 +325,13 @@ func TestMatching(t *testing.T) {
 		path string
 		want bool
 	}{
-		{ev("abcde23456", "report.filed", "r-20261023-1", ok), "anfs-dev", true},
+		{ev("abcde23456", "report.created", "r-20261023-1", ok), "anfs-dev", true},
 		{ev("abcde23456", "report.closed", "r-20261023-1", ok), "anfs-dev", false},
-		{ev("abcde23456", "report.filed", "acme/core#1", ok), "anfs-dev", false},
-		{ev("abcde23456", "report.filed", "r-1", map[string]string{"to": "file", "package": "stack/go"}), "anfs-dev", false},
-		{ev("abcde23456", "report.filed", "r-1", map[string]string{"to": "file"}), "anfs-dev", false},
-		{ev("zzzzz23456", "report.filed", "r-1", ok), "other", false},
-		{ev("host", "report.filed", "r-1", ok), "host", false},
+		{ev("abcde23456", "report.created", "acme/core#1", ok), "anfs-dev", false},
+		{ev("abcde23456", "report.created", "r-1", map[string]string{"to": "file", "package": "stack/go"}), "anfs-dev", false},
+		{ev("abcde23456", "report.created", "r-1", map[string]string{"to": "file"}), "anfs-dev", false},
+		{ev("zzzzz23456", "report.created", "r-1", ok), "other", false},
+		{ev("machine", "report.created", "r-1", ok), "machine", false},
 	}
 	for i, c := range cases {
 		if got := r.Matches(c.e, c.path); got != c.want {
@@ -350,7 +350,7 @@ func TestMatching(t *testing.T) {
 		{"lgat", "zzzzz23456", "lgat/tech", false},
 		{"lgat/tech", "zzzzz23456", "lgat/tech", true},
 		{"zzzzz23456", "zzzzz23456", "", true},
-		{"*", "host", "host", true},
+		{"*", "machine", "machine", true},
 	} {
 		if got := SpecMatches(c.spec, s, c.scope, c.path); got != c.want {
 			t.Errorf("spec %q on %s %s: %v", c.spec, c.scope, c.path, got)
@@ -361,7 +361,7 @@ func TestMatching(t *testing.T) {
 func TestFilterSubject(t *testing.T) {
 	s := &Space{ID: "abcde23456"}
 	for _, c := range []struct{ typ, space, want string }{
-		{"report.filed", "", "anfs.abcde23456.anfs.report.filed"},
+		{"report.created", "", "anfs.abcde23456.anfs.report.created"},
 		{"report.*", "", "anfs.abcde23456.anfs.report.>"},
 		{"report.fil?d", "", "anfs.abcde23456.anfs.report.>"},
 		{"*.filed", "", "anfs.abcde23456.>"},
@@ -387,7 +387,7 @@ func TestOtherNamespaces(t *testing.T) {
 			t.Fatalf("%s: %q %q", typ, r.On.Type, r.Reason)
 		}
 		cnfs := cloudevent.Event{Type: "io.cnfs.partitia.report.filed", Scope: "abcde23456", Data: map[string]string{}}
-		anfs := ev("abcde23456", "report.filed", "r-1", nil)
+		anfs := ev("abcde23456", "report.created", "r-1", nil)
 		if !r.Matches(cnfs, "sp") || r.Matches(anfs, "sp") {
 			t.Errorf("%s: matches cnfs %v, anfs %v", typ, r.Matches(cnfs, "sp"), r.Matches(anfs, "sp"))
 		}
@@ -395,8 +395,8 @@ func TestOtherNamespaces(t *testing.T) {
 			t.Errorf("%s: %s", typ, r.FilterSubject())
 		}
 	}
-	for _, typ := range []string{"io.anfs.report.filed", "anfs.report.filed"} {
-		if r := rule(t, "", `{name: r, on: {type: "`+typ+`"}, as: m, prompt: x}`, env(t)); r.On.Type != "report.filed" || r.FilterSubject() != "anfs.abcde23456.anfs.report.filed" {
+	for _, typ := range []string{"io.anfs.report.created", "anfs.report.created"} {
+		if r := rule(t, "", `{name: r, on: {type: "`+typ+`"}, as: m, prompt: x}`, env(t)); r.On.Type != "report.created" || r.FilterSubject() != "anfs.abcde23456.anfs.report.created" {
 			t.Errorf("%s: %s %s", typ, r.On.Type, r.FilterSubject())
 		}
 	}
@@ -409,9 +409,9 @@ func TestOtherNamespaces(t *testing.T) {
 }
 
 func TestTemplates(t *testing.T) {
-	v := Vars{Event: cloudevent.Event{ID: "01a", Type: "io.anfs.report.filed", Subject: "R-2026/1 x", Time: "2026-10-23T00:00:00.000Z",
+	v := Vars{Event: cloudevent.Event{ID: "01a", Type: "io.anfs.report.created", Subject: "R-2026/1 x", Time: "2026-10-23T00:00:00.000Z",
 		Actor: "shell:me", Data: map[string]string{"title": "Bad thing"}}, Space: "anfs-dev", Run: "run1", Job: "fix-r"}
-	if got := Render("{{subject}} {{ data.title }} {{data.none}}|{{space}} {{run}} {{job}} {{actor}} {{type}} {{id}} {{time}}", v); got != "R-2026/1 x Bad thing |anfs-dev run1 fix-r shell:me report.filed 01a 2026-10-23T00:00:00.000Z" {
+	if got := Render("{{subject}} {{ data.title }} {{data.none}}|{{space}} {{run}} {{job}} {{actor}} {{type}} {{id}} {{time}}", v); got != "R-2026/1 x Bad thing |anfs-dev run1 fix-r shell:me report.created 01a 2026-10-23T00:00:00.000Z" {
 		t.Errorf("%q", got)
 	}
 	if got := JobName("fix-{{subject}}", v); got != "fix-r-2026-1-x" {
@@ -445,7 +445,7 @@ EOF
 // but anfsd or none makes the space's rules invalid
 func TestDispatcherNone(t *testing.T) {
 	e := env(t)
-	yml := "id: abcde23456\n%s\nagents: {m: {harness: claude}}\ndispatch:\n  - {name: r, on: {type: report.filed}, as: m, prompt: hi}\n  - {name: bad, on: {type: run.failed}, as: m, prompt: hi}\n"
+	yml := "id: abcde23456\n%s\nagents: {m: {harness: claude}}\ndispatch:\n  - {name: r, on: {type: report.created}, as: m, prompt: hi}\n  - {name: bad, on: {type: run.failed}, as: m, prompt: hi}\n"
 	s := Parse([]byte(fmt.Sprintf(yml, "dispatcher: none")), "x", "/x", e)
 	if s.Dispatcher != DispatcherNone || s.Rules[0].Status != StatusOff || s.Rules[0].Reason != "dispatcher: none" || s.Rules[0].Loaded() ||
 		s.Rules[1].Status != StatusInvalid {
@@ -470,7 +470,7 @@ agents:
 %s
 dispatch:
   - name: fix
-    on: {type: report.filed}
+    on: {type: report.created}
     as: maintainer
     job: {name: "fix-{{subject}}", repos: [core, stack]}
     prompt: x
@@ -549,7 +549,7 @@ dispatch:
 	s = Parse([]byte(`id: abcde23456
 agents: {maintainer: {harness: claude}}
 dispatch:
-  - {name: x, on: {type: report.filed}, as: maintainer, job: none, prompt: x, land: [merge], verify: ["true"]}
+  - {name: x, on: {type: report.created}, as: maintainer, job: none, prompt: x, land: [merge], verify: ["true"]}
 `), "anfs-dev", "/s", env(t))
 	if r := s.Rules[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "land: needs a job") {
 		t.Errorf("%s %s", r.Status, r.Reason)
@@ -577,18 +577,18 @@ func TestNotifyRules(t *testing.T) {
 	}
 	s := p(`rules:
   - {on: approval.requested, notify: person}
-  - {name: core-reports, on: {type: io.anfs.report.filed, data: {package: "core/*"}}, notify: person}
+  - {name: core-reports, on: {type: io.anfs.report.created, data: {package: "core/*"}}, notify: person}
   - {on: run.failed, notify: person}
   - {on: site.failed, notify: person, enabled: false}
   - {on: report.closed, notify: everyone}
   - {on: {type: report.closed, colour: red}, notify: person}
-  - {name: core-reports, on: report.filed, notify: person}
+  - {name: core-reports, on: report.created, notify: person}
 `)
 	var got []string
 	for _, r := range s.NotifyRules {
 		got = append(got, r.Name+"="+r.On.Type+"|"+r.FilterSubject())
 	}
-	if strings.Join(got, " ") != "rules[0]=approval.requested|anfs.abcde23456.anfs.approval.requested core-reports=report.filed|anfs.abcde23456.anfs.report.filed rules[2]=run.failed|anfs.abcde23456.anfs.run.failed" {
+	if strings.Join(got, " ") != "rules[0]=approval.requested|anfs.abcde23456.anfs.approval.requested core-reports=report.created|anfs.abcde23456.anfs.report.created rules[2]=run.failed|anfs.abcde23456.anfs.run.failed" {
 		t.Errorf("rules %q", got)
 	}
 	w := strings.Join(s.Warnings, "\n")
@@ -600,7 +600,7 @@ func TestNotifyRules(t *testing.T) {
 	if len(s.Warnings) != 3 || len(s.Rules) != 0 {
 		t.Errorf("warnings %q, rules %d", s.Warnings, len(s.Rules))
 	}
-	ev := cloudevent.Event{Type: "io.anfs.report.filed", Scope: "abcde23456", Data: map[string]string{"package": "core/pcm"}}
+	ev := cloudevent.Event{Type: "io.anfs.report.created", Scope: "abcde23456", Data: map[string]string{"package": "core/pcm"}}
 	if !s.NotifyRules[1].Matches(ev, "anfs-dev") {
 		t.Error("core/pcm's report not matched")
 	}
@@ -676,13 +676,13 @@ func TestSourceID(t *testing.T) {
 // job.repos: a source by its id or label, or a space's repo; nothing else
 func TestJobRepos(t *testing.T) {
 	for _, repos := range []string{"[kernel]", "[anfs/kernel, docs]", "[rjayroach/rjayroach]"} {
-		r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
+		r := rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
 		if r.Status == StatusInvalid {
 			t.Errorf("%s: %s", repos, r.Reason)
 		}
 	}
 	for _, repos := range []string{"[anfs/kernel/x]", "[/kernel]", "[../x]", "[anfs/]"} {
-		r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
+		r := rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
 		if r.Status != StatusInvalid || !strings.Contains(r.Reason, "not a repo's name") {
 			t.Errorf("%s: %s %s", repos, r.Status, r.Reason)
 		}
@@ -695,7 +695,7 @@ func TestRules(t *testing.T) {
 	const head = "id: abcde23456\nagents: {maintainer: {harness: claude}}\n"
 	p := func(body string) *Space { return Parse([]byte(head+body), "x", "/x", env(t)) }
 	s := p(`rules:
-  - {name: fix, on: {type: report.filed, data: {to: file}}, wake: maintainer, prompt: x}
+  - {name: fix, on: {type: report.created, data: {to: file}}, wake: maintainer, prompt: x}
   - {name: bare, on: report.*, wake: maintainer, prompt: x, enabled: false}
   - {on: run.waiting, notify: person}
 `)
@@ -709,22 +709,22 @@ func TestRules(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	// dispatch: as before, said
-	s = p("dispatch:\n  - {name: fix, on: {type: report.filed}, as: maintainer, prompt: x}\n")
+	s = p("dispatch:\n  - {name: fix, on: {type: report.created}, as: maintainer, prompt: x}\n")
 	if len(s.Rules) != 1 || s.Rules[0].Status != StatusOK || len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "dispatch: is now rules:") {
 		t.Errorf("dispatch: %v %+v", s.Warnings, s.Rules)
 	}
 	// both: rules: is read, dispatch: said not to be
-	s = p("rules:\n  - {name: a, on: report.filed, wake: maintainer, prompt: x}\ndispatch:\n  - {name: b, on: {type: report.filed}, as: maintainer, prompt: x}\n")
+	s = p("rules:\n  - {name: a, on: report.created, wake: maintainer, prompt: x}\ndispatch:\n  - {name: b, on: {type: report.created}, as: maintainer, prompt: x}\n")
 	if len(s.Rules) != 1 || s.Rules[0].Name != "a" || len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "not read beside rules:") {
 		t.Errorf("both: %v %+v", s.Warnings, s.Rules)
 	}
 	// the wrong word for the key, both kinds in one rule, none
 	for body, want := range map[string]string{
-		"rules:\n  - {name: a, on: report.filed, as: maintainer, prompt: x}\n":                   "in rules: it is wake:",
-		"dispatch:\n  - {name: a, on: {type: report.filed}, wake: maintainer, prompt: x}\n":      "in dispatch: it is as:",
-		"rules:\n  - {name: a, on: report.filed, wake: maintainer, notify: person, prompt: x}\n": "two rules",
-		"rules:\n  - {name: a, on: report.filed, prompt: x}\n":                                   "wake: is required",
-		"dispatch:\n  - {name: a, on: report.filed, as: maintainer, prompt: x}\n":                "on:",
+		"rules:\n  - {name: a, on: report.created, as: maintainer, prompt: x}\n":                   "in rules: it is wake:",
+		"dispatch:\n  - {name: a, on: {type: report.created}, wake: maintainer, prompt: x}\n":      "in dispatch: it is as:",
+		"rules:\n  - {name: a, on: report.created, wake: maintainer, notify: person, prompt: x}\n": "two rules",
+		"rules:\n  - {name: a, on: report.created, prompt: x}\n":                                   "wake: is required",
+		"dispatch:\n  - {name: a, on: report.created, as: maintainer, prompt: x}\n":                "on:",
 	} {
 		s = p(body)
 		if len(s.Rules) != 1 || s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, want) {

@@ -26,7 +26,7 @@ agents:
   maintainer: {harness: claude, concurrency: 1, queue: 1}
 dispatch:
   - name: fix-core-report
-    on: {type: report.filed, data: {to: file, package: "core/*"}}
+    on: {type: report.created, data: {to: file, package: "core/*"}}
     as: maintainer
     job: {name: "fix-{{subject}}", repos: [core]}
     prompt: "Fix {{subject}}: {{data.title}} ({{job}})"
@@ -34,7 +34,7 @@ dispatch:
     stale: 1h
   - name: off
     enabled: false
-    on: {type: report.filed}
+    on: {type: report.created}
     as: maintainer
     prompt: x
   - name: bad
@@ -80,7 +80,7 @@ func event(t *testing.T, scope, typ, subject, actor string, at time.Time, data m
 }
 
 func filed(t *testing.T, r *rig, subject, actor string, age time.Duration) []byte {
-	return event(t, sid, "report.filed", subject, actor, r.now.Add(-age), map[string]string{"to": "file", "package": "core/pcm", "title": "It broke"})
+	return event(t, sid, "report.created", subject, actor, r.now.Add(-age), map[string]string{"to": "file", "package": "core/pcm", "title": "It broke"})
 }
 
 func actions(ds []Decision) string {
@@ -100,16 +100,16 @@ func TestLoadAndFilters(t *testing.T) {
 	if rules := r.d.Rules(); len(rules) != 1 || rules[0].Name != "fix-core-report" {
 		t.Fatalf("loaded %v", rules)
 	}
-	if got := strings.Join(r.d.Filters(), " "); got != "anfs.abcde23456.anfs.report.filed anfs.host.anfs.source.updated" {
+	if got := strings.Join(r.d.Filters(), " "); got != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated" {
 		t.Errorf("filters %s", got)
 	}
 	for _, c := range []struct{ in, want []string }{
-		{[]string{"anfs.a.anfs.report.filed", "anfs.a.anfs.report.>"}, []string{"anfs.a.anfs.report.>"}},
-		{[]string{"anfs.a.anfs.report.filed", "anfs.a.anfs.report.filed"}, []string{"anfs.a.anfs.report.filed"}},
-		{[]string{"anfs.*.anfs.report.filed", "anfs.a.>"}, []string{"anfs.>"}},
+		{[]string{"anfs.a.anfs.report.created", "anfs.a.anfs.report.>"}, []string{"anfs.a.anfs.report.>"}},
+		{[]string{"anfs.a.anfs.report.created", "anfs.a.anfs.report.created"}, []string{"anfs.a.anfs.report.created"}},
+		{[]string{"anfs.*.anfs.report.created", "anfs.a.>"}, []string{"anfs.>"}},
 		{[]string{"anfs.a.anfs.x.y", "anfs.b.anfs.x.y"}, []string{"anfs.a.anfs.x.y", "anfs.b.anfs.x.y"}},
 		{[]string{"anfs.*.anfs.x.y", "anfs.b.anfs.x.y"}, []string{"anfs.*.anfs.x.y"}},
-		{[]string{"anfs.a.anfs.report.filed", "anfs.a.cnfs.>"}, []string{"anfs.a.anfs.report.filed", "anfs.a.cnfs.>"}},
+		{[]string{"anfs.a.anfs.report.created", "anfs.a.cnfs.>"}, []string{"anfs.a.anfs.report.created", "anfs.a.cnfs.>"}},
 		{[]string{"anfs.a.cnfs.>", "anfs.a.cnfs.partitia.report.filed"}, []string{"anfs.a.cnfs.>"}},
 		{[]string{"anfs.*.cnfs.x.y", "anfs.a.>"}, []string{"anfs.>"}},
 	} {
@@ -170,9 +170,9 @@ func TestSubmitOncePerEvent(t *testing.T) {
 	}
 	// not matching: another package, another type, another space
 	for _, l := range [][]byte{
-		event(t, sid, "report.filed", "r-x", "shell:me", r.now, map[string]string{"to": "file", "package": "stack/go"}),
+		event(t, sid, "report.created", "r-x", "shell:me", r.now, map[string]string{"to": "file", "package": "stack/go"}),
 		event(t, sid, "report.closed", "r-x", "shell:me", r.now, map[string]string{"to": "file", "package": "core/pcm"}),
-		event(t, "zzzzz23456", "report.filed", "r-x", "shell:me", r.now, map[string]string{"to": "file", "package": "core/pcm"}),
+		event(t, "zzzzz23456", "report.created", "r-x", "shell:me", r.now, map[string]string{"to": "file", "package": "core/pcm"}),
 	} {
 		if ds, _ := r.d.Handle(l); len(ds) != 0 {
 			t.Errorf("matched: %s", actions(ds))
@@ -307,7 +307,7 @@ func TestDecideDry(t *testing.T) {
 	if d := r.d.Decide(off, ev, nil, true); !d.Match || d.Action != "disabled" {
 		t.Errorf("%+v", d)
 	}
-	ev2, _ := cloudevent.Parse(event(t, sid, "report.filed", "r-9", "shell:me", r.now, map[string]string{"to": "file", "package": "stack/go"}))
+	ev2, _ := cloudevent.Parse(event(t, sid, "report.created", "r-9", "shell:me", r.now, map[string]string{"to": "file", "package": "stack/go"}))
 	if d := r.d.Decide(sp.Rules[0], ev2, nil, true); d.Match || d.Matched != "data.package: stack/go is not core/*" {
 		t.Errorf("%+v", d)
 	}
@@ -345,7 +345,7 @@ func TestUnavailableRule(t *testing.T) {
 			t.Errorf("loaded")
 		}
 	}
-	ev, _ := cloudevent.Parse(event(t, sid, "report.filed", "r-9", "shell:me", time.Now(), map[string]string{"to": "file", "package": "core/pcm"}))
+	ev, _ := cloudevent.Parse(event(t, sid, "report.created", "r-9", "shell:me", time.Now(), map[string]string{"to": "file", "package": "core/pcm"}))
 	if dec := d.Decide(sp.Rules[0], ev, nil, true); dec.Action != space.StatusUnavailable {
 		t.Errorf("%+v", dec)
 	}
@@ -388,12 +388,12 @@ func TestConsumer(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if strings.Join(info.filters, " ") != "anfs.abcde23456.anfs.report.filed anfs.host.anfs.source.updated" {
+	if strings.Join(info.filters, " ") != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated" {
 		t.Errorf("filters %v", info.filters)
 	}
 	// an event on the old shape's subject (anfs.<scope>.<short type>) is not the dispatcher's
 	old := filed(t, r, "r-76", "shell:me", 0)
-	if _, err := js.Publish(ctx, "anfs.abcde23456.report.filed", old); err != nil {
+	if _, err := js.Publish(ctx, "anfs.abcde23456.report.created", old); err != nil {
 		t.Fatal(err)
 	}
 	l := filed(t, r, "r-77", "shell:me", 0)
@@ -403,8 +403,8 @@ func TestConsumer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	src := event(t, "host", "source.updated", "core", "shell:me", time.Now(), nil)
-	js.Publish(ctx, "anfs.host.anfs.source.updated", src)
+	src := event(t, "machine", "source.updated", "core", "shell:me", time.Now(), nil)
+	js.Publish(ctx, "anfs.machine.anfs.source.updated", src)
 	deadline = time.Now().Add(5 * time.Second)
 	for {
 		recs, _ := r.sup.Store.All()
@@ -592,7 +592,7 @@ func TestSourceUpdatedHook(t *testing.T) {
 	if _, err := r.d.Handle(filed(t, r, "r-1", "shell:me", 0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.d.Handle(event(t, "host", "source.updated", "core", "anfsd", r.now, map[string]string{"from": "a", "to": "b"})); err != nil {
+	if _, err := r.d.Handle(event(t, "machine", "source.updated", "core", "anfsd", r.now, map[string]string{"from": "a", "to": "b"})); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(got, ",") != "core b" {

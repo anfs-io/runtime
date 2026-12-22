@@ -7,13 +7,13 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 )
 
-// spec 0.50.0: a report filed on another host (its host extension names it) starts nothing here,
+// spec 0.50.0: a report created on another host (its host extension names it) starts nothing here,
 // though the hub's stream holds it; this host's, and one with no host (before the host extension), do
 func TestForeignHostStartsNothing(t *testing.T) {
 	r := newRig(t, spaceYML)
 	r.d.Host = "mini"
 	line := func(host, subject string) []byte {
-		l, _, err := cloudevent.Line(cloudevent.New{Scope: sid, Type: "report.filed", Subject: subject, Actor: "shell:me", Host: host,
+		l, _, err := cloudevent.Line(cloudevent.New{Scope: sid, Type: "report.created", Subject: subject, Actor: "shell:me", Host: host,
 			Data: map[string]string{"to": "file", "package": "core/pcm", "title": "It broke"}}, r.now.Add(-time.Minute))
 		if err != nil {
 			t.Fatal(err)

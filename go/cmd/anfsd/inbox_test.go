@@ -186,7 +186,7 @@ func TestInboxRequest(t *testing.T) {
 	if err != nil || a.Step != "merge" || a.State != land.Requested || a.RequestedBy != "claude:5a52abcd" || a.Repos[0].Source != "anfs/kernel" || a.Repos[0].Commits != 1 {
 		t.Fatalf("%+v %v", a, err)
 	}
-	b, _ := os.ReadFile(filepath.Join(f.Home, ".local/state/anfs/events/host", time.Now().UTC().Format("2006-01")+".jsonl"))
+	b, _ := os.ReadFile(filepath.Join(f.Home, ".local/state/anfs/events/machine", time.Now().UTC().Format("2006-01")+".jsonl"))
 	if !strings.Contains(string(b), `"type":"io.anfs.approval.requested","subject":"`+a.ID+`"`) || !strings.Contains(string(b), `"actor":"anfsd"`) {
 		t.Errorf("%s", b)
 	}
@@ -280,7 +280,7 @@ func TestInboxAnswerWait(t *testing.T) {
 	}
 
 	// nobody settles it: still running after the wait, how to check; exit 0
-	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host", Repos: []land.Repo{{Name: "kernel"}}}
+	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "machine", SpaceID: "machine", Repos: []land.Repo{{Name: "kernel"}}}
 	store.Save(p)
 	c, out, _ = inbox("answer", p.Last8(), "approve", "--wait", "1")
 	if c != 0 || !strings.HasPrefix(out, "still running after 1s: the answer of merge "+p.Last8()+" (anfs inbox show "+p.Last8()+"; anfs bus logs anfsd") {
@@ -312,7 +312,7 @@ func TestInboxAnswerWait(t *testing.T) {
 	// anfsd not running: no wait, the answer recorded for its start
 	stand.Process.Kill()
 	stand.Wait()
-	q := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host"}
+	q := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "machine", SpaceID: "machine"}
 	store.Save(q)
 	if c, out, e := inbox("answer", q.Last8(), "approve", "--wait", "5"); c != 0 || out != "" || !strings.Contains(e, "anfsd is not running") {
 		t.Errorf("%d %q %q", c, out, e)

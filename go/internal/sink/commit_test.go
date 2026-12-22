@@ -88,14 +88,14 @@ func TestCommitPathLimited(t *testing.T) {
 	dir, file := repo(t)
 	g := &logs{}
 	s := &Sink{Logf: g.logf}
-	s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "filed", Text: "a bug"}})
+	s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "created", Text: "a bug"}})
 	if n := commits(t, dir); n != 2 {
 		t.Fatalf("%d commits, log:\n%s", n, g.all())
 	}
 	if got := run(t, dir, "show", "--name-only", "--format=", "HEAD"); got != "docs/BACKLOG.md" {
 		t.Errorf("HEAD touched %q", got)
 	}
-	if got := run(t, dir, "log", "-1", "--format=%B"); got != "BACKLOG: r-20261024-3 filed: a bug (anfsd)\n\n"+Trailer {
+	if got := run(t, dir, "log", "-1", "--format=%B"); got != "BACKLOG: r-20261024-3 created: a bug (anfsd)\n\n"+Trailer {
 		t.Errorf("message %q", got)
 	}
 	if got := run(t, dir, "log", "-1", "--format=%an <%ae>|%cn <%ce>"); got != "Sink Test <sink@test>|Sink Test <sink@test>" {
@@ -114,7 +114,7 @@ func TestCommitPathLimited(t *testing.T) {
 		t.Errorf("log: %s", g.all())
 	}
 	// nothing new: no commit
-	s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "filed", Text: "a bug"}})
+	s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "created", Text: "a bug"}})
 	if n := commits(t, dir); n != 2 {
 		t.Errorf("%d commits after a no-op", n)
 	}
@@ -148,7 +148,7 @@ func TestCommitSkippedThenCoalesced(t *testing.T) {
 			g := &logs{}
 			s := &Sink{Logf: g.logf}
 			c.set(t, dir, gd)
-			s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "filed", Text: "a bug"}})
+			s.commitAll(context.Background(), []Change{{File: file, ID: "r-20261024-3", Kind: "created", Text: "a bug"}})
 			if n := commits(t, dir); n != 1 {
 				t.Fatalf("committed while %s", c.name)
 			}
@@ -161,7 +161,7 @@ func TestCommitSkippedThenCoalesced(t *testing.T) {
 			if n := commits(t, dir); n != 2 {
 				t.Fatalf("%d commits; log:\n%s", n, g.all())
 			}
-			want := "BACKLOG: r-20261024-3 filed, r-20261024-3 fixed (anfsd)\n\n- r-20261024-3 filed: a bug\n- r-20261024-3 fixed in core abc1234 (2026-10-24)\n\n" + Trailer
+			want := "BACKLOG: r-20261024-3 created, r-20261024-3 fixed (anfsd)\n\n- r-20261024-3 created: a bug\n- r-20261024-3 fixed in core abc1234 (2026-10-24)\n\n" + Trailer
 			if got := run(t, dir, "log", "-1", "--format=%B"); got != want {
 				t.Errorf("message:\n%s\nwant:\n%s", got, want)
 			}
@@ -183,7 +183,7 @@ func TestCommitOutsideRepoOrUntracked(t *testing.T) {
 	out := filepath.Join(root, "notes", "bugs.md")
 	os.MkdirAll(filepath.Dir(out), 0o755)
 	write(t, out, "## r-1 x\n")
-	s.commitAll(context.Background(), []Change{{File: out, ID: "r-1", Kind: "filed"}})
+	s.commitAll(context.Background(), []Change{{File: out, ID: "r-1", Kind: "created"}})
 	if !strings.Contains(g.all(), "in no git work tree") || len(s.pending) != 0 {
 		t.Errorf("log %q pending %v", g.all(), s.pending)
 	}
@@ -192,7 +192,7 @@ func TestCommitOutsideRepoOrUntracked(t *testing.T) {
 	write(t, un, "## r-2 y\n")
 	g2 := &logs{}
 	s.Logf = g2.logf
-	s.commitAll(context.Background(), []Change{{File: un, ID: "r-2", Kind: "filed"}})
+	s.commitAll(context.Background(), []Change{{File: un, ID: "r-2", Kind: "created"}})
 	if !strings.Contains(g2.all(), "not tracked") || len(s.pending) != 0 || commits(t, dir) != 1 {
 		t.Errorf("log %q pending %v", g2.all(), s.pending)
 	}
@@ -202,7 +202,7 @@ func TestCommitOutsideRepoOrUntracked(t *testing.T) {
 }
 
 func TestParseRenderedAndMessage(t *testing.T) {
-	cs := ParseRendered([]byte("noise\nrendered\t/a/BACKLOG.md\tr-1\tclosed\tfixed in core abc (2026-10-24)\nrendered\trel\tr-2\tfiled\tx\n"))
+	cs := ParseRendered([]byte("noise\nrendered\t/a/BACKLOG.md\tr-1\tclosed\tfixed in core abc (2026-10-24)\nrendered\trel\tr-2\tcreated\tx\n"))
 	if len(cs) != 1 || cs[0] != (Change{File: "/a/BACKLOG.md", ID: "r-1", Kind: "closed", Text: "fixed in core abc (2026-10-24)"}) {
 		t.Fatalf("%+v", cs)
 	}
@@ -210,7 +210,7 @@ func TestParseRenderedAndMessage(t *testing.T) {
 		t.Errorf("%q", m)
 	}
 	long := strings.Repeat("é", 80)
-	if m := Message([]Change{{File: "/a/bugs.md", ID: "r-2", Kind: "filed", Text: long}}); !strings.HasPrefix(m, "bugs: r-2 filed: "+strings.Repeat("é", 59)+"… (anfsd)\n") {
+	if m := Message([]Change{{File: "/a/bugs.md", ID: "r-2", Kind: "created", Text: long}}); !strings.HasPrefix(m, "bugs: r-2 created: "+strings.Repeat("é", 59)+"… (anfsd)\n") {
 		t.Errorf("%q", m)
 	}
 }
@@ -219,7 +219,7 @@ func TestParseRenderedAndMessage(t *testing.T) {
 func TestSinkCommitsWhatItRendered(t *testing.T) {
 	f, b, ctx := setup(t)
 	dir, file := repo(t) // after setup: its git config wins over the fakes' /dev/null
-	f.Touch("sink-out", "rendered\t"+file+"\tr-20261024-3\tfiled\ta bug\n")
+	f.Touch("sink-out", "rendered\t"+file+"\tr-20261024-3\tcreated\ta bug\n")
 	g := &logs{}
 	s := &Sink{Anfs: f.Anfs, Logf: g.logf}
 	go s.Run(ctx, b)
@@ -227,9 +227,9 @@ func TestSinkCommitsWhatItRendered(t *testing.T) {
 		_, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		return err == nil
 	})
-	publish(t, ctx, b, "report.filed", "r-20261024-3")
+	publish(t, ctx, b, "report.created", "r-20261024-3")
 	waitFor(t, "the commit", func() bool { return commits(t, dir) == 2 })
-	if got := run(t, dir, "log", "-1", "--format=%s"); got != "BACKLOG: r-20261024-3 filed: a bug (anfsd)" {
+	if got := run(t, dir, "log", "-1", "--format=%s"); got != "BACKLOG: r-20261024-3 created: a bug (anfsd)" {
 		t.Errorf("subject %q; log:\n%s", got, g.all())
 	}
 }
@@ -237,8 +237,8 @@ func TestSinkCommitsWhatItRendered(t *testing.T) {
 // a docs store's item: __sink's item line; a new item is added, then committed with its trailer; the
 // person's other files untouched
 func TestCommitStoreItem(t *testing.T) {
-	cs := ParseRendered([]byte("item\t/d/items/anfs-7k3q-a-bug.md\tr-1\tfiled\ta bug\tanfs-7k3q\nitem\t/d/x.md\tr-2\tfiled\tx\tnot an id\nitem\t/d/y.md\tr-3\tfiled\ty\n"))
-	if len(cs) != 1 || cs[0] != (Change{File: "/d/items/anfs-7k3q-a-bug.md", ID: "r-1", Kind: "filed", Text: "a bug", Item: "anfs-7k3q"}) {
+	cs := ParseRendered([]byte("item\t/d/items/anfs-7k3q-a-bug.md\tr-1\tcreated\ta bug\tanfs-7k3q\nitem\t/d/x.md\tr-2\tcreated\tx\tnot an id\nitem\t/d/y.md\tr-3\tcreated\ty\n"))
+	if len(cs) != 1 || cs[0] != (Change{File: "/d/items/anfs-7k3q-a-bug.md", ID: "r-1", Kind: "created", Text: "a bug", Item: "anfs-7k3q"}) {
 		t.Fatalf("%+v", cs)
 	}
 	dir, _ := repo(t)
@@ -248,14 +248,14 @@ func TestCommitStoreItem(t *testing.T) {
 	write(t, filepath.Join(dir, "items", "anfs-zzzz-other.md"), "not ours\n")
 	g := &logs{}
 	s := &Sink{Logf: g.logf}
-	s.commitAll(context.Background(), []Change{{File: item, ID: "r-1", Kind: "filed", Text: "a bug", Item: "anfs-7k3q"}})
+	s.commitAll(context.Background(), []Change{{File: item, ID: "r-1", Kind: "created", Text: "a bug", Item: "anfs-7k3q"}})
 	if n := commits(t, dir); n != 2 {
 		t.Fatalf("%d commits, log:\n%s", n, g.all())
 	}
 	if got := run(t, dir, "show", "--name-only", "--format=", "HEAD"); got != "items/anfs-7k3q-a-bug.md" {
 		t.Errorf("HEAD touched %q", got)
 	}
-	want := "anfs-7k3q: r-1 filed: a bug (anfsd)\n\n" + ItemTrailer + "anfs-7k3q\n" + Trailer
+	want := "anfs-7k3q: r-1 created: a bug (anfsd)\n\n" + ItemTrailer + "anfs-7k3q\n" + Trailer
 	if got := run(t, dir, "log", "-1", "--format=%B"); got != want {
 		t.Errorf("message %q", got)
 	}

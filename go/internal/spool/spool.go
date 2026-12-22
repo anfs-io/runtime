@@ -34,7 +34,7 @@ var monthRE = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}\.jsonl$`)
 // File is one month file of one scope.
 type File struct {
 	Key   string // <scope>/<YYYY-MM>.jsonl, the cursor's key
-	Scope string // the directory's name: a space id, or host
+	Scope string // the directory's name: a space id, or machine
 	Path  string
 }
 

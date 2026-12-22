@@ -289,8 +289,8 @@ func matchEvent(o *opts, stdin io.Reader, spaces []*space.Space) ([]byte, cloude
 		}
 		data[k] = v
 	}
-	scope, spath := "host", ""
-	if sp := o.value("--space"); sp != "" && sp != "host" {
+	scope, spath := "machine", ""
+	if sp := o.value("--space"); sp != "" && sp != "machine" {
 		for _, s := range spaces {
 			if s.ID != "" && (s.ID == sp || s.Path == sp) {
 				scope, spath = s.ID, s.Path
@@ -458,7 +458,7 @@ func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool) {
 	}
 	row.Argv = argv
 	row.Env = append(cmd.Env[:0:0], "ANFS_ACTOR="+r.Harness+":"+r.Last8(), "ANFS_AS="+r.Address, "ANFS_RUN="+r.ID,
-		"ANFS_EVENT=<run dir>/event.json", "ANFS_EVENTS_SPOOL=<run dir>/events")
+		"ANFS_EVENT=<run dir>/event.json", "ANFS_EVENT_SPOOL=<run dir>/events")
 	for _, e := range cmd.Env {
 		row.Env = append(row.Env, firstN(e, 60))
 	}

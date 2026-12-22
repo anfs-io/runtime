@@ -107,7 +107,7 @@ func joinConnect(t *testing.T, s *testnats.Server, inbox string) *bus.Bus {
 
 func joinEvent(t *testing.T, b *bus.Bus, scope, host, subject string) cloudevent.Event {
 	t.Helper()
-	line, ev, err := cloudevent.Line(cloudevent.New{Scope: scope, Type: "report.filed", Subject: subject,
+	line, ev, err := cloudevent.Line(cloudevent.New{Scope: scope, Type: "report.created", Subject: subject,
 		Actor: "shell:rob", Host: host, Data: map[string]string{"title": "x", "to": "file"}}, time.Now())
 	if err != nil {
 		t.Fatal(err)

@@ -137,7 +137,7 @@ func (l *Lander) emit(a *Approval, typ string, by *Answer, data map[string]strin
 
 func (l *Lander) emitEvent(scope, spacePath, typ, subject string, by *Answer, d map[string]string) string {
 	n := cloudevent.New{Scope: scope, Type: typ, Subject: subject, Actor: actorAnfsd, Data: d}
-	if scope != "host" && scope != "" {
+	if scope != "machine" && scope != "" {
 		n.SpacePath = spacePath
 	}
 	if by != nil {
@@ -539,9 +539,9 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		}
 		sort.Strings(names)
 	}
-	a := &Approval{ID: newID(), Step: step, Space: "host", SpaceID: "host", Job: job, JobDir: dir, RequestedBy: by,
+	a := &Approval{ID: newID(), Step: step, Space: "machine", SpaceID: "machine", Job: job, JobDir: dir, RequestedBy: by,
 		Policy: space.PolicyPerson + " (a request: anfs inbox request)"}
-	if sid != "" && sid != "host" {
+	if sid != "" && sid != "machine" {
 		a.SpaceID, a.Space = sid, spath
 		if a.Space == "" {
 			a.Space = sid

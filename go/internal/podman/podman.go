@@ -1,6 +1,6 @@
 // Package podman follows `podman events` and writes what containers and pods do into the host
 // scope of the event log (through cloudevent.Append, like every event of anfsd's), so the shipper
-// puts them on the bus as anfs.host.anfs.container.<verb> and anfs.host.anfs.pod.<verb>.
+// puts them on the bus as anfs.machine.anfs.container.<verb> and anfs.machine.anfs.pod.<verb>.
 //
 // One child, `podman events --format json --filter type=container --filter type=pod` (no --since:
 // from now), one JSON object a line. Kept: a container's create, start, stop, died, remove, pause,
@@ -11,7 +11,7 @@
 //
 // Podman away (not installed; on macOS the machine stopped): the child cannot start or exits. It
 // is started again after 5, 10, 30, then every 60 s (Backoff), one log line per change. A child
-// that stays up Settle is connected: podman.connected (host scope) once, so a subscriber lists
+// that stays up Settle is connected: podman.connected (machine scope) once, so a subscriber lists
 // once to reconcile, and podman.disconnected when it goes. Nothing polls `podman ps`.
 //
 // The state for `anfs bus status` is $ANFSD_STATE_HOME/podman.json (written on each change and
@@ -351,7 +351,7 @@ func (w *Watcher) drop() {
 }
 
 func (w *Watcher) emit(typ, subject string, data map[string]string, at time.Time) {
-	if _, err := cloudevent.Append(w.Events, cloudevent.New{Scope: "host", Type: typ, Subject: subject, Actor: "podman", Data: data, Time: at}); err != nil {
+	if _, err := cloudevent.Append(w.Events, cloudevent.New{Scope: "machine", Type: typ, Subject: subject, Actor: "podman", Data: data, Time: at}); err != nil {
 		w.Logf("podman: %s %s not recorded: %v", typ, subject, err)
 	}
 }

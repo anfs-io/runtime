@@ -114,7 +114,7 @@ func (f *Fakes) Env() []string {
 	return []string{
 		"PATH=" + f.Path(), "HOME=" + f.Home,
 		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_WORK=" + f.Work,
-		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENTS=off", "ANFS_LOG=off",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENT_LOG=off", "ANFS_LOG=off",
 	}
 }
 
