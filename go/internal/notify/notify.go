@@ -437,7 +437,7 @@ func text(name string, items []*item) (title, msg string) {
 			inbox++
 		}
 	}
-	msg = "anfs events ls"
+	msg = "anfs event ls"
 	if inbox > 0 {
 		msg = "anfs inbox"
 	}

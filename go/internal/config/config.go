@@ -38,7 +38,7 @@ type Paths struct {
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
-	// Paused is dispatch's pause flag (anfs agents pause; the breaker): no run starts while it is
+	// Paused is dispatch's pause flag (anfs agent pause; the breaker): no run starts while it is
 	Paused       string // $XDG_STATE_HOME/anfsd/paused
 	Sources      string
 	PpmInstalled string

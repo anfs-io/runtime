@@ -25,7 +25,7 @@ import (
 //
 //	anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
 //	                   [--reason T] [--through install|push] [-y] [--json]
-//	anfsd inbox request merge|install|push --job J [--repo R]... [--actor A] [--json]
+//	anfsd inbox ask merge|install|push --job J [--repo R]... [--actor A] [--json]
 //
 // answer is the one way an answer arrives: it refuses inside a run (ANFS_RUN set, or a process of
 // a working run's group or session, or below a run's process), checks the item waits, asks at the
@@ -49,10 +49,10 @@ func inboxCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "answer":
 		return answerCmd(args[1:], stdout, stderr)
-	case "request":
-		return requestCmd(args[1:], stdout, stderr)
+	case "ask":
+		return askCmd(args[1:], stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "anfsd inbox: unknown command %q (answer, request)\n", args[0])
+	fmt.Fprintf(stderr, "anfsd inbox: unknown command %q (answer, ask)\n", args[0])
 	return exitUsage
 }
 
@@ -318,10 +318,10 @@ func dismiss(cfg *config.Config, runs supervise.Store, q string, ans *land.Answe
 	return said(cfg, r.ID, "dismiss", asJSON, stdout, stderr)
 }
 
-func requestCmd(args []string, stdout, stderr io.Writer) int {
+func askCmd(args []string, stdout, stderr io.Writer) int {
 	o, err := parseOpts(args, []string{"--json"}, []string{"--job", "--repo", "--actor", "--space", "--space-path"})
 	if err != nil || len(o.rest) != 1 || o.value("--job") == "" {
-		fmt.Fprintln(stderr, "anfsd inbox request merge|install|push --job J [--repo R]... [--actor A] [--space ID [--space-path P]] [--json]")
+		fmt.Fprintln(stderr, "anfsd inbox ask merge|install|push --job J [--repo R]... [--actor A] [--space ID [--space-path P]] [--json]")
 		return exitUsage
 	}
 	if sid := o.value("--space"); sid != "" && !cloudevent.ValidSpaceID(sid) {

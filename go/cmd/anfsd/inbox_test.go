@@ -149,7 +149,7 @@ func TestInboxAnswer(t *testing.T) {
 	}
 }
 
-// anfsd inbox request: a merge of a job worked in by hand, recorded and requested (anfsd's
+// anfsd inbox ask: a merge of a job worked in by hand, recorded and requested (anfsd's
 // event), the person's; refused inside a run
 func TestInboxRequest(t *testing.T) {
 	f, state := inboxHome(t)
@@ -169,14 +169,14 @@ func TestInboxRequest(t *testing.T) {
 	}
 	g(filepath.Join(f.Work, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
 	t.Setenv("ANFS_RUN", "x")
-	if c, _, _ := inbox("request", "merge", "--job", "hand-1"); c != 1 {
+	if c, _, _ := inbox("ask", "merge", "--job", "hand-1"); c != 1 {
 		t.Errorf("in a run: %d", c)
 	}
 	t.Setenv("ANFS_RUN", "")
-	if c, _, _ := inbox("request", "merge"); c != 64 {
+	if c, _, _ := inbox("ask", "merge"); c != 64 {
 		t.Errorf("no job: %d", c)
 	}
-	c, out, e := inbox("request", "merge", "--job", "hand-1", "--actor", "claude:5a52abcd", "--json")
+	c, out, e := inbox("ask", "merge", "--job", "hand-1", "--actor", "claude:5a52abcd", "--json")
 	if c != 0 {
 		t.Fatalf("%d %s", c, e)
 	}
@@ -190,15 +190,15 @@ func TestInboxRequest(t *testing.T) {
 	if !strings.Contains(string(b), `"type":"io.anfs.approval.requested","subject":"`+a.ID+`"`) || !strings.Contains(string(b), `"actor":"anfsd"`) {
 		t.Errorf("%s", b)
 	}
-	if c, _, e := inbox("request", "install", "--job", "hand-1"); c != 1 || !strings.Contains(e, "changes no installed package") {
+	if c, _, e := inbox("ask", "install", "--job", "hand-1"); c != 1 || !strings.Contains(e, "changes no installed package") {
 		t.Errorf("install: %d %s", c, e)
 	}
 	// from a space: recorded in it, its events there
-	if c, _, _ := inbox("request", "merge", "--job", "hand-1", "--space", "Not/an-id"); c != 64 {
+	if c, _, _ := inbox("ask", "merge", "--job", "hand-1", "--space", "Not/an-id"); c != 64 {
 		t.Errorf("a bad space id: %d", c)
 	}
 	os.RemoveAll(filepath.Join(state, "approvals"))
-	c, out, e = inbox("request", "merge", "--job", "hand-1", "--space", "abcde23456", "--space-path", "anfs-dev")
+	c, out, e = inbox("ask", "merge", "--job", "hand-1", "--space", "abcde23456", "--space-path", "anfs-dev")
 	if c != 0 || !strings.Contains(out, "requested in anfs-dev") {
 		t.Fatalf("%d %s %s", c, out, e)
 	}

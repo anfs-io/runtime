@@ -3,7 +3,7 @@
 // <space path>/<role>) and rules: (which event wakes which role; dispatch: and its as: before
 // anfs-hgiui, read with a warning while a space has no rules:; a rule with notify: and no wake:
 // is a notification, NotifyRules: notify.go). One parser, used by anfsd's
-// dispatcher and by `anfsd rules` (the kernel's `anfs agents rules` reads its --json), so what is
+// dispatcher and by `anfsd rules` (the kernel's `anfs agent rules` reads its --json), so what is
 // refused is refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other

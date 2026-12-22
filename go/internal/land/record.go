@@ -101,7 +101,7 @@ type Approval struct {
 	Then     []string   `json:"then,omitempty"` // what they would run, as known now
 	Verify   *Verify    `json:"verify,omitempty"`
 
-	RequestedBy string  `json:"requested_by,omitempty"` // anfs inbox request: who asked
+	RequestedBy string  `json:"requested_by,omitempty"` // anfs inbox ask: who asked
 	Requested   string  `json:"requested"`
 	Answered    string  `json:"answered,omitempty"`
 	Ended       string  `json:"ended,omitempty"`

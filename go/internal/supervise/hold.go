@@ -24,7 +24,7 @@ func (s *Supervisor) releaseHeld() {
 	now := time.Now()
 	for _, k := range keys {
 		list := s.held[k]
-		// a held run canceled (anfs agents stop) leaves at once, wherever it is
+		// a held run canceled (anfs agent stop) leaves at once, wherever it is
 		kept := list[:0]
 		for _, r := range list {
 			if by, ok := s.Store.Canceled(r.ID); ok {

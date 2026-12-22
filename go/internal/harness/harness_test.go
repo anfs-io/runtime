@@ -143,7 +143,7 @@ func TestClaudeSettings(t *testing.T) {
 		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(anfs work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
-	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs agents:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)"} {
+	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs agent:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)"} {
 		if !has(p.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}

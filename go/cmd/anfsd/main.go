@@ -14,14 +14,14 @@
 //	                   SIGHUP (anfs bus reload) reads the rules again; SIGUSR1 (anfs inbox) has
 //	                   the lander read the answers
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
-//	anfsd rules        the rules and their status (anfs agents rules reads --json)
-//	anfsd match        what the rules would do with an event, starting nothing (anfs agents match)
-//	anfsd validate     events checked against the profile (anfs events validate runs it)
+//	anfsd rules        the rules and their status (anfs agent rules reads --json)
+//	anfsd match        what the rules would do with an event, starting nothing (anfs agent match)
+//	anfsd validate     events checked against the profile (anfs event validate runs it)
 //	anfsd inbox        the inbox path's plumbing: answer, request (anfs inbox runs it)
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help
 //
-// No HTTP, no RPC: anfs bus status and anfs agents read anfsd's files and NATS's monitoring port.
+// No HTTP, no RPC: anfs bus status and anfs agent read anfsd's files and NATS's monitoring port.
 package main
 
 import (
@@ -88,12 +88,12 @@ Usage:
                      at the terminal (77 without one); answer.json, then SIGUSR1.
                      --wait: until anfsd settled it, then what it led to per step
                      (exit 1 when a step failed or expired)
-  anfsd inbox request merge|install|push --job J [--repo R]... [--space ID
+  anfsd inbox ask merge|install|push --job J [--repo R]... [--space ID
               [--space-path P]] [--json]
                      a step for a job worked in by hand: recorded and requested,
                      the person's to answer; its events in that space (else host)
   anfsd render HARNESS
-                     a run's out.log on stdin as text (anfs agents logs)
+                     a run's out.log on stdin as text (anfs agent logs)
   anfsd version      print the version
   anfsd help         this
 

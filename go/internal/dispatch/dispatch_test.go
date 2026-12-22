@@ -431,7 +431,7 @@ func request(t *testing.T, dir string, line []byte, rule string, again bool) {
 	}
 }
 
-// anfs agents redispatch's requests: a run that skips stale, rate and loop (it can be held for
+// anfs agent redispatch's requests: a run that skips stale, rate and loop (it can be held for
 // the queue); refused for a run not ended, a handled event without again, a disabled rule; the
 // files removed
 func TestRedispatch(t *testing.T) {

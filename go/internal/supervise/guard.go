@@ -4,7 +4,7 @@ package supervise
 // scheduler before every start, so they hold runs back without dropping them:
 //
 //   - the pause flag: a file (ANFSD_STATE_HOME/paused, one line: who paused and why). While it
-//     is there no run starts; what is queued waits. anfs agents pause writes it, resume removes
+//     is there no run starts; what is queued waits. anfs agent pause writes it, resume removes
 //     it and sends SIGHUP (a reload wakes the scheduler). The circuit breaker writes it too.
 //   - the circuit breaker: BreakAfter runs failing in a row on this host (exit, timeout, spawn,
 //     job) pause dispatch. A completed run resets the count; so does a resume.
@@ -236,7 +236,7 @@ func (s *Supervisor) breaker(r *Record, state, reason string) {
 	n := s.fails
 	s.mu.Unlock()
 	if n >= s.BreakAfter {
-		if s.Pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); anfs agents resume", n, r.ID, r.Rule, reason)) {
+		if s.Pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); anfs agent resume", n, r.ID, r.Rule, reason)) {
 			s.mu.Lock()
 			s.fails = 0
 			s.mu.Unlock()

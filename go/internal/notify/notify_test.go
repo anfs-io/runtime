@@ -195,7 +195,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	if strings.Join(got["anfs-dev: 2 approvals waiting|anfs inbox"], " ") != strings.Join(want, " ") {
 		t.Errorf("anfs-dev: %q", got)
 	}
-	if _, ok := got["lgat: run.rejected r-9|anfs events ls"]; !ok {
+	if _, ok := got["lgat: run.rejected r-9|anfs event ls"]; !ok {
 		t.Errorf("lgat: %q", got)
 	}
 	settled(t, ctx, b)
@@ -280,7 +280,7 @@ func TestTheHubTellsOfItsLeaves(t *testing.T) {
 	pub("lgat234567", "mbp2", "run.rejected", "r-2", nil)
 	waitFor(t, "the hub's own", func() bool { return len(notes(f)) == 2 })
 	n := notes(f)
-	if tm(n[0]) != "lgat: merge core +3, stack +1 (r-20261024-7) on sapphire|anfs inbox" || tm(n[1]) != "lgat: run.rejected r-2|anfs events ls" {
+	if tm(n[0]) != "lgat: merge core +3, stack +1 (r-20261024-7) on sapphire|anfs inbox" || tm(n[1]) != "lgat: run.rejected r-2|anfs event ls" {
 		t.Fatalf("%q", n)
 	}
 	settled(t, ctx, b)
@@ -427,7 +427,7 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 }
 
 // run.resolved (agents/04 outcomes): what came of the report; one that waits in the inbox says
-// anfs inbox, the others anfs events ls; another type names its subject and data.title
+// anfs inbox, the others anfs event ls; another type names its subject and data.title
 func TestResolvedText(t *testing.T) {
 	ev := func(d map[string]string) cloudevent.Event {
 		return cloudevent.Event{Type: "io.anfs.run.resolved", Subject: "0190-run", Data: d}
@@ -436,8 +436,8 @@ func TestResolvedText(t *testing.T) {
 		d         map[string]string
 		what, msg string
 	}{
-		{map[string]string{"outcome": "closed", "verdict": "not-a-bug", "report": "r-1"}, "r-1 closed (not-a-bug)", "anfs events ls"},
-		{map[string]string{"outcome": "redispatched", "verdict": "fixed", "report": "r-1"}, "r-1 redispatched (verify failed)", "anfs events ls"},
+		{map[string]string{"outcome": "closed", "verdict": "not-a-bug", "report": "r-1"}, "r-1 closed (not-a-bug)", "anfs event ls"},
+		{map[string]string{"outcome": "redispatched", "verdict": "fixed", "report": "r-1"}, "r-1 redispatched (verify failed)", "anfs event ls"},
 		{map[string]string{"outcome": "inbox", "verdict": "fixed", "report": "r-1", "detail": "verify failed again: exit 3"}, "r-1 waits on you (verify failed)", "anfs inbox"},
 		{map[string]string{"outcome": "inbox", "verdict": "needs-decision"}, "run 0190-run waits on you (needs-decision)", "anfs inbox"},
 	} {

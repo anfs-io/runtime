@@ -20,7 +20,7 @@ import (
 // then hands the run to the Lander, which requests the first step's approval (run.auth-required:
 // the run holds no slot) and performs each step given (run.working, data step). The Lander ends
 // the run through LandEnd: completed (every step done or skipped, data landed), canceled (a step
-// refused, or anfs agents stop), failed (reason merge, install, push, expired). A failed verify:
+// refused, or anfs agent stop), failed (reason merge, install, push, expired). A failed verify:
 // is run.failed reason=verify, then its outcome (outcome.go). While the
 // harness has ended and the run is not, its record says working with a step, or auth-required;
 // such a record is never adopted as a process.
@@ -302,7 +302,7 @@ func contains(l []string, s string) bool {
 
 // --- unhandled work (04, 3a) --------------------------------------------------------------------
 
-// ReleaseHeld takes the rule's run of the event held for its rate out of that hold (anfs agents
+// ReleaseHeld takes the rule's run of the event held for its rate out of that hold (anfs agent
 // redispatch on a delayed event, anfs inbox redispatch): it is marked redispatched by by, so it
 // skips the rate and stale, and enters its role's queue when that has room. The run's id, or ""
 // when the rule holds no such run.

@@ -145,7 +145,7 @@ func TestHeldSurviveARestart(t *testing.T) {
 	}
 }
 
-// a held run canceled (anfs agents stop) ends canceled without starting
+// a held run canceled (anfs agent stop) ends canceled without starting
 func TestHeldCanceled(t *testing.T) {
 	r := newRig(t, 1)
 	r.f.Mode("sleep 1")

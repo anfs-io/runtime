@@ -41,12 +41,12 @@ import (
 const actorAnfsd = "anfsd"
 
 // Lander requests, answers (auto), performs and expires approvals. Fill the fields, then Start
-// (the daemon), or use RequestManual alone (anfsd inbox request).
+// (the daemon), or use RequestManual alone (anfsd inbox ask).
 type Lander struct {
 	Store     Store
 	PolicyDir string
 	Events    string                // the spool
-	Runs      *supervise.Supervisor // nil: no runs to drive (anfsd inbox request)
+	Runs      *supervise.Supervisor // nil: no runs to drive (anfsd inbox ask)
 	RunStore  supervise.Store
 	Env       []string // what the steps' commands run with (anfsd's own; nil: the process's)
 	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
@@ -516,7 +516,7 @@ func (l *Lander) next(a *Approval) {
 	l.Runs.LandEnd(a.Run, supervise.Completed, "", "", "")
 }
 
-// RequestManual is anfs inbox request: a step for a job a session worked in by hand, with no run,
+// RequestManual is anfs inbox ask: a step for a job a session worked in by hand, with no run,
 // no rule and no verify:, always the person's. merge: the job's repos (or those named) with
 // commits; install: the installed packages the job's branches change since they were cut; push:
 // the origins' main as it is now. Its events are in the space the request was made from (sid and
@@ -540,7 +540,7 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		sort.Strings(names)
 	}
 	a := &Approval{ID: newID(), Step: step, Space: "host", SpaceID: "host", Job: job, JobDir: dir, RequestedBy: by,
-		Policy: space.PolicyPerson + " (a request: anfs inbox request)"}
+		Policy: space.PolicyPerson + " (a request: anfs inbox ask)"}
 	if sid != "" && sid != "host" {
 		a.SpaceID, a.Space = sid, spath
 		if a.Space == "" {
@@ -555,7 +555,7 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		pkgs, byHand := l.installs(a.Repos)
 		a.ByHand = byHand
 		for _, p := range pkgs {
-			a.Then = append(a.Then, "install (anfs inbox request install): ppm install "+p+" -y")
+			a.Then = append(a.Then, "install (anfs inbox ask install): ppm install "+p+" -y")
 		}
 	case space.StepInstall:
 		for _, n := range names {
@@ -667,7 +667,7 @@ func (l *Lander) fail(a *Approval, reason, detail string) {
 func (l *Lander) check(a *Approval) (string, string) {
 	if a.Run != "" {
 		if by, ok := l.RunStore.Canceled(a.Run); ok {
-			return "canceled", "anfs agents stop by " + by
+			return "canceled", "anfs agent stop by " + by
 		}
 	}
 	switch a.Step {

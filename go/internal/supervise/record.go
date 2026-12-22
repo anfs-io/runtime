@@ -107,7 +107,7 @@ type Record struct {
 	Held      string `json:"held,omitempty"`
 	HeldSince string `json:"held_since,omitempty"`
 	Queued    string `json:"queued,omitempty"`
-	// RedispatchBy: the run was asked for by anfs agents redispatch (stale, rate and loop skipped)
+	// RedispatchBy: the run was asked for by anfs agent redispatch (stale, rate and loop skipped)
 	RedispatchBy string `json:"redispatch_by,omitempty"`
 
 	Reason    string         `json:"reason,omitempty"` // rejected: stale, rate, queue, loop, invalid; failed: exit, timeout, job, spawn, orphaned
@@ -171,7 +171,7 @@ func (r *Record) Unhandled() (string, bool) {
 	return "", false
 }
 
-// Last8 is the run id's last 8 characters: ANFS_ACTOR's part, and what `anfs agents` accepts.
+// Last8 is the run id's last 8 characters: ANFS_ACTOR's part, and what `anfs agent` accepts.
 func (r *Record) Last8() string { return r.ID[len(r.ID)-8:] }
 
 // TimeoutDur is the record's timeout.
@@ -273,7 +273,7 @@ func (s Store) All() ([]*Record, error) {
 	return out, nil
 }
 
-// Canceled reads the cancel marker `anfs agents stop` writes: who, or "" with false when none.
+// Canceled reads the cancel marker `anfs agent stop` writes: who, or "" with false when none.
 func (s Store) Canceled(id string) (string, bool) {
 	b, err := os.ReadFile(filepath.Join(s.RunDir(id), "cancel"))
 	if err != nil {

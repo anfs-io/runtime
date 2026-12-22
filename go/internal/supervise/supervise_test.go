@@ -394,7 +394,7 @@ func TestTimeoutKillsTheGroup(t *testing.T) {
 	}
 }
 
-// anfs agents stop: the marker, then SIGTERM to the group; anfsd says canceled
+// anfs agent stop: the marker, then SIGTERM to the group; anfsd says canceled
 func TestCancelMarker(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("child")

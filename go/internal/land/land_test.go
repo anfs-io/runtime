@@ -766,7 +766,7 @@ func TestPolicy(t *testing.T) {
 	has(t, r.evs("step", "was", "now"), "approval.requested now=merge=auto,install=person,push=person step=policy was=merge=person,install=person,push=person")
 }
 
-// anfs inbox request: a merge for a job worked in by hand, the person's, no run; approved, merged
+// anfs inbox ask: a merge for a job worked in by hand, the person's, no run; approved, merged
 func TestRequestManual(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel", "pcm")
@@ -789,7 +789,7 @@ func TestRequestManual(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Space != "host" || a.Policy != "person (a request: anfs inbox request)" || a.RequestedBy != "claude:5a52abcd" || a.Run != "" || a.Verify != nil {
+	if a.Space != "host" || a.Policy != "person (a request: anfs inbox ask)" || a.RequestedBy != "claude:5a52abcd" || a.Run != "" || a.Verify != nil {
 		t.Errorf("%+v", a)
 	}
 	r.answer(a, "approve", false)
