@@ -2,7 +2,7 @@
 // one event as one line, read its subject on NATS, and write one. The profile is anfs-io/events
 // (https://github.com/anfs-io/events: SPEC.md, REGISTRY.md, schema/event.v1.json and the
 // conformance examples, vendored in testdata/spec with the commit they come from); the kernel's
-// lib/anfs/events.sh (anfs_publish) is the bash writer.
+// lib/anfs/events.sh (anfs_event_log) is the bash writer.
 //
 // An event is one CloudEvent 1.0 in the structured JSON format, at most 4096 bytes as one line
 // with its newline: specversion "1.0", id a UUIDv7 whose milliseconds are time's, source

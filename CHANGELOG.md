@@ -7,6 +7,15 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **How the parts talk** (anfs-2l8z9): the kernel's names follow the cut: `anfs_publish` is
+  `anfs_event_log` (a tool logs an event; "publish" is the bus's only), `anfs_events_*` is
+  `anfs_event_*`, `anfs_callback_emit` is `anfs_callback_invoke`, `organizations.yml` is
+  `machine.yml`; comments, README and the e2e test follow (the kernel's library is
+  `distro/lib/anfs`). `Denied` adds `anfs source add|remove|set` and `anfs organization
+  add|remove|set`. A claude run's `~/.config/anfs` is unwritable (`sandbox.filesystem.denyWrite`,
+  Edit/Write/NotebookEdit deny rules); pi and antigravity cannot enforce it (recorded gap). The
+  event log's `host` scope is unchanged (wire format).
+
 - **Organisations** (anfs-7ojcd, after anfs-25m4x): a source is `<org>/<label>` everywhere. A
   job's repo whose origin is `$ANFS_SOURCES_HOME/<org>/<label>` is the source `<org>/<label>`
   (`source.updated`'s subject, `anfs report close --source`); the packages it changes install as

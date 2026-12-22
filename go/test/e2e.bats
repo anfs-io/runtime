@@ -7,7 +7,7 @@
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.host.anfs.container.started. A run's own events (02d): the fake harness emits into
-# $ANFS_EVENTS_SPOOL through the kernel's anfs_publish when ANFS_CORE_LIB names a kernel checkout's lib/anfs
+# $ANFS_EVENTS_SPOOL through the kernel's anfs_event_log when ANFS_CORE_LIB names a kernel checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
@@ -206,7 +206,7 @@ ids() {
 }
 
 @test "dispatch: a report.filed line in the spool is a run, its run.* in the stream" {
-  local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs-dev"
+  local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs"
   mkdir -p "$bin" "$sp/prompts" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
@@ -257,7 +257,7 @@ YML
   # anfs agents (the kernel's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
   # record: ls, show, logs (rendered by this anfsd)
   [[ -n "${ANFS_CORE_LIB:-}" ]] || return 0
-  local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
+  local core="${ANFS_CORE_LIB%/distro/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
   mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$sys"
   ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
@@ -285,7 +285,7 @@ stream_events() {
 }
 
 @test "a run's own events: stamped with its identity on the bus; a forged actor marked; its environment the allow-list" {
-  local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs-dev" i
+  local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
   mkdir -p "$bin" "$sp" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
@@ -305,7 +305,7 @@ dispatch:
 YML
   local how=printf
   if [[ -n "${ANFS_CORE_LIB:-}" ]]; then
-    how=anfs_publish
+    how=anfs_event_log
     mkdir -p "$HOME/.local/lib"
     ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   fi
@@ -313,8 +313,8 @@ YML
   cat > "$BATS_TEST_TMPDIR/ctl/script" <<SH
 subj=\$(sed -n 's/.*"subject":"\([^"]*\)".*/\1/p' "\$ANFS_EVENT")
 emit() {
-  if [ $how = anfs_publish ]; then
-    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_publish report.closed "\$1" to=file' _ "\$subj"
+  if [ $how = anfs_event_log ]; then
+    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_event_log report.closed "\$1" to=file' _ "\$subj"
   else
     mkdir -p "\$ANFS_EVENTS_SPOOL/abcde23456"
     s=\$(date -u +%s)
@@ -362,7 +362,7 @@ SH
   # forged: the stamp is the identity, the claim kept
   [[ "$(yq -p json -oy -r '.actor' <<< "$forged")" == claude:???????? ]]
   [[ -n "$(yq -p json -oy -r '.actorrun' <<< "$forged")" ]]
-  if [[ "$how" == anfs_publish ]]; then
+  if [[ "$how" == anfs_event_log ]]; then
     [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person as abcde23456/person" ] || { echo "$forged"; false; }
   else
     [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person" ] || { echo "$forged"; false; }
@@ -417,7 +417,7 @@ SH
 # one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
 @test "notify: anfs bus notify-test and a space's notify: rule, through the kernel's anfs notify" {
   [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
-  local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs-dev" i
+  local core="${ANFS_CORE_LIB%/distro/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
   local notes="$BATS_TEST_TMPDIR/notes"
   mkdir -p "$bin" "$sp" "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfsd"
   ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
@@ -425,7 +425,7 @@ SH
   ln -s "$core/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"
   : > "$HOME/.config/anfs/user.list"; : > "$HOME/.config/anfs/system.list"
   printf 'ANFS_NOTIFY_CMD=printf "%%s|%%s\\n" "$ANFS_NOTIFY_TITLE" "$ANFS_NOTIFY_MESSAGE" >> %s\n' "$notes" > "$HOME/.config/anfs/anfs.local.env"
-  ln -s "$core/packages/anfs/home/.local/bin/anfs" "$bin/anfs"
+  ln -s "$core/distro/bin/anfs" "$bin/anfs"
   ln -s "$core/packages/anfsd/home/.local/bin/anfs-bus" "$bin/anfs-bus"
   ln -s "$(command -v bash)" "$bin/bash"; ln -s "$(command -v yq)" "$bin/yq"
   printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"

@@ -29,6 +29,8 @@ var Denied = []string{
 	"anfs report close", "anfs report reopen",
 	"gh", "sudo", "launchctl", "systemctl",
 	"anfs bus", "anfs agents", "anfs inbox",
+	"anfs source add", "anfs source remove", "anfs source set",
+	"anfs organization add", "anfs organization remove", "anfs organization set",
 }
 
 // DefaultTools are what a run of a rule that declares no tools: gets (anfs-f03d): reading and
@@ -61,7 +63,7 @@ type Spec struct {
 	Read      []string      // absolute: the space's directory, access: read paths
 	Args      []string      // the rule's args:
 	// Spool is the run's own events directory ($ANFS_EVENTS_SPOOL, 02d): writable by its shell
-	// only (anfs_publish), never by a harness's file tools
+	// only (anfs_event_log), never by a harness's file tools
 	Spool string
 	// Home is the HOME the run gets: claude's settings name the person's own files under it (the
 	// user CLAUDE.md excluded, the credential files unreadable)
@@ -75,6 +77,18 @@ type Spec struct {
 	// it may not besides Denied (anfs-f03d)
 	Tools           []string
 	DisallowedTools []string
+}
+
+// ProtectedWrite are the person's files a run may never write (the machine's anfs settings:
+// ~/.config/anfs, machine.yml and the sources' and organizations' lists among them). claude
+// enforces it twice: sandbox.filesystem.denyWrite for its shell and Edit/Write deny rules for
+// its file tools. KNOWN GAP: antigravity and pi have no way to deny a write path (as they cannot
+// deny a read: Spec.Secrets), so a run of either could write there; recorded, not fixed.
+func ProtectedWrite(home string) []string {
+	if home == "" {
+		return nil
+	}
+	return []string{home + "/.config/anfs"}
 }
 
 // Secrets are a host's credential files a run must not read (02d): the SSH keys, gh's and git's

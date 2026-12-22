@@ -95,7 +95,22 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Bash(anfs agents)",
       "Bash(anfs agents:*)",
       "Bash(anfs inbox)",
-      "Bash(anfs inbox:*)"
+      "Bash(anfs inbox:*)",
+      "Bash(anfs source add)",
+      "Bash(anfs source add:*)",
+      "Bash(anfs source remove)",
+      "Bash(anfs source remove:*)",
+      "Bash(anfs source set)",
+      "Bash(anfs source set:*)",
+      "Bash(anfs organization add)",
+      "Bash(anfs organization add:*)",
+      "Bash(anfs organization remove)",
+      "Bash(anfs organization remove:*)",
+      "Bash(anfs organization set)",
+      "Bash(anfs organization set:*)",
+      "Edit(//home/u/.config/anfs/**)",
+      "Write(//home/u/.config/anfs/**)",
+      "NotebookEdit(//home/u/.config/anfs/**)"
     ]
   },
   "sandbox": {
@@ -129,6 +144,9 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
         "/home/u/.local/state/nats",
         "/home/u/.netrc",
         "/home/u/.ssh"
+      ],
+      "denyWrite": [
+        "/home/u/.config/anfs"
       ]
     }
   }

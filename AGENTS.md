@@ -57,6 +57,7 @@ go/internal/postmerge        the full suite after a merge (post_merge:): on each
                              on a failure; post-merge/<source>/ (status.json, reports.json, <commit>/)
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
+                             limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
 go/internal/sink             the consumer anfsd-sink-report: anfs report __sink per report.* event (a hub: every host's);
                              commit.go: the path-limited commit of what __sink says it wrote (its
                              `rendered` lines; `item` lines: a docs store's item, added if new, Dsm-Item:), skips (busy

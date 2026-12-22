@@ -53,7 +53,7 @@ A run is fenced (agents/02d). Its **environment is an allow-list**: a working sh
 paths, `ANFS_*`, and claude's own credential for claude; never `SSH_AUTH_SOCK`, `GH_TOKEN` or
 anything else anfsd's environment holds; git asks nobody and uses no credential helper. **Its own
 events** go into its spool, `runs/<run id>/events/` (`$ANFS_EVENTS_SPOOL`, the one directory of
-the run's it may write; the kernel's `anfs_publish` writes there), and anfsd moves each line into the log
+the run's it may write; the kernel's `anfs_event_log` writes there), and anfsd moves each line into the log
 with the run's identity stamped (`actor`, `actorspace`, `actorrole`, `actorrun`; a differing claim
 kept in `actorclaimed`), refusing `run.*`, a line whose directory is not its scope, and anything
 past `ANFSD_RUN_EVENTS_MAX` (1000).
@@ -64,6 +64,7 @@ credential files (`sandbox.filesystem.denyRead`) or its own key, and with no net
 `ANFSD_CLAUDE_BARE=on` adds `--bare` for a host that authenticates with an API key. pi gets
 `--no-extensions --no-mcp --no-skills --no-prompt-templates --no-approve`; opencode its
 `OPENCODE_DISABLE_*` and `OPENCODE_PURE` (its global config has no switch).
+**Known gap**: `~/.config/anfs` (the machine's settings: `machine.yml`, the sources and organizations lists) is unwritable for a claude run (`sandbox.filesystem.denyWrite` and Edit/Write/NotebookEdit deny rules; `anfs source|organization add|remove|set` are in `Denied`). Antigravity and pi cannot deny a write path, so a run of either could write there; recorded, not fixed.
 **A run's action level is its tool set, never its prompt** (anfs-f03d): a role or a rule declares
 `tools:` (and `disallowed_tools:`), Claude Code's permission rules (`Read`, `Edit`, `Bash(git
 commit:*)`; the file tools bare: access: and the job give their paths; the rule's replace the

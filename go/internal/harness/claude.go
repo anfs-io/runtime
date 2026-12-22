@@ -33,7 +33,8 @@ import (
 //
 // The sandboxed shell (when Bash is declared): it writes only the job, its TMPDIR, access:'s
 // write paths and the run's spool (not the file tools: Edit/Write allows leave the spool out);
-// reads none of Secrets (denyRead); has claude's key unset (credentials.envVars deny); and has no
+// reads none of Secrets (denyRead); writes none of ProtectedWrite (denyWrite, and Edit/Write
+// deny rules: ~/.config/anfs; antigravity and pi cannot enforce it); has claude's key unset (credentials.envVars deny); and has no
 // network (allowedDomains is empty). CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 (anfsd's, kept) strips
 // the credential from every subprocess, hooks included.
 //
@@ -80,6 +81,12 @@ func claude(s Spec) (Cmd, error) {
 	for _, d := range Denied {
 		deny = append(deny, "Bash("+d+")", "Bash("+d+":*)")
 	}
+	protected := ProtectedWrite(s.Home)
+	for _, p := range protected {
+		for _, t := range []string{"Edit", "Write", "NotebookEdit"} {
+			deny = append(deny, t+"("+rulePath(p)+")")
+		}
+	}
 	perms := map[string]any{"allow": allow, "deny": deny}
 	if allow == nil {
 		perms["allow"] = []string{}
@@ -93,6 +100,7 @@ func claude(s Spec) (Cmd, error) {
 			"filesystem": map[string]any{
 				"allowWrite": uniq(append(append([]string{}, write...), s.Spool)),
 				"denyRead":   uniq(s.Secrets),
+				"denyWrite":  uniq(protected),
 			},
 			"credentials": map[string]any{
 				"envVars": []map[string]string{

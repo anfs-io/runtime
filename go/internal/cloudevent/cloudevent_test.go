@@ -199,7 +199,7 @@ func TestAppend(t *testing.T) {
 // anfsd's stamp on a line a run wrote (02d): byte for byte
 func TestStampLine(t *testing.T) {
 	st := Stamp{Actor: "claude:89abcdef", ActorSpace: "abcde23456", ActorRole: "maintainer", ActorRun: "01a169de-e9bb-7000-8000-000089abcdef"}
-	// honest: anfs_publish with ANFS_ACTOR and ANFS_AS
+	// honest: anfs_event_log with ANFS_ACTOR and ANFS_AS
 	honest := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrole":"maintainer","spacepath":"anfs-dev","anfsv":1,"data":{"to":"file","why":"a \"fix\""}}` + "\n"
 	got, ev, err := StampLine([]byte(honest), st)
 	if err != nil {

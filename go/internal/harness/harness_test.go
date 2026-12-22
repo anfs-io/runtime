@@ -60,6 +60,44 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+// A claude run cannot write ~/.config/anfs: not by its shell (sandbox denyWrite, and not in
+// allowWrite), not by its file tools (deny rules). Antigravity and pi cannot enforce this.
+func TestClaudeKeepsAnfsConfigUnwritable(t *testing.T) {
+	c, _ := Build(spec("claude"))
+	var cfg struct {
+		Permissions struct {
+			Deny []string `json:"deny"`
+		} `json:"permissions"`
+		Sandbox struct {
+			Filesystem struct {
+				AllowWrite []string `json:"allowWrite"`
+				DenyWrite  []string `json:"denyWrite"`
+			} `json:"filesystem"`
+		} `json:"sandbox"`
+	}
+	if err := json.Unmarshal(c.Files["claude.json"], &cfg); err != nil {
+		t.Fatal(err)
+	}
+	fs := cfg.Sandbox.Filesystem
+	if strings.Join(fs.DenyWrite, " ") != "/home/u/.config/anfs" {
+		t.Errorf("denyWrite %v", fs.DenyWrite)
+	}
+	for _, w := range fs.AllowWrite {
+		if strings.HasPrefix(w, "/home/u/.config/anfs") {
+			t.Errorf("allowWrite names %s", w)
+		}
+	}
+	for _, d := range []string{"Edit(//home/u/.config/anfs/**)", "Write(//home/u/.config/anfs/**)", "NotebookEdit(//home/u/.config/anfs/**)"} {
+		found := false
+		for _, x := range cfg.Permissions.Deny {
+			found = found || x == d
+		}
+		if !found {
+			t.Errorf("deny lacks %s", d)
+		}
+	}
+}
+
 // claude.json: the shape Claude Code reads (a wrong one is silently ignored under -p)
 func TestClaudeSettings(t *testing.T) {
 	c, _ := Build(spec("claude"))
@@ -76,6 +114,7 @@ func TestClaudeSettings(t *testing.T) {
 			Filesystem               struct {
 				AllowWrite []string `json:"allowWrite"`
 				DenyRead   []string `json:"denyRead"`
+				DenyWrite  []string `json:"denyWrite"`
 			} `json:"filesystem"`
 			Credentials struct {
 				EnvVars []struct {
@@ -104,7 +143,7 @@ func TestClaudeSettings(t *testing.T) {
 		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(anfs work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
-	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs agents:*)"} {
+	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs agents:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)"} {
 		if !has(p.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}
@@ -113,7 +152,7 @@ func TestClaudeSettings(t *testing.T) {
 		strings.Join(cfg.Sandbox.Filesystem.AllowWrite, " ") != "/notes/anfs /state/runs/r1/events /tmp/anfs-work-501-3 /work/fix-r-1" {
 		t.Errorf("sandbox %+v", cfg.Sandbox)
 	}
-	// the run's spool: its shell may write there (anfs_publish), its file tools may not
+	// the run's spool: its shell may write there (anfs_event_log), its file tools may not
 	for _, a := range p.Allow {
 		if strings.Contains(a, "/state/runs/r1/events") {
 			t.Errorf("the spool in a file tool's allow: %s", a)
@@ -176,8 +215,9 @@ func TestClaudeTools(t *testing.T) {
 	s.Tools, s.DisallowedTools = nil, nil
 	c, _ = Build(s)
 	a, f := argv(c), string(c.Files["claude.json"])
+	g := strings.ReplaceAll(f, "(//home/u/.config/anfs/**)", "") // the protected path's deny rules stay
 	if !strings.Contains(a, " --tools Read,Grep,Glob ") || strings.Contains(a, "--allowedTools") || strings.Contains(a, "--disallowedTools") ||
-		strings.Contains(f, "Edit(") || strings.Contains(f, "Write(") || strings.Contains(f, `"Bash"`) || !strings.Contains(f, `"Read(//spaces/anfs-dev/**)"`) {
+		strings.Contains(g, "Edit(") || strings.Contains(g, "Write(") || strings.Contains(f, `"Bash"`) || !strings.Contains(f, `"Read(//spaces/anfs-dev/**)"`) {
 		t.Errorf("default: %s\n%s", a, f)
 	}
 	// an empty tool set: no tool at all, and still a valid allow list
