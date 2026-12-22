@@ -7,6 +7,22 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **anfsd serves the toolkit API** (anfs-rgori, `internal/rpc`): the wire of the kernel's `anfs
+  rpc`, unchanged, from one resident process instead of one `anfs rpc` per connection (launchd's
+  inetd socket, systemd's `Accept=yes`). The method table is the CLI's (`anfs __rpctable`:
+  rpc.discover's document, each tool's executable, the files whose change makes it stale), loaded
+  once and again on a change or SIGHUP; a tool's method whose params map (methods.sh's
+  `x-anfs-param`, `x-anfs-option`) under a grant that allows it runs exactly one process, the
+  tool with `--json`, its JSON passed through; everything else (the built-ins, a refusal, bad
+  params, a malformed line) is `anfs rpc --grant <the connection's>`'s, relayed. Connections are
+  kept and serve several requests at once (`ANFSD_RPC_MAX`, 16, runs at once). macOS listens on
+  `127.0.0.1:47100` (the token line; `ANFSD_RPC_PORT`, else `$ANFS_STATE_HOME/rpc/port`), Linux on
+  systemd's `anfs-rpc{,-write}.socket` (`LISTEN_FDS`, names `rpc-read`, `rpc-write`) or binds
+  `rpc.sock`/`rpc-write.sock` when nothing answers there; a place in use is tried again on the
+  bus's backoff. New: `anfsd rpc check`, `anfsd rpc serve [--port|--socket|--stdio]`; settings
+  `ANFSD_RPC` (on), `ANFSD_RPC_MAX`, `ANFSD_RPC_PORT`. The kernel's anfs/anfsd hands the socket to
+  it (lib/anfs/rpc.sh, resident). ~450 ms less per read.
+
 - **A space's long-running agents** (anfs-1msga, agm): anfsd starts, supervises and stops the
   `agents:` entries with `run: always` that agm declares (`internal/resident`): listed by `agm
   status --json` (`ANFSD_AGM`) at start and on SIGHUP; started by `agm up`'s marker as `agm __exec

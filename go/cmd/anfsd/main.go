@@ -8,12 +8,14 @@
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
 // on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
-// resident), and the post-merge suite (a space's post_merge: run on a
-// source's main each time it moves, in the background). It is not a broker: NATS is (anfs/nats).
+// resident), the post-merge suite (a space's post_merge: run on a source's main each time it
+// moves, in the background), and the toolkit API's server (anfs rpc's wire, one process for every
+// connection: internal/rpc, anfs-rgori). It is not a broker: NATS is (anfs/nats).
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit anfs/anfsd writes);
-//	                   SIGHUP (anfs bus reload) reads the rules again; SIGUSR1 (anfs inbox) has
-//	                   the lander read the answers
+//	                   SIGHUP (anfs bus reload) reads the rules and the API's method table again;
+//	                   SIGUSR1 (anfs inbox) has the lander read the answers
+//	anfsd rpc          the toolkit API: check (does it serve it), serve (one server alone)
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
 //	anfsd rules        the rules and their status (agm rules reads --json)
 //	anfsd match        what the rules would do with an event, starting nothing (agm match)
@@ -22,7 +24,9 @@
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help
 //
-// No HTTP, no RPC: anfs bus status and agm read anfsd's files and NATS's monitoring port.
+// Its only listeners are the webhook receiver and the toolkit API, which keeps no logic of its own
+// (the method table and every refusal are the CLI's); anfs bus status and agm read anfsd's files
+// and NATS's monitoring port.
 package main
 
 import (
@@ -50,6 +54,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/postmerge"
 	"github.com/anfs-io/runtime/go/internal/recorder"
 	"github.com/anfs-io/runtime/go/internal/resident"
+	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/anfs-io/runtime/go/internal/shipper"
 	"github.com/anfs-io/runtime/go/internal/sink"
 	"github.com/anfs-io/runtime/go/internal/space"
@@ -66,7 +71,7 @@ directly back into it; dispatch rules; their runs; podman's container and pod ev
 Usage:
   anfsd run          ship, record, dispatch, supervise (runs and the spaces' long-running
                      agents), land, notify and follow podman events until SIGTERM (run by launchd or systemd: anfs bus start);
-                     SIGHUP reads the rules again, SIGUSR1 the inbox's answers
+                     SIGHUP reads the rules (and the API's methods) again, SIGUSR1 the inbox's answers
   anfsd ship --once  ship what is pending, then exit
   anfsd rules [--json] [space.yml...]
                      every rule of the installed spaces (wsm ls --json), or of the
@@ -102,6 +107,12 @@ Usage:
                      the address a service posts its alerts to (ANFSD_HOOKS_PORT), its
                      token in it: for the service's own settings, never a log. HOST is
                      host.containers.internal (a container's way to this machine)
+  anfsd rpc check    "anfsd rpc: on" when this anfsd serves the toolkit API (ANFSD_RPC)
+  anfsd rpc serve [--port N | --socket PATH [--grant G] | --stdio [--grant G]]
+                     the toolkit API alone, in the foreground: what anfsd run serves
+                     (macOS 127.0.0.1:47100 with the token line; Linux rpc.sock and
+                     rpc-write.sock, systemd's when it passes them), for a trial beside a
+                     running anfsd; --stdio answers stdin as anfs rpc does
   anfsd render HARNESS
                      a run's out.log on stdin as text (agm run logs)
   anfsd version      print the version
@@ -158,6 +169,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return inboxCmd(args[1:], os.Stdin, stdout, stderr)
 	case "hooks":
 		return hooksCmd(args[1:], stdout, stderr)
+	case "rpc":
+		return rpcCmd(args[1:], os.Stdin, stdout, stderr)
 	case "render":
 		if len(args) != 2 {
 			fmt.Fprint(stderr, usage)
@@ -208,6 +221,9 @@ func setup(logf func(string, ...any)) (*config.Config, *spool.Spool, *bus.Bus, *
 }
 
 func daemon(logf func(string, ...any)) int {
+	// the sockets systemd passed for the toolkit API, taken before anything starts a process
+	// (they are not close-on-exec until then)
+	_, _ = rpc.Systemd()
 	cfg, _, b, sh, err := setup(logf)
 	if err != nil {
 		logf("%v", err)
@@ -332,6 +348,20 @@ func daemon(logf func(string, ...any)) int {
 			}
 		}()
 	}
+	// the toolkit API (anfs-rgori; ANFSD_RPC): one server for every connection, the method
+	// table the CLI's (internal/rpc)
+	var rpcSrv *rpc.Server
+	if cfg.Settings.RPC {
+		if rpcSrv, err = rpcServer(cfg.Paths, cfg.Settings, logf); err != nil {
+			logf("rpc: %v (off until anfsd restarts)", err)
+			rpcSrv = nil
+		} else {
+			wg.Add(1)
+			go func() { defer wg.Done(); serveRPC(ctx, rpcSrv, rpcPlaces(cfg.Paths, cfg.Settings), logf) }()
+		}
+	} else {
+		logf("rpc: off (ANFSD_RPC=off)")
+	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {
 		wg.Add(1)
@@ -371,6 +401,9 @@ func daemon(logf func(string, ...any)) int {
 				logf("reload: reading the rules and the long-running agents again")
 				d.AskReload()
 				res.Reload()
+				if rpcSrv != nil {
+					rpcSrv.Reload(ctx)
+				}
 			}
 		}
 	}()

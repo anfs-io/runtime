@@ -69,6 +69,11 @@ go/internal/notify           the consumer anfsd-notify: the events a space's not
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
                              per joined hub also anfsd-recorder-<host>-<space> on its ANFS (RunJoin)
+go/internal/rpc              the toolkit API (anfs-rgori): anfs rpc's wire from one resident server; the
+                             method table the CLI's (anfs __rpctable), a mapped method one process
+                             (argv.go: __argv's mapping; run.go: the result as anfs rpc makes it), the
+                             rest anfs rpc --grant G's, relayed; persistent, concurrent connections;
+                             TCP with the token line, unix sockets, systemd's (listen.go)
 go/internal/podman           podman events -> container.*, pod.* in the machine scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
@@ -92,7 +97,9 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   `.layering-allow` lines, so only a new name fails.
 - **anfsd stays thin.** It moves events between the files and NATS, starts and watches runs,
   lands what a person approved with the commands shown before the answer (04), and hands report
-  events to the kernel's renderer. It is not a broker, has no HTTP or RPC, and owns no state a person edits: the
+  events to the kernel's renderer. It is not a broker and owns no state a person edits; its one API is the toolkit's
+  (`internal/rpc`, anfs-rgori), and that keeps no logic of its own: the method table and every
+  refusal are the CLI's, a request one tool's process. Its listeners are the webhook receiver and that: the
   files under `~/.local/state/anfsd/` and the stream are its only outputs. `anfs bus status`
   reads them and NATS's monitoring port.
 - **The files are the record.** Tools only append lines (one `write(2)`, `O_APPEND`, at most 4096

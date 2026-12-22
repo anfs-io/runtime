@@ -65,7 +65,8 @@ func env(t *testing.T, h string) (*testfake.Fakes, []string) {
 	for name, d := range map[string]string{"log": f.Log, "ctl": f.Ctl, "work": f.Work} {
 		os.Symlink(d, filepath.Join(filepath.Dir(h), name))
 	}
-	e := []string{"HOME=" + h}
+	// the toolkit API is TestRunServesTheToolkitAPI's: never this machine's port or sockets
+	e := []string{"HOME=" + h, "ANFSD_RPC=off"}
 	for _, kv := range f.Env() {
 		if !strings.HasPrefix(kv, "HOME=") {
 			e = append(e, kv)

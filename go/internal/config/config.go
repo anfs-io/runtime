@@ -45,6 +45,10 @@ type Paths struct {
 	Agents       string // $XDG_STATE_HOME/anfsd/agents
 	Sources      string
 	PpmInstalled string
+	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
+	AnfsRPC string // $ANFS_STATE_HOME/rpc ($XDG_STATE_HOME/anfs/rpc)
+	// its unix sockets on Linux: rpc.sock (read), rpc-write.sock (write)
+	RPCSockets string // $XDG_RUNTIME_DIR/anfs (/run/user/<uid>/anfs)
 }
 
 // Settings are anfsd.env's values.
@@ -58,6 +62,11 @@ type Settings struct {
 	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
 	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
+	// The toolkit API (anfs-rgori, internal/rpc): ANFSD_RPC (on) serves it; ANFSD_RPC_MAX (16)
+	// runs at once; ANFSD_RPC_PORT the macOS port (empty: $ANFS_STATE_HOME/rpc/port, else 47100)
+	RPC     bool
+	RPCMax  int
+	RPCPort int
 	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
 	// are anfs notify's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
 	Notify   bool
@@ -178,6 +187,8 @@ func Defaults() Settings {
 		Agents:         true,
 		AgentsTick:     10 * time.Second,
 		Agm:            "agm",
+		RPC:            true,
+		RPCMax:         16,
 	}
 }
 
@@ -218,6 +229,14 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Sources = filepath.Join(data, "anfs", "sources")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		p.Sources = filepath.Join(v, "sources")
+	}
+	p.AnfsRPC = filepath.Join(state, "anfs", "rpc")
+	if v := getenv("ANFS_STATE_HOME"); v != "" {
+		p.AnfsRPC = filepath.Join(v, "rpc")
+	}
+	p.RPCSockets = filepath.Join("/run/user", strconv.Itoa(os.Getuid()), "anfs")
+	if v := getenv("XDG_RUNTIME_DIR"); v != "" {
+		p.RPCSockets = filepath.Join(v, "anfs")
 	}
 	p.PpmInstalled = filepath.Join(state, "ppm", "installed")
 	if v := getenv("PPM_STATE_HOME"); v != "" {
@@ -274,6 +293,7 @@ func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]strin
 var settingNames = []string{
 	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN", "ANFSD_HOOKS_PORT",
 	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE", "ANFSD_NOTIFY", "ANFSD_NOTIFY_CMD",
+	"ANFSD_RPC", "ANFSD_RPC_MAX", "ANFSD_RPC_PORT",
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -398,6 +418,23 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	if v := vals["ANFSD_HOOKS_PORT"]; v != "" && v != "off" {
 		if s.HooksPort, err = strconv.Atoi(v); err != nil || s.HooksPort < 1 || s.HooksPort > 65535 {
 			return s, fmt.Errorf("ANFSD_HOOKS_PORT=%s: a port (1-65535), or off", v)
+		}
+	}
+	switch v := vals["ANFSD_RPC"]; v {
+	case "", "on":
+	case "off":
+		s.RPC = false
+	default:
+		return s, fmt.Errorf("ANFSD_RPC=%s: on or off", v)
+	}
+	if v := vals["ANFSD_RPC_MAX"]; v != "" {
+		if s.RPCMax, err = strconv.Atoi(v); err != nil || s.RPCMax < 1 || s.RPCMax > 256 {
+			return s, fmt.Errorf("ANFSD_RPC_MAX=%s: runs at once (1-256)", v)
+		}
+	}
+	if v := vals["ANFSD_RPC_PORT"]; v != "" {
+		if s.RPCPort, err = strconv.Atoi(v); err != nil || s.RPCPort < 1 || s.RPCPort > 65535 {
+			return s, fmt.Errorf("ANFSD_RPC_PORT=%s: a port (1-65535)", v)
 		}
 	}
 	switch v := vals["ANFSD_AGENTS"]; v {

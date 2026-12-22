@@ -1,0 +1,683 @@
+package rpc
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// A fake anfs (its __rpctable prints table.json; its rpc answers {"fallback": <grant>} and logs
+// the line) and a fake tool, t, whose commands are what the tests need. Never a real tool.
+const fakeAnfs = `#!/bin/sh
+case "$1" in
+  __rpctable) [ -f "$DIR/table.fail" ] && { echo "no table" >&2; exit 3; }; cat "$DIR/table.json" ;;
+  rpc) IFS= read -r line; printf '%s\n' "$line" >> "$DIR/fallback.log"
+       printf '{"jsonrpc":"2.0","method":"call.output","params":{"id":0,"out":"relayed"}}\n'
+       printf '{"jsonrpc":"2.0","id":0,"result":{"fallback":"%s"}}\n' "$3" ;;
+esac
+`
+
+const fakeTool = `#!/bin/sh
+json=""; [ "$1" = --json ] && { json=1; shift; }
+printf '%s\n' "$*" >> "$DIR/argv.log"
+cmd="$1"; shift
+case "$cmd" in
+  list) [ -n "$json" ] && cat "$DIR/list.json" || echo "a b" ;;
+  pretty) printf '{\n  "a": [1,\n 2],\n  "b": "\\u00e9 x"\n}\n' ;;
+  lines) printf '{"item":"a"}\n\n{"item":"b"}\n' ;;
+  quiet) : ;;
+  text) printf 'one\ttab\nline "two"\n' ;;
+  fail) echo first >&2; echo "the last line" >&2; echo >&2; exit 3 ;;
+  ask) echo "needs a terminal to confirm" >&2; exit 77 ;;
+  hang) sh -c 'echo $$ > "$DIR/hang.pid"; exec sleep 30' ; echo never ;;
+  slow) sleep "${1:-2}"; echo '["slow"]' ;;
+  env) printf '{"rpc":"%s","log":"%s","scope":"%s","listen":"%s"}\n' "$ANFS_RPC" "$ANFS_LOG" "$ANFS_SCOPE_RUN" "$LISTEN_FDS" ;;
+  stream) echo "out one"; echo "err one" >&2; echo '{"item":"x","status":"ok"}'; [ "$1" = fail ] && exit 4; echo done ;;
+  install) echo '{"item":"pkg","status":"installed"}' ;;
+  args) printf '['; sep=""; for a in "$@"; do printf '%s"%s"' "$sep" "$a"; sep=,; done; printf ']\n' ;;
+esac
+`
+
+// the table: a method per kind of param, a write, a terminal, a write-if
+func tableJSON(dir string) string {
+	p := func(name, kind, opt string, extra string) string {
+		o := ""
+		if opt != "" {
+			o = fmt.Sprintf(`,"x-anfs-option":%q`, opt)
+		}
+		return fmt.Sprintf(`{"name":%q,"required":false,"schema":{%s},"x-anfs-param":%q%s}`, name, extra, kind, o)
+	}
+	streaming := `{"name":"streaming","required":false,"schema":{"type":"boolean"}}`
+	yes := p("yes", "yes", "", "")
+	m := func(name, cmd, grant string, params ...string) string {
+		params = append(params, yes, streaming)
+		return fmt.Sprintf(`{"name":%q,"x-anfs-command":%q,"x-anfs-tool":"t","x-anfs-grant":%q,"params":[%s]}`, name, cmd, grant, strings.Join(params, ","))
+	}
+	methods := []string{
+		m("t.list", "list", "read", p("all", "flag", "--all", ""), p("state", "filter", "--state", ""), p("sort", "list", "--sort", "")),
+		m("t.pretty", "pretty", "read"), m("t.lines", "lines", "read"), m("t.text", "text", "read"),
+		m("t.quiet", "quiet", "write"), m("t.fail", "fail", "read"), m("t.ask", "ask", "read"),
+		m("t.hang", "hang", "read"), m("t.env", "env", "read"), m("t.install", "install", "write"),
+		m("t.slow", "slow", "read", `{"name":"secs","required":false,"schema":{"x-anfs-arg":"[secs]"},"x-anfs-param":"arg"}`),
+		m("t.stream", "stream", "write", `{"name":"how","required":false,"schema":{"x-anfs-arg":"[how]"},"x-anfs-param":"arg"}`),
+		m("t.sign_in", "sign-in", "terminal"),
+		`{"name":"t.logs","x-anfs-command":"logs","x-anfs-tool":"t","x-anfs-grant":"read","x-anfs-write-if":"follow","params":[` +
+			p("follow", "flag", "--follow", "") + `]}`,
+		m("t.args", "args", "read",
+			p("repo", "value", "--repo", `"x-anfs-repeat":false`),
+			p("link", "value", "--link", `"x-anfs-repeat":true`),
+			p("n", "value", "-n", `"x-anfs-repeat":false`),
+			`{"name":"what","required":true,"schema":{"x-anfs-arg":"what"},"x-anfs-param":"arg"}`,
+			`{"name":"more","required":false,"schema":{"x-anfs-arg":"[more...]"},"x-anfs-param":"arg"}`),
+		m("t.pass", "args", "read", `{"name":"what","required":false,"schema":{"x-anfs-arg":"[what]"},"x-anfs-param":"arg"}`,
+			p("passthrough", "passthrough", "", "")),
+		// no annotations (an older methods.sh): the CLI's
+		`{"name":"t.old","x-anfs-command":"list","x-anfs-tool":"t","x-anfs-grant":"read","params":[{"name":"all","schema":{"type":"boolean"}}]}`,
+		// never: implode, a tool without an executable
+		m("t.implode", "implode", "write"),
+		`{"name":"gone.list","x-anfs-command":"list","x-anfs-tool":"gone","x-anfs-grant":"read","params":[]}`,
+		`{"name":"rpc.discover","summary":"x","params":[],"x-anfs-grant":"read","x-anfs-tool":"anfs"}`,
+	}
+	return fmt.Sprintf(`{"discover":{"openrpc":"1.3.2","info":{"version":"0.51.0"},"methods":[%s]},"bins":{"t":%q,"anfs":%q},"watch":[%q]}`,
+		strings.Join(methods, ","), filepath.Join(dir, "t"), filepath.Join(dir, "anfs"), filepath.Join(dir, "t"))
+}
+
+type fixture struct {
+	dir string
+	srv *Server
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range map[string]string{"anfs": fakeAnfs, "t": fakeTool} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.WriteFile(filepath.Join(dir, "table.json"), []byte(tableJSON(dir)), 0o644)
+	os.WriteFile(filepath.Join(dir, "list.json"), []byte(`[{"name":"b","n":1.50,"s":"\u00e9\"<x>"},{"name":"a","z":null}]`+"\n"), 0o644)
+	os.MkdirAll(filepath.Join(dir, "rpc"), 0o700)
+	os.WriteFile(filepath.Join(dir, "rpc", "token.read"), []byte("readtoken\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "rpc", "token.write"), []byte("writetoken\n"), 0o600)
+	env := []string{"DIR=" + dir, "PATH=/usr/bin:/bin", "HOME=" + dir, "LISTEN_FDS=2", "ANFS_RPC=0"}
+	srv := &Server{Anfs: filepath.Join(dir, "anfs"), TokenDir: filepath.Join(dir, "rpc"), Env: env,
+		Timeout: 2 * time.Second, Tmp: dir, Logf: t.Logf, CheckEvery: time.Millisecond}
+	if err := srv.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{dir: dir, srv: srv}
+}
+
+// serve sends lines on one connection (a pipe) and returns every line answered, in order
+func (f *fixture) serve(t *testing.T, grant string, lines ...string) []string {
+	t.Helper()
+	var out bytes.Buffer
+	f.srv.Serve(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, grant, false)
+	s := strings.TrimSuffix(out.String(), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func req(id int, method, params string) string {
+	if params == "" {
+		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q}`, id, method)
+	}
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":%q,"params":%s}`, id, method, params)
+}
+
+func (f *fixture) fallbacks() []string {
+	b, _ := os.ReadFile(filepath.Join(f.dir, "fallback.log"))
+	s := strings.TrimSuffix(string(b), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func (f *fixture) argv() []string {
+	b, _ := os.ReadFile(filepath.Join(f.dir, "argv.log"))
+	s := strings.TrimSuffix(string(b), "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func TestTable(t *testing.T) {
+	f := newFixture(t)
+	tb := f.srv.table
+	for _, name := range []string{"t.list", "t.args", "t.sign_in", "t.logs", "t.pass"} {
+		if tb.Methods[name] == nil {
+			t.Errorf("%s is not in the table", name)
+		}
+	}
+	for _, name := range []string{"t.old", "t.implode", "gone.list", "rpc.discover"} {
+		if tb.Methods[name] != nil {
+			t.Errorf("%s is in the table: the CLI's", name)
+		}
+	}
+	if m := tb.Methods["t.sign_in"]; m.Command[0] != "sign-in" {
+		t.Errorf("the command's words as declared: %v", m.Command)
+	}
+	if tb.Version != "0.51.0" {
+		t.Errorf("version %q", tb.Version)
+	}
+	if _, err := ParseTable([]byte(`{"discover":{"methods":[]}}`)); err == nil {
+		t.Error("an empty table parsed")
+	}
+}
+
+func TestArgv(t *testing.T) {
+	f := newFixture(t)
+	args := f.srv.table.Methods["t.args"]
+	pass := f.srv.table.Methods["t.pass"]
+	list := f.srv.table.Methods["t.list"]
+	cases := []struct {
+		m      *Method
+		params string
+		want   string // the argv, words joined by |; "" for not mapped (the CLI's)
+	}{
+		{args, `{"what":"x"}`, "args|x"},
+		{args, `{"what":"x","repo":"anfs/docs","n":3,"yes":true}`, "args|--repo=anfs/docs|-n|3|-y|x"},
+		{args, `{"n":-12,"what":"x"}`, "args|-n|-12|x"},
+		{args, `{"n":1.50,"what":"x"}`, ""},              // yq writes 1.5: the CLI's
+		{args, `{"n":12345678901234567,"what":"x"}`, ""}, // past what yq keeps as written
+		{args, `{"n":-0,"what":"x"}`, ""},
+		{args, `{"link":["a","b"],"what":"x","more":["m1","m2"]}`, "args|--link=a|--link=b|x|m1|m2"},
+		{args, `{"what":"-x"}`, "args|--|-x"},
+		{args, `{"what":"x","yes":false,"repo":null}`, "args|x"},
+		{args, `{"what":"$(rm -rf /); x"}`, "args|$(rm -rf /); x"},
+		{list, `{"state":["ready","draft"],"sort":["-a","b"],"all":true}`, "list|--state=ready|--state=draft|--sort=-a,b|--all"},
+		{list, `{"sort":[]}`, "list|--sort="},
+		{pass, `{"passthrough":["-a","b"],"what":"-w"}`, "args|-w|-a|b"},
+		// not as __argv maps them: the CLI answers (and says why)
+		{args, `{}`, ""},                          // a missing argument
+		{args, `{"more":"m"}`, ""},                // missing what
+		{args, `{"what":"x","nope":1}`, ""},       // an unknown param
+		{args, `{"what":["x","y"]}`, ""},          // an array for one argument
+		{args, `{"what":"x","repo":["a"]}`, ""},   // an array for a one-value option
+		{args, `{"what":"x","yes":"true"}`, ""},   // a flag that is no boolean
+		{args, `{"what":true}`, ""},               // a boolean argument
+		{args, `{"what":{"a":1}}`, ""},            // an object
+		{args, `{"what":"x","more":[]}`, ""},      // an argument needs a value
+		{args, `{"what":"x","link":[1,[2]]}`, ""}, // an array of arrays
+		{args, `{"what":"a\u0000b"}`, ""},         // a NUL
+		{args, `{"what":"x","n":1e3}`, ""},        // an exponent: yq's to say
+		{pass, `{"passthrough":"a"}`, ""},         // passthrough is an array
+	}
+	for _, c := range cases {
+		ps, ok := object([]byte(c.params))
+		if !ok {
+			t.Fatalf("params %s", c.params)
+		}
+		argv, _, ok := c.m.Argv(ps)
+		got := ""
+		if ok {
+			got = strings.Join(argv, "|")
+		}
+		if got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.m.Name, c.params, got, c.want)
+		}
+	}
+	// a read's --grant-write-if param given at all is a write
+	logs := f.srv.table.Methods["t.logs"]
+	for params, want := range map[string]string{`{}`: "read", `{"follow":true}`: "write", `{"follow":false}`: "write"} {
+		ps, _ := object([]byte(params))
+		if _, g, _ := logs.Argv(ps); g != want {
+			t.Errorf("logs %s: %s, want %s", params, g, want)
+		}
+	}
+}
+
+func TestReadsPassTheJSONThrough(t *testing.T) {
+	f := newFixture(t)
+	got := f.serve(t, "read", req(1, "t.list", `{"all":true}`), req(2, "t.pretty", ""), req(3, "t.lines", ""), req(4, "t.text", ""))
+	want := map[string]string{
+		// the tool's JSON as it printed it: key order, 1.50, the \u00e9 escape, unchanged
+		`"id":1`: `{"jsonrpc":"2.0","id":1,"result":[{"name":"b","n":1.50,"s":"\u00e9\"<x>"},{"name":"a","z":null}]}`,
+		// on one line: compacted, nothing else changed
+		`"id":2`: `{"jsonrpc":"2.0","id":2,"result":{"a":[1,2],"b":"\u00e9 x"}}`,
+		// JSON Lines: an array of them
+		`"id":3`: `{"jsonrpc":"2.0","id":3,"result":[{"item":"a"},{"item":"b"}]}`,
+		// text: a string, anfs rpc's escapes, the last newline off
+		`"id":4`: `{"jsonrpc":"2.0","id":4,"result":"one\ttab\nline \"two\""}`,
+	}
+	if len(got) != 4 {
+		t.Fatalf("%d lines: %q", len(got), got)
+	}
+	for _, line := range got {
+		for k, w := range want {
+			if strings.Contains(line, k+",") && line != w {
+				t.Errorf("got  %s\nwant %s", line, w)
+			}
+		}
+	}
+	if a := f.argv(); len(a) != 4 || !strings.Contains(strings.Join(a, "\n"), "list --all") {
+		t.Errorf("argv %q", a)
+	}
+	if fb := f.fallbacks(); len(fb) != 0 {
+		t.Errorf("fell back: %q", fb)
+	}
+	if st := f.srv.Stats(); st.Fast != 4 || st.Fallback != 0 {
+		t.Errorf("stats %+v", st)
+	}
+}
+
+func TestActions(t *testing.T) {
+	f := newFixture(t)
+	got := f.serve(t, "write", req(1, "t.quiet", ""), req(2, "t.install", `{"yes":true}`))
+	joined := strings.Join(got, "\n")
+	for _, w := range []string{`{"jsonrpc":"2.0","id":1,"result":[]}`, `{"jsonrpc":"2.0","id":2,"result":[{"item":"pkg","status":"installed"}]}`} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("no %s in\n%s", w, joined)
+		}
+	}
+	if a := strings.Join(f.argv(), "\n"); !strings.Contains(a, "install -y") {
+		t.Errorf("argv %q", a)
+	}
+}
+
+func TestRunEnvironment(t *testing.T) {
+	f := newFixture(t)
+	got := f.serve(t, "read", req(1, "t.env", ""))
+	want := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"result":{"rpc":"1","log":"off","scope":"%d","listen":""}}`, os.Getpid())
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q\nwant %s", got, want)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	f := newFixture(t)
+	got := strings.Join(f.serve(t, "read", req(1, "t.fail", ""), req(2, "t.ask", "")), "\n")
+	for _, w := range []string{
+		`{"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"the last line","data":{"exit":3,"command":["t","fail"]}}}`,
+		`{"jsonrpc":"2.0","id":2,"error":{"code":77,"message":"needs a terminal to confirm","data":{"exit":77,"needs":"terminal","command":["t","ask"]}}}`,
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %s in\n%s", w, got)
+		}
+	}
+}
+
+func TestTimeoutKillsTheGroup(t *testing.T) {
+	f := newFixture(t)
+	f.srv.Timeout = time.Second
+	start := time.Now()
+	got := f.serve(t, "read", req(1, "t.hang", ""))
+	if time.Since(start) > 5*time.Second {
+		t.Errorf("took %v", time.Since(start))
+	}
+	want := `{"jsonrpc":"2.0","id":1,"error":{"code":124,"message":"timed out after 1s","data":{"exit":124,"command":["t","hang"]}}}`
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("got %q", got)
+	}
+	b, _ := os.ReadFile(filepath.Join(f.dir, "hang.pid"))
+	var pid int
+	fmt.Sscan(string(b), &pid)
+	if pid == 0 {
+		t.Fatal("no grandchild pid")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for alive(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the grandchild %d outlived the timeout", pid)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func alive(pid int) bool {
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	return p.Signal(syscallZero) == nil
+}
+
+// The CLI answers what the table does not: the built-ins, a method it lacks, params that do not
+// map, a refusal, a malformed request; the line as it came, under the connection's grant, every
+// line it answers relayed
+func TestFallback(t *testing.T) {
+	f := newFixture(t)
+	lines := []string{
+		req(1, "rpc.discover", ""),
+		req(2, "anfs.version", ""),
+		req(3, "t.old", ""),
+		req(4, "nope.list", ""),
+		req(5, "t.args", `{}`),
+		req(6, "t.install", ""), // a write under the read grant
+		req(7, "t.sign_in", ""), // terminal
+		req(8, "t.logs", `{"follow":true}`),
+		req(9, "t.list", `{"streaming":"yes"}`),
+		`not json`,
+		`[` + req(10, "t.list", "") + `]`,
+		`{"jsonrpc":"1.0","id":11,"method":"t.list"}`,
+		`{"jsonrpc":"2.0","id":true,"method":"t.list"}`,
+		`{"jsonrpc":"2.0","id":12,"method":"t.list","params":[1]}`,
+		`{"jsonrpc":"2.0","id":13,"method":7}`,
+		`{"jsonrpc":"2.0","id":14,"id":15,"method":"t.list"}`,
+	}
+	got := f.serve(t, "read", lines...)
+	fb := f.fallbacks()
+	if len(fb) != len(lines) {
+		t.Fatalf("%d of %d to the CLI:\n%s", len(fb), len(lines), strings.Join(fb, "\n"))
+	}
+	sent := map[string]bool{}
+	for _, l := range fb {
+		sent[l] = true
+	}
+	for _, l := range lines {
+		if !sent[l] {
+			t.Errorf("not handed on as it came: %s", l)
+		}
+	}
+	if len(got) != 2*len(lines) || !strings.Contains(got[1], `"result":{"fallback":"read"}`) {
+		t.Errorf("relayed %d lines: %q", len(got), got[:2])
+	}
+	if a := f.argv(); len(a) != 0 {
+		t.Errorf("ran %q", a)
+	}
+	// under the write grant a write is the server's, terminal still the CLI's
+	os.Remove(filepath.Join(f.dir, "fallback.log"))
+	f.serve(t, "write", req(1, "t.install", ""), req(2, "t.sign_in", ""))
+	if fb := f.fallbacks(); len(fb) != 1 || !strings.Contains(fb[0], "t.sign_in") {
+		t.Errorf("fell back %q", fb)
+	}
+}
+
+func TestNotificationsAreDropped(t *testing.T) {
+	f := newFixture(t)
+	got := f.serve(t, "read", `{"jsonrpc":"2.0","method":"t.list"}`, `{"jsonrpc":"2.0","method":"t.install"}`)
+	if len(got) != 0 || len(f.argv()) != 0 || len(f.fallbacks()) != 0 {
+		t.Errorf("answered %q, ran %q, fell back %q", got, f.argv(), f.fallbacks())
+	}
+}
+
+func TestStreaming(t *testing.T) {
+	f := newFixture(t)
+	got := f.serve(t, "write", req(1, "t.stream", `{"streaming":true}`), req(2, "t.stream", `{"streaming":true,"how":"fail"}`))
+	var one, two []string
+	for _, l := range got {
+		if strings.Contains(l, `"id":1`) {
+			one = append(one, l)
+		} else {
+			two = append(two, l)
+		}
+	}
+	want := []string{
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"out one"}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"err one"}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"data":{"item":"x","status":"ok"}}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"done"}}`,
+		`{"jsonrpc":"2.0","id":1,"result":{"exit":0}}`,
+	}
+	if strings.Join(one, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(one, "\n"), strings.Join(want, "\n"))
+	}
+	if n := len(two); n == 0 || two[n-1] != `{"jsonrpc":"2.0","id":2,"error":{"code":4,"message":"exit 4","data":{"exit":4,"command":["t","stream","fail"]}}}` {
+		t.Errorf("failed stream %q", two)
+	}
+	if a := f.argv(); len(a) != 2 || !strings.HasPrefix(a[0], "stream") {
+		t.Errorf("argv %q (an action's streaming call has --json)", a)
+	}
+}
+
+// Several requests in flight on one connection: a slow tool holds nothing else up, and each
+// response comes as it is ready
+func TestConcurrentOnOneConnection(t *testing.T) {
+	f := newFixture(t)
+	pr, pw := io.Pipe()
+	var out safeBuf
+	done := make(chan struct{})
+	go func() { f.srv.Serve(context.Background(), pr, &out, "read", false); close(done) }()
+	start := time.Now()
+	fmt.Fprintln(pw, req(1, "t.slow", `{"secs":"2"}`))
+	fmt.Fprintln(pw, req(2, "t.slow", `{"secs":"2"}`))
+	fmt.Fprintln(pw, req(3, "t.list", ""))
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for !strings.Contains(out.String(), `"id":3`) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the quick read waited for the slow ones: %q", out.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if strings.Contains(out.String(), `"id":1`) {
+		t.Error("a slow one answered first")
+	}
+	pw.Close()
+	<-done
+	if el := time.Since(start); el > 3500*time.Millisecond {
+		t.Errorf("two 2 s reads took %v: not at once", el)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Errorf("lines %q", lines)
+	}
+	for _, l := range lines {
+		var v map[string]any
+		if json.Unmarshal([]byte(l), &v) != nil {
+			t.Errorf("a line that is not one response: %q", l)
+		}
+	}
+}
+
+func TestMaxRunsAtOnce(t *testing.T) {
+	f := newFixture(t)
+	f.srv.Max = 1
+	f.srv.slots = make(chan struct{}, 1)
+	start := time.Now()
+	f.serve(t, "read", req(1, "t.slow", `{"secs":"1"}`), req(2, "t.slow", `{"secs":"1"}`))
+	if el := time.Since(start); el < 1900*time.Millisecond {
+		t.Errorf("two 1 s reads with one slot took %v", el)
+	}
+}
+
+type safeBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *safeBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
+func (s *safeBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+
+// TCP: the first line is the token, the token is the grant; a wrong one is unauthorized and
+// the connection closes
+func TestTokenOverTCP(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	l, err := Listen(ctx, Place{Network: "tcp", Addr: "127.0.0.1:0"}, t.Logf, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go f.srv.Accept(ctx, l)
+	talk := func(lines ...string) []string {
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		for _, s := range lines {
+			fmt.Fprintln(c, s)
+		}
+		c.(*net.TCPConn).CloseWrite()
+		var out []string
+		sc := bufio.NewScanner(c)
+		sc.Buffer(nil, 1<<20)
+		for sc.Scan() {
+			out = append(out, sc.Text())
+		}
+		return out
+	}
+	unauth := `{"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"unauthorized: the first line is {\"token\":\"...\"}"}}`
+	for _, first := range []string{req(1, "t.list", ""), `{"token":"wrong"}`, `{"token":"readtoken","x":1}`, `{"token":1}`} {
+		if got := talk(first, req(2, "t.list", "")); len(got) != 1 || got[0] != unauth {
+			t.Errorf("%s: %q", first, got)
+		}
+	}
+	if got := talk(`{"token":"readtoken"}`, req(1, "t.list", ""), req(2, "t.install", "")); len(got) != 3 ||
+		!strings.Contains(strings.Join(got, "\n"), `{"fallback":"read"}`) {
+		t.Errorf("read token: %q", got)
+	}
+	if got := talk(`{"token":"writetoken"}`, req(2, "t.install", "")); len(got) != 1 || !strings.Contains(got[0], `"status":"installed"`) {
+		t.Errorf("write token: %q", got)
+	}
+	// the token files are read at each connection: a new token opens at once
+	os.WriteFile(filepath.Join(f.dir, "rpc", "token.read"), []byte("newtoken\n"), 0o600)
+	if got := talk(`{"token":"newtoken"}`, req(1, "t.list", "")); len(got) != 1 || !strings.Contains(got[0], `"result":[`) {
+		t.Errorf("new token: %q", got)
+	}
+}
+
+// Over a unix socket the grant is the socket's, and a first token line is read and ignored
+func TestUnixSocket(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	path := filepath.Join(shortTemp(t), "a", "rpc.sock")
+	l, err := Listen(ctx, Place{Network: "unix", Addr: path, Grant: "read"}, t.Logf, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", fi.Mode().Perm())
+	}
+	go f.srv.Accept(ctx, l)
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Fprintln(c, `{"token":"whatever"}`)
+	fmt.Fprintln(c, req(1, "t.list", ""))
+	fmt.Fprintln(c, req(2, "t.list", ""))
+	sc := bufio.NewScanner(c)
+	for i := 0; i < 2; i++ {
+		if !sc.Scan() || !strings.Contains(sc.Text(), `"result":[`) {
+			t.Fatalf("response %d: %q", i+1, sc.Text())
+		}
+	}
+	c.Close()
+	// a socket something answers on is never taken
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel2()
+	if _, err := Listen(ctx2, Place{Network: "unix", Addr: path, Grant: "read"}, t.Logf, func(int) time.Duration { return 50 * time.Millisecond }); err == nil {
+		t.Error("took a socket that answers")
+	}
+}
+
+func shortTemp(t *testing.T) string {
+	d, err := os.MkdirTemp("/tmp", "rpc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
+}
+
+// A port in use (anfs rpc's own socket service before the cutover) is taken once it is free
+func TestListenWaitsForThePort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := busy.Addr().String()
+	var logs safeBuf
+	logf := func(format string, a ...any) { fmt.Fprintf(&logs, format+"\n", a...) }
+	got := make(chan Listener, 1)
+	go func() {
+		l, _ := Listen(context.Background(), Place{Network: "tcp", Addr: addr}, logf, func(int) time.Duration { return 50 * time.Millisecond })
+		got <- l
+	}()
+	time.Sleep(300 * time.Millisecond)
+	busy.Close()
+	select {
+	case l := <-got:
+		if l.Listener == nil {
+			t.Fatal("no listener")
+		}
+		l.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("never listened")
+	}
+	if n := strings.Count(logs.String(), "tried again"); n != 1 {
+		t.Errorf("%d lines for the same failure:\n%s", n, logs.String())
+	}
+	if !strings.Contains(logs.String(), "is free now") {
+		t.Errorf("log:\n%s", logs.String())
+	}
+}
+
+// A changed tool makes the table stale: the CLI answers until it is read again
+func TestStaleTableIsReadAgain(t *testing.T) {
+	f := newFixture(t)
+	first := f.srv.table
+	time.Sleep(20 * time.Millisecond)
+	now := time.Now().Add(time.Second)
+	os.Chtimes(filepath.Join(f.dir, "t"), now, now)
+	time.Sleep(5 * time.Millisecond)
+	f.serve(t, "read", req(1, "t.list", ""))
+	if len(f.fallbacks()) != 1 {
+		t.Errorf("a stale table answered: %q", f.fallbacks())
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		f.srv.mu.Lock()
+		again := f.srv.table != first && !f.srv.loading
+		f.srv.mu.Unlock()
+		if again {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never read again")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	f.serve(t, "read", req(2, "t.list", ""))
+	if len(f.fallbacks()) != 1 || len(f.argv()) != 1 {
+		t.Errorf("after: fell back %q, ran %q", f.fallbacks(), f.argv())
+	}
+}
+
+// No table (anfs __rpctable failed): every request is the CLI's
+func TestNoTable(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "anfs"), []byte(fakeAnfs), 0o755)
+	os.WriteFile(filepath.Join(dir, "table.fail"), nil, 0o644)
+	srv := &Server{Anfs: filepath.Join(dir, "anfs"), Env: []string{"DIR=" + dir, "PATH=/usr/bin:/bin"}, Logf: t.Logf}
+	if err := srv.Load(context.Background()); err == nil || !strings.Contains(err.Error(), "no table") {
+		t.Errorf("load: %v", err)
+	}
+	var out bytes.Buffer
+	srv.Serve(context.Background(), strings.NewReader(req(1, "t.list", "")+"\n"), &out, "write", false)
+	if !strings.Contains(out.String(), `{"fallback":"write"}`) {
+		t.Errorf("got %q", out.String())
+	}
+}
+
+func TestStr(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\\b\"c\n\r\t": `"a\\b\"c\n\r\t"`,
+		"\x01\x1f\x7f":  `"\u0001\u001f` + "\x7f" + `"`,
+		"é <&>":         `"é <&>"`,
+	} {
+		if got := string(str(in)); got != want {
+			t.Errorf("str(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+var syscallZero = syscall.Signal(0)
