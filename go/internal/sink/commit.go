@@ -69,7 +69,7 @@ func ParseRendered(out []byte) []Change {
 
 var dateSuffix = regexp.MustCompile(` \(\d{4}-\d{2}-\d{2}\)$`)
 
-// short is a change in a few words: "r-1 filed: title" or "r-1 fixed in core abc1234".
+// short is a change in a few words: "r-1 filed: title" or "r-1 fixed in anfs/kernel abc1234".
 func (c Change) short() string {
 	if c.Kind == "filed" {
 		t := c.Text
@@ -87,7 +87,7 @@ func (c Change) short() string {
 	return c.ID + " " + dateSuffix.ReplaceAllString(c.Text, "")
 }
 
-// Message is the commit message for changes to one file: `BACKLOG: r-1 fixed in core abc (anfsd)`;
+// Message is the commit message for changes to one file: `BACKLOG: r-1 fixed in anfs/kernel abc (anfsd)`;
 // several name each id and list them in the body. An item's is named by its id
 // (`anfs-7k3q: r-1 filed: title (anfsd)`) and carries Dsm-Item: <id> before anfsd's trailer.
 func Message(cs []Change) string {

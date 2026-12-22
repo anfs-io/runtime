@@ -7,6 +7,14 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Organisations** (anfs-7ojcd, after anfs-25m4x): a source is `<org>/<label>` everywhere. A
+  job's repo whose origin is `$ANFS_SOURCES_HOME/<org>/<label>` is the source `<org>/<label>`
+  (`source.updated`'s subject, `anfs report close --source`); the packages it changes install as
+  `<org>/<name>` (ppm's `installed/<org>/<name>.yml`). `post_merge:` is keyed by the source's id
+  (`{anfs/kernel: [...]}`; a bare label is invalid), its state under
+  `post-merge/<org>/<label>/`, a failure filed against `--package <org>/<pkg>`. `job.repos:` takes
+  a source's id as well as a label. A run may not run `anfs source update` (was `anfs src
+  update`). Needs the kernel with anfs-25m4x; a space's `post_merge: {core: ...}` must be rekeyed.
 - **Devices in their own NATS accounts on the hub** (anfs-u8krt, proposal 12, dvm 0.2): nothing
   changes in anfsd's code; the staging stream (`ANFS_SRC_<device>`, delivered under
   `$JS.S.<device>`) and the recorder's consumers by space are what core's nats exports and

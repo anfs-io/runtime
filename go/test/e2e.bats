@@ -1,17 +1,17 @@
 #!/usr/bin/env bats
-# anfsd end to end: the real nats-server (the version core/nats pins) on a random port in a temp
-# dir, with the users core/nats renders, anfsd built from this tree, and a temp HOME holding a
+# anfsd end to end: the real nats-server (the version anfs/nats pins) on a random port in a temp
+# dir, with the users anfs/nats renders, anfsd built from this tree, and a temp HOME holding a
 # spool of fixture lines. Every line is in the stream ANFS once; kill -9 anfsd, append, restart:
 # still once each. A dispatch rule (02b) with the fake harness (internal/testfake: never a real
 # one) and a fake wsm and anfs on PATH: one report.filed line in the spool is a run, its
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.host.anfs.container.started. A run's own events (02d): the fake harness emits into
-# $ANFS_EVENTS_SPOOL through core's anfs_publish when ANFS_CORE_LIB names a core checkout's lib/anfs
+# $ANFS_EVENTS_SPOOL through the kernel's anfs_publish when ANFS_CORE_LIB names a kernel checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
-# with ANFS_CORE_LIB, core's anfs agents ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as core/nats's layer user, lands in
+# with ANFS_CORE_LIB, the kernel's anfs agents ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
 # host's /usr/bin/podman is never run; the only anfs on its PATH is the fake one and every one says ANFS_NOTIFY=off, so
 # the notify sink never runs a real notifier. Skipped, saying so, when nats-server or the nats CLI is not
@@ -28,8 +28,8 @@ setup_file() {
 }
 
 setup() {
-  command -v nats-server >/dev/null || skip "no nats-server on PATH (the pinned v2.15.1: core/nats's pins.yml)"
-  command -v nats >/dev/null || skip "no nats CLI on PATH (the pinned v0.5.0: core/nats's pins.yml)"
+  command -v nats-server >/dev/null || skip "no nats-server on PATH (the pinned v2.15.1: anfs/nats's pins.yml)"
+  command -v nats >/dev/null || skip "no nats CLI on PATH (the pinned v0.5.0: anfs/nats's pins.yml)"
   export HOME="$BATS_TEST_TMPDIR/home"
   unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
   NS="$HOME/.local/state/nats"
@@ -141,7 +141,7 @@ ids() {
   [[ "$output" == *'"anfs.abcde23456.anfs.report.filed": 5'* ]]
   grep -q 'not shipped, not an event: host/2026-10.jsonl at byte' "$BATS_TEST_TMPDIR/anfsd.log"
   [ "$(cat "$HOME/.local/state/anfsd/anfsd.pid")" = "$ANFSD_PID" ]
-  # the stream as core/nats's settings make it
+  # the stream as anfs/nats's settings make it
   run nats stream info ANFS --json
   [ "$(yq -p json -oy -r '.config.max_age' <<< "$output")" = 7776000000000000 ]
   [ "$(yq -p json -oy -r '.config.max_bytes' <<< "$output")" = 1073741824 ]
@@ -219,7 +219,7 @@ agents:
   maintainer: {harness: claude}
 dispatch:
   - name: fix-core-report
-    on: {type: report.filed, data: {to: file, package: "core/*"}}
+    on: {type: report.filed, data: {to: file, package: "anfs/*"}}
     as: maintainer
     job: {name: "fix-{{subject}}", repos: [core]}
     prompt_file: prompts/report-filed.md
@@ -237,7 +237,7 @@ YML
     sleep 0.1
   done
   now
-  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","anfsv":1,"data":{"package":"core/pcm","title":"t","to":"file"}}\n' \
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","anfsv":1,"data":{"package":"anfs/pcm","title":"t","to":"file"}}\n' \
     "$P" 99 "$T" >> "$EV/abcde23456/$M.jsonl"
   for i in $(seq 150); do
     [[ "$(nats stream subjects ANFS --json 2>/dev/null)" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]] && break
@@ -254,7 +254,7 @@ YML
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
   # the trigger's trace context reached the run (anfs-f03d)
   grep -q '^TRACEPARENT=00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01$' "$BATS_TEST_TMPDIR"/log/claude.*/env
-  # anfs agents (core's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
+  # anfs agents (the kernel's, when ANFS_CORE_LIB names a checkout's lib/anfs) shows the run from its
   # record: ls, show, logs (rendered by this anfsd)
   [[ -n "${ANFS_CORE_LIB:-}" ]] || return 0
   local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
@@ -289,7 +289,7 @@ stream_events() {
   mkdir -p "$bin" "$sp" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
-  ln -s "$(command -v bash)" "$bin/bash"     # core's lib needs bash 5; nothing else of the person's
+  ln -s "$(command -v bash)" "$bin/bash"     # the kernel's lib needs bash 5; nothing else of the person's
   printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
   chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
@@ -410,13 +410,13 @@ SH
   grep -q '"state":"connected"' "$HOME/.local/state/anfsd/podman.json"
 }
 
-# The notify sink through core (anfs-hgiui), when ANFS_CORE_LIB names a core checkout's lib/anfs:
-# core's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
-# appended to, never an OS notifier. core's anfs bus notify-test: through the shipper, the stream
+# The notify sink through the kernel (anfs-hgiui), when ANFS_CORE_LIB names a kernel checkout's lib/anfs:
+# the kernel's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
+# appended to, never an OS notifier. the kernel's anfs bus notify-test: through the shipper, the stream
 # and the sink to anfs notify, sent; a space's rule (notify: person) on report.filed tells of
 # one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
-@test "notify: anfs bus notify-test and a space's notify: rule, through core's anfs notify" {
-  [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no core checkout's lib/anfs"
+@test "notify: anfs bus notify-test and a space's notify: rule, through the kernel's anfs notify" {
+  [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
   local core="${ANFS_CORE_LIB%/packages/anfs/home/.local/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs-dev" i
   local notes="$BATS_TEST_TMPDIR/notes"
   mkdir -p "$bin" "$sp" "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfsd"

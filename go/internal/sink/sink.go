@@ -1,6 +1,6 @@
 // Package sink renders the report records where ANFS_REPORT_TO says: anfsd's durable consumer
 // anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs report
-// __sink` (core's plumbing) on stdin. The render is core's, idempotent, under its own lock: into
+// __sink` (the kernel's plumbing) on stdin. The render is the kernel's, idempotent, under its own lock: into
 // a person's own file, the file as a view of the records; into a docs store (dsm's format 2), the
 // report as its item (items/<id>-<slug>.md). When it wrote something it says so on stdout, and
 // anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,

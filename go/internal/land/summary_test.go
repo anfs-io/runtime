@@ -13,26 +13,26 @@ import (
 )
 
 // The summary of records: pending approvals and unhandled work per space, oldest first, two
-// items, the layout core's claude hook reads (compact, the keys in order)
+// items, the layout kernel's claude hook reads (compact, the keys in order)
 func TestComputeSummary(t *testing.T) {
 	rs := supervise.Store{Dir: t.TempDir()}
 	approvals := []*Approval{
-		{ID: "a1", Step: "merge", State: Requested, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T10:00:00.000Z",
-			Repos: []Repo{{Name: "core", Commits: 3}}, Report: "r-20261024-2"},
-		{ID: "a2", Step: "install", State: Requested, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T10:05:00.000Z", Packages: []string{"core/pcm"}},
-		{ID: "a3", Step: "merge", State: Done, Space: "anfs-dev", SpaceID: sid, Requested: "2026-10-24T09:00:00.000Z"},
+		{ID: "a1", Step: "merge", State: Requested, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T10:00:00.000Z",
+			Repos: []Repo{{Name: "kernel", Commits: 3}}, Report: "r-20261024-2"},
+		{ID: "a2", Step: "install", State: Requested, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T10:05:00.000Z", Packages: []string{"anfs/pcm"}},
+		{ID: "a3", Step: "merge", State: Done, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T09:00:00.000Z"},
 		{ID: "a4", Step: "push", State: Requested, Space: "host", SpaceID: "host", Requested: "2026-10-24T11:00:00.000Z",
-			Repos: []Repo{{Name: "core", Remote: "origin main"}}},
+			Repos: []Repo{{Name: "kernel", Remote: "origin main"}}},
 		{ID: "a5", Step: "policy", State: Expired, Space: "cnfs", SpaceID: "cnfs234567", Requested: "2026-10-24T08:00:00.000Z"},
 	}
 	runs := []*supervise.Record{
 		// rejected for stale: work; the oldest of anfs-dev
-		{ID: "r1", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e1", EventType: "report.filed", Subject: "r-1",
+		{ID: "r1", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e1", EventType: "report.filed", Subject: "r-1",
 			State: supervise.Rejected, Reason: "stale", Submitted: "2026-10-24T09:30:00.000Z", Ended: "2026-10-24T09:31:00.000Z"},
 		// held for the rate, then a newer record of the same event completed: not work
-		{ID: "r2", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e2", EventType: "report.filed",
+		{ID: "r2", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.filed",
 			State: supervise.Submitted, Held: "rate", Submitted: "2026-10-24T09:00:00.000Z"},
-		{ID: "r3", Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e2", EventType: "report.filed",
+		{ID: "r3", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.filed",
 			State: supervise.Completed, Submitted: "2026-10-24T09:10:00.000Z"},
 		// held: work, in cnfs
 		{ID: "r4", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e3", EventType: "report.filed", Subject: "r-9",
@@ -57,9 +57,9 @@ func TestComputeSummary(t *testing.T) {
 		t.Errorf("total %d", got.Total)
 	}
 	b, _ := jsonCompact(got)
-	want := `{"v":1,"total":6,"spaces":{"abcde23456":{"space":"anfs-dev","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.filed r-1 for fix-core-report (stale)","merge core +3 (r-20261024-2)"]},` +
+	want := `{"v":1,"total":6,"spaces":{"abcde23456":{"space":"anfs","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.filed r-1 for fix-core-report (stale)","merge kernel +3 (r-20261024-2)"]},` +
 		`"cnfs234567":{"space":"cnfs","approvals":0,"unhandled":2,"oldest":"2026-10-24T12:00:00.000Z","items":["dispatch report.filed r-9 for triage (held: queue)","dispatch report.filed r-8 for triage (verify failed again: exit 3)"]},` +
-		`"host":{"space":"host","approvals":1,"unhandled":0,"oldest":"2026-10-24T11:00:00.000Z","items":["push core: origin main"]}}}`
+		`"host":{"space":"host","approvals":1,"unhandled":0,"oldest":"2026-10-24T11:00:00.000Z","items":["push kernel: origin main"]}}}`
 	if string(b) != want {
 		t.Errorf("got\n%s\nwant\n%s", b, want)
 	}
@@ -80,8 +80,8 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	r.l.Store.OnSave = sum.Poke
 	sum.Runs, sum.Approvals = r.sup.Store, r.l.Store
 	r.l.Summary = sum
-	r.origin("core", "pcm")
-	r.script(change("core", "packages/pcm/bin"))
+	r.origin("kernel", "pcm")
+	r.script(change("kernel", "packages/pcm/bin"))
 
 	stop := make(chan struct{})
 	bad := make(chan string, 1)
@@ -111,12 +111,12 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
 	st0, _ := os.Stat(sum.Path)
 
-	rc := r.submit([]string{"merge", "install"}, verifyOK, "core")
+	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge core +2 (r-1)"]`)
+	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge kernel +2 (r-1)"]`)
 	r.answer(r.approval(rc.ID, "merge"), "approve", false)
 	r.waitRun(rc.ID, supervise.AuthRequired, "install")
-	waitSummary(t, sum.Path, `"items":["install core/pcm"]`)
+	waitSummary(t, sum.Path, `"items":["install anfs/pcm"]`)
 	r.answer(r.approval(rc.ID, "install"), "approve", false)
 	r.waitRun(rc.ID, supervise.Completed, "")
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
@@ -129,7 +129,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	}
 
 	// unhandled work, then dismissed through the inbox path
-	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e9",
+	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e9",
 		EventType: "report.filed", Subject: "r-2", State: supervise.Rejected, Reason: "rate", Submitted: now(), Ended: now()}
 	r.sup.Store.Save(rej)
 	waitSummary(t, sum.Path, `"unhandled":1`, `dispatch report.filed r-2 for fix-core-report (rate)`)
@@ -138,7 +138,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
 
 	// a held run that starts (a redispatch released it) leaves by itself
-	held := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs-dev", SpaceID: sid, Event: "e10",
+	held := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e10",
 		EventType: "report.filed", State: supervise.Submitted, Held: "rate", Submitted: now()}
 	r.sup.Store.Save(held)
 	waitSummary(t, sum.Path, `(held: rate)`)
@@ -165,16 +165,16 @@ func TestSummaryExpiry(t *testing.T) {
 	r.l.Store.OnSave = sum.Poke
 	sum.Runs, sum.Approvals = r.sup.Store, r.l.Store
 	r.l.Summary = sum
-	r.origin("core")
-	r.script(change("core", "README.md"))
+	r.origin("kernel")
+	r.script(change("kernel", "README.md"))
 	r.start()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sum.Start(ctx)
-	rc := r.submit([]string{"merge"}, verifyOK, "core")
+	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"items":["merge core +2 (r-1)"]`)
-	gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "core"), "commit", "-q", "--allow-empty", "-m", "later")
+	waitSummary(t, sum.Path, `"items":["merge kernel +2 (r-1)"]`)
+	gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
 	r.l.Wake()
 	r.waitRun(rc.ID, supervise.Failed, "")
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)

@@ -14,7 +14,7 @@ import (
 )
 
 // LocalHost is the host extension anfsd's own events carry (spec 0.50.0): config.Host, set once
-// at start (ANFS_HOST, else the OS's host name, as core's events.sh); "" writes none.
+// at start (ANFS_HOST, else the OS's host name, as the kernel's events.sh); "" writes none.
 var LocalHost string
 
 // New is an event anfsd writes: the short type, its subject and data, who; Line fills the rest.

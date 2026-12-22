@@ -8,9 +8,9 @@
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
 // on the hub or a host alone, every host's), and the post-merge suite (a space's post_merge: run on a
-// source's main each time it moves, in the background). It is not a broker: NATS is (core/nats).
+// source's main each time it moves, in the background). It is not a broker: NATS is (anfs/nats).
 //
-//	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit core/anfsd writes);
+//	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit anfs/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules again; SIGUSR1 (anfs inbox) has
 //	                   the lander read the answers
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/supervise"
 	"go.yaml.in/yaml/v3"
 )
@@ -149,9 +150,7 @@ func (l *Lander) repoOf(job string, jr jobRepo) (Repo, string, string, error) {
 	if files != "" {
 		r.Files = len(strings.Split(files, "\n"))
 	}
-	if l.Sources != "" && filepath.Clean(filepath.Dir(r.Origin)) == filepath.Clean(l.Sources) {
-		r.Source = filepath.Base(r.Origin)
-	}
+	r.Source = space.SourceID(l.Sources, r.Origin)
 	log, _ := l.git(r.Origin, "log", "--oneline", "--no-decorate", r.Base+".."+r.Head)
 	stat, _ := l.git(r.Origin, "diff", "--stat", r.Base+"..."+r.Head)
 	return r, log, stat, nil
@@ -230,7 +229,7 @@ func topKeys(s string) map[string]string {
 }
 
 // installs: of a merge's repos, the installed packages whose packages/<name>/ it changes (ppm's
-// trackers: <installed>/<source>/<name>.yml), and what it changes that anfsd does not install
+// trackers: <installed>/<org>/<name>.yml, the package <org>/<name>), and what it changes that anfsd does not install
 func (l *Lander) installs(repos []Repo) (pkgs, byHand []string) {
 	seen := map[string]bool{}
 	for _, r := range repos {
@@ -246,12 +245,14 @@ func (l *Lander) installs(repos []Repo) (pkgs, byHand []string) {
 				if r.Source == "" {
 					continue
 				}
-				key := r.Source + "/" + name
+				// a package's id is its organisation's: anfs/kernel's packages/pcm is anfs/pcm
+				org, _, _ := strings.Cut(r.Source, "/")
+				key := org + "/" + name
 				if seen[key] {
 					continue
 				}
 				seen[key] = true
-				if _, err := os.Stat(filepath.Join(l.PpmInstalled, r.Source, name+".yml")); err != nil {
+				if _, err := os.Stat(filepath.Join(l.PpmInstalled, org, name+".yml")); err != nil {
 					continue
 				}
 				if name == "anfsd" || name == "nats" {

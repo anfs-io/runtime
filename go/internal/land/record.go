@@ -33,7 +33,7 @@ type Repo struct {
 	Head    string `json:"head"`             // the job branch's tip: what is approved
 	Commits int    `json:"commits"`          // base..head
 	Files   int    `json:"files"`            // changed, base...head
-	Source  string `json:"source,omitempty"` // the source's alias, when the origin is a source's clone
+	Source  string `json:"source,omitempty"` // the source's id (<org>/<label>), when the origin is a source's checkout
 	Remote  string `json:"remote,omitempty"` // push: the remote and branch
 	Result  string `json:"result,omitempty"` // done: base..head as merged
 }

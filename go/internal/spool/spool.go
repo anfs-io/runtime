@@ -1,5 +1,5 @@
 // Package spool is the event log as anfsd reads it: $XDG_STATE_HOME/anfs/events/<scope>/<YYYY-MM>.jsonl,
-// written by core's lib/anfs/events.sh (and by anfsd itself, through cloudevent.Append), one event
+// written by the kernel's lib/anfs/events.sh (and by anfsd itself, through cloudevent.Append), one event
 // per line, never rewritten. The spool finds the complete lines past each month file's cursor, and
 // keeps the cursors: $XDG_STATE_HOME/anfsd/cursors.json, {"<scope>/<YYYY-MM>.jsonl": <byte offset>},
 // rewritten (a temp file, fsync, rename) only when the shipper says how far NATS acknowledged.

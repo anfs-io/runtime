@@ -1,5 +1,5 @@
-# The layering ratchet's known debts for runtime's go/ (core's tests/layering.sh <runtime> go;
-# core AGENTS.md, "Layering"): one `<path>:<term> <item-id> # why` a line. Only a hit not listed
+# The layering ratchet's known debts for runtime's go/ (the kernel's tests/layering.sh <runtime> go;
+# the kernel's AGENTS.md, "Layering"): one `<path>:<term> <item-id> # why` a line. Only a hit not listed
 # here fails. Pay a debt, then delete its line. Never add a line without an item that says how
 # it goes away: precedent is not permission.
 go/cmd/anfsd/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation

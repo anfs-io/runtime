@@ -4,7 +4,7 @@ The toolkit's compiled programs. Today: `anfsd` (Go, `go/`). Plans are in anfs-i
 (`units/agents/02-daemon/`, `units/agents/05-spec/`); the event profile is anfs-io/events
 (https://github.com/anfs-io/events: SPEC.md, REGISTRY.md, the schema and the conformance examples,
 vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer tag's, with its
-`VERSION`). The bash side (the packages that install and run anfsd, `anfs bus`) is core's
+`VERSION`). The bash side (the packages that install and run anfsd, `anfs bus`) is the kernel's
 `packages/{nats,anfsd}`.
 
 ## Layout
@@ -13,7 +13,7 @@ vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer
 go/go.mod                    module github.com/anfs-io/runtime/go
 go/cmd/anfsd                 run | ship --once | rules | match | render | validate | inbox | version | help
                              (inbox.go: the inbox path, answer and request; refused inside a run)
-go/internal/config           anfsd.env (core's settings-file rules), the XDG paths, NATS's port and password,
+go/internal/config           anfsd.env (the kernel's settings-file rules), the XDG paths, NATS's port and password,
                              link.env (alone, hub, leaf: spec 0.50.0) and the host's name (Host)
 go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse validates an event (an *Error
                              names the spec's rule); Short/FullType/NatsSubject/SubjectParts; Canonical,
@@ -23,7 +23,7 @@ go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse valida
 go/internal/spool            the month files, complete lines past each cursor, cursors.json; Watch (fsnotify + 30 s)
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers) and a hub's staging streams ANFS_SRC_<device> (its sources,
-                             filtered by space here), publish with Nats-Msg-Id; testdata: core/nats's layer users
+                             filtered by space here), publish with Nats-Msg-Id; testdata: anfs/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
 go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while; notify: person rules: notify.go), approvals: (top level only), post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
@@ -63,7 +63,7 @@ go/internal/sink             the consumer anfsd-sink-report: anfs report __sink 
                              repo, detached, index.lock) kept for the next write
 go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
                              default; notify.test always), a 10 s window per space, one a minute;
-                             delivered by core's anfs notify (a fixed argv, its --json answer);
+                             delivered by the kernel's anfs notify (a fixed argv, its --json answer);
                              notify.json; the hub (or a host alone) for every host's, a leaf none
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
@@ -84,14 +84,14 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 
 ## Rules
 
-- **Runtime is core: it never calls or names anything in stack, and knows no specific agent**
-  (core AGENTS.md, "Layering"). A harness is an adapter in its stack package behind a contract
+- **Runtime is kernel-level: it never calls or names anything in the extensions (anfs/extensions), and knows no specific agent**
+  (the kernel's AGENTS.md, "Layering"). A harness is an adapter in its extensions package behind a contract
   anfsd defines; `internal/harness`'s per-harness code is debt (anfs-io/docs anfs-6g8un), not a
-  pattern. Checked by core's `tests/layering.sh <this checkout> go`; the known debts are
+  pattern. Checked by the kernel's `tests/layering.sh <this checkout> go`; the known debts are
   `.layering-allow` lines, so only a new name fails.
 - **anfsd stays thin.** It moves events between the files and NATS, starts and watches runs,
   lands what a person approved with the commands shown before the answer (04), and hands report
-  events to core's renderer. It is not a broker, has no HTTP or RPC, and owns no state a person edits: the
+  events to the kernel's renderer. It is not a broker, has no HTTP or RPC, and owns no state a person edits: the
   files under `~/.local/state/anfsd/` and the stream are its only outputs. `anfs bus status`
   reads them and NATS's monitoring port.
 - **The files are the record.** Tools only append lines (one `write(2)`, `O_APPEND`, at most 4096
@@ -121,7 +121,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   the same. A harness's flags are checked against `--help` only, by hand.
 - **Never a real notification in a test**: the notify sink runs `anfs notify`, and the `anfs` a
   test finds is `testfake`'s (its calls recorded, its answer from ctl/); the e2e bats's is the fake
-  or, in its notify test, core's with `ANFS_NOTIFY_CMD` appending to a file, and every other test
+  or, in its notify test, the kernel's with `ANFS_NOTIFY_CMD` appending to a file, and every other test
   says `ANFS_NOTIFY=off`.
 - **Never the real podman in a test**: `testfake`'s podman (away by default: as a stopped machine),
   and `ANFSD_PODMAN=off` where podman is not the subject (a Linux host's `/usr/bin/podman` is on

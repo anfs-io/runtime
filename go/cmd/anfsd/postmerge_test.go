@@ -19,18 +19,18 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// post_merge: end to end: anfsd run with a space naming core's suite; a source.updated for core's
+// post_merge: end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
 // main in the host spool is a run of the suite (a script committed in the temp source) in a
 // scratch checkout, then tests.passed in the space on the bus and the result in
-// ~/.local/state/anfsd/post-merge/core/<commit>/. anfsd rules --json shows the space's post_merge:.
+// ~/.local/state/anfsd/post-merge/anfs/kernel/<commit>/. anfsd rules --json shows the space's post_merge:.
 func TestRunPostMerge(t *testing.T) {
 	bin := build(t)
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
 	f, e := env(t, h)
 	dir := installSpace(t, f, h)
-	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(spaceYML+"post_merge: {core: [packages/anfs/tests/all, --rerun]}\n"), 0o644)
-	src := filepath.Join(h, ".local/share/anfs/sources/core")
+	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(spaceYML+"post_merge: {anfs/kernel: [packages/anfs/tests/all, --rerun]}\n"), 0o644)
+	src := filepath.Join(h, ".local/share/anfs/sources/anfs/kernel")
 	os.MkdirAll(filepath.Join(src, "packages/anfs/tests"), 0o755)
 	os.WriteFile(filepath.Join(src, "packages/anfs/tests/all"), []byte("#!/bin/sh\necho '2 passed, 0 failed, 1 files, 8 at a time, 0s'\n"), 0o755)
 	git := func(args ...string) string {
@@ -54,7 +54,7 @@ func TestRunPostMerge(t *testing.T) {
 	}
 	var rows []ruleRow
 	json.Unmarshal(out.Bytes(), &rows)
-	if len(rows) == 0 || strings.Join(rows[0].PostMerge["core"], " ") != "packages/anfs/tests/all --rerun" || rows[0].PostMergeError != "" {
+	if len(rows) == 0 || strings.Join(rows[0].PostMerge["anfs/kernel"], " ") != "packages/anfs/tests/all --rerun" || rows[0].PostMergeError != "" {
 		t.Errorf("rules: %s", out.String())
 	}
 
@@ -84,7 +84,7 @@ func TestRunPostMerge(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	events := filepath.Join(h, ".local/state/anfs/events")
-	up, err := cloudevent.Append(events, cloudevent.New{Scope: "host", Type: "source.updated", Subject: "core", Actor: "shell:t",
+	up, err := cloudevent.Append(events, cloudevent.New{Scope: "host", Type: "source.updated", Subject: "anfs/kernel", Actor: "shell:t",
 		Data: map[string]string{"from": strings.Repeat("0", 40), "to": head}})
 	if err != nil {
 		t.Fatal(err)
@@ -102,12 +102,12 @@ func TestRunPostMerge(t *testing.T) {
 			t.Fatalf("no tests.* on the bus\nstderr:\n%s", stderr.String())
 		}
 	}
-	if passed.Short() != "tests.passed" || passed.Subject != "core" || passed.Data["commit"] != head || passed.Data["trigger"] != up.ID ||
+	if passed.Short() != "tests.passed" || passed.Subject != "anfs/kernel" || passed.Data["commit"] != head || passed.Data["trigger"] != up.ID ||
 		passed.Data["summary"] != "2 passed, 0 failed, 1 files, 8 at a time, 0s" || passed.Actor != "anfsd" {
 		t.Errorf("%+v", passed)
 	}
 	var res postmerge.Result
-	rb, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/post-merge/core", head, "result.json"))
+	rb, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/post-merge/anfs/kernel", head, "result.json"))
 	if json.Unmarshal(rb, &res) != nil || res.Result != postmerge.Passed || res.Space != "anfs-dev" {
 		t.Errorf("result.json: %s", rb)
 	}
@@ -115,7 +115,7 @@ func TestRunPostMerge(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
-	for _, w := range []string{"post-merge core: " + head[:7] + ": packages/anfs/tests/all --rerun", "post-merge core: " + head[:7] + " passed: 2 passed, 0 failed"} {
+	for _, w := range []string{"post-merge anfs/kernel: " + head[:7] + ": packages/anfs/tests/all --rerun", "post-merge anfs/kernel: " + head[:7] + " passed: 2 passed, 0 failed"} {
 		if !strings.Contains(stderr.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, stderr.String())
 		}

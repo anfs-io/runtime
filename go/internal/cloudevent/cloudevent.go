@@ -1,7 +1,7 @@
 // Package cloudevent is the anfs events profile, version 1 (anfsv 1), in Go: parse and validate
 // one event as one line, read its subject on NATS, and write one. The profile is anfs-io/events
 // (https://github.com/anfs-io/events: SPEC.md, REGISTRY.md, schema/event.v1.json and the
-// conformance examples, vendored in testdata/spec with the commit they come from); core's
+// conformance examples, vendored in testdata/spec with the commit they come from); the kernel's
 // lib/anfs/events.sh (anfs_publish) is the bash writer.
 //
 // An event is one CloudEvent 1.0 in the structured JSON format, at most 4096 bytes as one line
@@ -70,7 +70,7 @@ var (
 // HostName is a host's name as the host extension writes it, from a raw name (ANFS_HOST, or the
 // OS's host name): the part before the first dot, lower-cased, every character that is not
 // a-z, 0-9 or - turned into -, leading and trailing - dropped, at most 63 characters; "" when
-// nothing is left. core's events.sh (_anfs_ev_host) does the same.
+// nothing is left. the kernel's events.sh (_anfs_ev_host) does the same.
 func HostName(raw string) string {
 	raw, _, _ = strings.Cut(strings.TrimSpace(raw), ".")
 	b := []byte(strings.ToLower(raw))

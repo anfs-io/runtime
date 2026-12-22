@@ -1,7 +1,7 @@
 # A v* tag: anfsd for darwin and linux on arm64 and amd64 (static, -trimpath, the tag stamped as
 # its version), anfsd-<tag>-<os>-<arch>.tar.gz each (the binary at the archive's root) and their
-# SHA256SUMS, attached to a GitHub release of the tag. core/anfsd's pins.yml pins these sums
-# (packages/anfsd/tests/pins --print in core prints them).
+# SHA256SUMS, attached to a GitHub release of the tag. anfs/anfsd's pins.yml pins these sums
+# (packages/anfsd/tests/pins --print in the kernel prints them).
 name: release
 on:
   push:
@@ -40,4 +40,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/* --title "anfsd $TAG" --notes "anfsd $TAG: see SHA256SUMS; core/anfsd pins these."
+          gh release create "$TAG" dist/* --title "anfsd $TAG" --notes "anfsd $TAG: see SHA256SUMS; anfs/anfsd pins these."

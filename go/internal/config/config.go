@@ -1,8 +1,8 @@
 // Package config is anfsd's configuration: the XDG paths it reads and writes, its settings
 // (anfsd.local.env, then anfsd.env; the environment wins), and how it reaches NATS (the port and
-// the anfsd user's password that core/nats keeps in its STATE).
+// the anfsd user's password that anfs/nats keeps in its STATE).
 //
-// The settings files are read as core's lib/anfs/paths.sh reads them (anfs_conf_read): NAME=value
+// The settings files are read as the kernel's lib/anfs/paths.sh reads them (anfs_conf_read): NAME=value
 // lines, blanks and # comments skipped, a leading "export " allowed, one pair of matching quotes
 // stripped, and one expansion: a value that is exactly ~, or starts with ~/, has that ~ replaced
 // by $HOME. Nothing else is expanded and nothing is run.
@@ -31,12 +31,12 @@ type Paths struct {
 	State     string // $XDG_STATE_HOME/anfsd: cursors.json, anfsd.pid, anfsd.log (macOS), runs/, podman.json
 	Runs      string // $XDG_STATE_HOME/anfsd/runs: one directory per run (02b)
 	Events    string // $XDG_STATE_HOME/anfs/events: the spool (lib/anfs/events.sh writes it)
-	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (core/nats writes them)
+	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (anfs/nats writes them)
 	// Landing (04): the approvals' records and the policies in force (anfsd's), the sources'
 	// clones ($ANFS_DATA_HOME/sources) and ppm's trackers ($PPM_STATE_HOME/installed)
 	Approvals string // $XDG_STATE_HOME/anfsd/approvals
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
-	// InboxSummary (06b): what waits on the person per space, for core's claude hook
+	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
 	// Paused is dispatch's pause flag (anfs agents pause; the breaker): no run starts while it is
 	Paused       string // $XDG_STATE_HOME/anfsd/paused
@@ -67,18 +67,18 @@ type Settings struct {
 	RunUnits   string
 }
 
-// Nats is how anfsd connects: the URL from core/nats's port file, the anfsd user and its password.
+// Nats is how anfsd connects: the URL from anfs/nats's port file, the anfsd user and its password.
 type Nats struct {
 	URL      string
 	User     string
 	Password string
-	// Link is how this host's NATS joins others' (link.env, which core/nats renders beside
+	// Link is how this host's NATS joins others' (link.env, which anfs/nats renders beside
 	// server.conf): alone (none), a hub gathering its devices' shared spaces, or a leaf of the
 	// hubs it joined
 	Link Link
 }
 
-// Link is ~/.local/state/nats/link.env (spec 0.50.0, "Several hosts, one bus"): core/nats writes
+// Link is ~/.local/state/nats/link.env (spec 0.50.0, "Several hosts, one bus"): anfs/nats writes
 // it from nats.env with server.conf, so anfsd and NATS never disagree. Absent: alone.
 //
 //	ANFS_NATS_ROLE=alone|hub|leaf
@@ -86,7 +86,7 @@ type Nats struct {
 //	ANFS_NATS_SOURCES=<host> <host>    hub: the devices whose ANFS the hub's ANFS sources
 //	ANFS_NATS_HUB_DOMAIN=<host>        leaf: its first joined hub's domain (what notify names)
 //
-// A host reaches a hub only through a device's join (core's dvm: a join names a hub and the
+// A host reaches a hub only through a device's join (the kernel's dvm: a join names a hub and the
 // spaces shared through it), which filters the bus by space, both ways; a host may be the hub of
 // some and a leaf in others:
 //
@@ -104,7 +104,7 @@ type Link struct {
 	Domain    string   // this host's JetStream domain ("" alone)
 	Sources   []string // hub: the devices' domains
 	HubDomain string   // leaf: the hub's domain
-	Host      string   // this host's name as core/nats resolved it (ANFS_NATS_HOST; any role)
+	Host      string   // this host's name as anfs/nats resolved it (ANFS_NATS_HOST; any role)
 	// SourceSpaces: hub: a source host's shared spaces (its join); a host not in it is not
 	// sourced
 	SourceSpaces map[string][]string
@@ -455,18 +455,18 @@ func ParseSize(v string) (int64, error) {
 	return n * mult, nil
 }
 
-// ReadNats reads core/nats's STATE: port (the client port) and users/anfsd (the password).
+// ReadNats reads anfs/nats's STATE: port (the client port) and users/anfsd (the password).
 func ReadNats(p Paths) (Nats, error) {
 	port, err := readTrim(filepath.Join(p.NatsState, "port"))
 	if err != nil {
-		return Nats{}, fmt.Errorf("NATS's port: %w (ppm install core/nats)", err)
+		return Nats{}, fmt.Errorf("NATS's port: %w (ppm install anfs/nats)", err)
 	}
 	if _, err := strconv.Atoi(port); err != nil {
 		return Nats{}, fmt.Errorf("NATS's port file %s holds %q, not a port", filepath.Join(p.NatsState, "port"), port)
 	}
 	pw, err := readTrim(filepath.Join(p.NatsState, "users", "anfsd"))
 	if err != nil {
-		return Nats{}, fmt.Errorf("the anfsd user's password: %w (ppm install core/nats)", err)
+		return Nats{}, fmt.Errorf("the anfsd user's password: %w (ppm install anfs/nats)", err)
 	}
 	link, err := ReadLink(p)
 	if err != nil {
@@ -539,9 +539,9 @@ func ReadLink(p Paths) (Link, error) {
 }
 
 // Host is this host's name, the host extension anfsd's own events carry and the one dispatch
-// and the report sink act for (spec 0.50.0): ANFS_HOST, else the host link.env names (core/nats
+// and the report sink act for (spec 0.50.0): ANFS_HOST, else the host link.env names (anfs/nats
 // writes ANFS_NATS_HOST: ANFS_HOST as anfs's settings have it), else its domain, else the
-// OS's host name; each as cloudevent.HostName makes it (core's events.sh does the same).
+// OS's host name; each as cloudevent.HostName makes it (the kernel's events.sh does the same).
 func Host(getenv func(string) string, link Link, osHost func() (string, error)) string {
 	if h := cloudevent.HostName(getenv("ANFS_HOST")); h != "" {
 		return h

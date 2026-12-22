@@ -49,7 +49,8 @@ type Lander struct {
 	Runs      *supervise.Supervisor // nil: no runs to drive (anfsd inbox request)
 	RunStore  supervise.Store
 	Env       []string // what the steps' commands run with (anfsd's own; nil: the process's)
-	// Sources is ANFS_SOURCES_HOME: an origin there is a source (source.updated, ppm install)
+	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
+	// (source.updated, ppm install, anfs report close --source)
 	Sources string
 	// PpmInstalled is ppm's trackers' directory: <dir>/<source>/<name>.yml per installed package
 	PpmInstalled string
@@ -443,12 +444,13 @@ func (l *Lander) commitSource(r *supervise.Record, commit string) (string, strin
 	}
 	for _, name := range r.Repos {
 		jr, ok := repos[name]
-		if !ok || l.Sources == "" || filepath.Clean(filepath.Dir(jr.Origin)) != filepath.Clean(l.Sources) {
+		src := space.SourceID(l.Sources, jr.Origin)
+		if !ok || src == "" {
 			continue
 		}
 		full := l.rev(jr.Origin, commit)
 		if full != "" && l.isAncestor(jr.Origin, full, "refs/heads/"+jr.Main) {
-			return filepath.Base(jr.Origin), full, nil
+			return src, full, nil
 		}
 	}
 	return "", "", fmt.Errorf("commit %s is not on the main of a source of the job (%s)", commit, strings.Join(r.Repos, ", "))
@@ -566,9 +568,7 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 				continue
 			}
 			r := Repo{Name: n, Origin: jr.Origin, Main: jr.Main, Base: jr.Base, Head: head}
-			if l.Sources != "" && filepath.Clean(filepath.Dir(r.Origin)) == filepath.Clean(l.Sources) {
-				r.Source = filepath.Base(r.Origin)
-			}
+			r.Source = space.SourceID(l.Sources, r.Origin)
 			a.Repos = append(a.Repos, r)
 		}
 		a.Packages, a.ByHand = l.installs(a.Repos)

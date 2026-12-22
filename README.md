@@ -2,7 +2,7 @@
 
 Compiled programs of the anfs toolkit. `go/` is one Go module (`github.com/anfs-io/runtime/go`);
 its one program is `anfsd`, the anfs daemon. Its version is anfs's (v0.50.0): runtime is released
-in lockstep with core and the event spec (Release, below).
+in lockstep with the kernel (anfs/kernel) and the event spec (Release, below).
 
 ## anfsd
 
@@ -12,23 +12,23 @@ vendored in `go/internal/cloudevent/testdata/spec/`, `VERSION` naming the commit
 run every one through the parser and the schema).
 
 anfsd is **the shipper**: it tails the event log the tools write
-(`~/.local/state/anfs/events/<space id|host>/<YYYY-MM>.jsonl`, one event per line: core's
+(`~/.local/state/anfs/events/<space id|host>/<YYYY-MM>.jsonl`, one event per line: the kernel's
 `lib/anfs/events.sh`, and any layer's producer that appends to the spool) and publishes each line,
 as it is, to the NATS JetStream stream `ANFS` (subjects `anfs.<scope>.<type without io.>`:
 `anfs.<id>.anfs.report.filed`, `anfs.host.anfs.container.started`,
 `anfs.<id>.cnfs.partitia.report.filed`; `Nats-Msg-Id` the event's id, a 24 h duplicate window, so
 each event is in the stream once; a body over 4095 bytes is refused by the stream). It is not a
-broker: NATS is (core/nats). The files stay the complete, permanent record; the stream is a
+broker: NATS is (anfs/nats). The files stay the complete, permanent record; the stream is a
 bounded window (90 days, 1 GiB) for programs.
 
-And **the recorder**: a layer may also publish to NATS directly (its NATS user, core/nats's
+And **the recorder**: a layer may also publish to NATS directly (its NATS user, anfs/nats's
 `ANFS_BUS_LAYERS`). The consumer `anfsd-recorder` reads every message and appends each event whose
 id is not already in its month's files to `<scope>/<YYYY-MM>.bus.jsonl`, in the canonical form;
 the spool's own lines are found and skipped, invalid or mismatched messages are terminated and
 logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published again.
 
 It is also **the dispatcher and supervisor** (agents/02b): the `rules:` of every
-installed space (`space.yml`, beside `agents:` and `access:`; core AGENTS.md, "Dispatch"; each `on:`
+installed space (`space.yml`, beside `agents:` and `access:`; the kernel's AGENTS.md, "Dispatch"; each `on:`
 an event, a map or a bare type, and `wake: <role>`; the old `dispatch:` and its `as:` are read, with
 a warning, while a space has no `rules:`; a rule with `notify: person` and no `wake:` is a
 notification, below) are read
@@ -38,7 +38,7 @@ job, in its own session, with the access its harness can enforce, its life recor
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
 `anfs report __sink`, which renders the report records into the report file, or, when that file is
-in a docs store (core/dsm's format 2), each report as the store's item (`items/<id>-<slug>.md`, core's
+in a docs store (anfs/dsm's format 2), each report as the store's item (`items/<id>-<slug>.md`, the kernel's
 `lib/anfs/report.sh`); when the render wrote it and it is tracked in a git work tree (an item
 __sink made is added first), anfsd commits that one path (`git commit --only --no-verify --
 <file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer and, for an item,
@@ -53,7 +53,7 @@ A run is fenced (agents/02d). Its **environment is an allow-list**: a working sh
 paths, `ANFS_*`, and claude's own credential for claude; never `SSH_AUTH_SOCK`, `GH_TOKEN` or
 anything else anfsd's environment holds; git asks nobody and uses no credential helper. **Its own
 events** go into its spool, `runs/<run id>/events/` (`$ANFS_EVENTS_SPOOL`, the one directory of
-the run's it may write; core's `anfs_publish` writes there), and anfsd moves each line into the log
+the run's it may write; the kernel's `anfs_publish` writes there), and anfsd moves each line into the log
 with the run's identity stamped (`actor`, `actorspace`, `actorrole`, `actorrun`; a differing claim
 kept in `actorclaimed`), refusing `run.*`, a line whose directory is not its scope, and anything
 past `ANFSD_RUN_EVENTS_MAX` (1000).
@@ -109,7 +109,8 @@ failure is `run.failed reason=verify`, nothing requested, then its outcome (belo
 commands approve will run**, `commits.txt`, `diffstat.txt`, `verify.log`) and emits
 `approval.requested`; the run is `auth-required` and holds no slot. Given, anfsd performs the step
 with those fixed argv and no shell (merge: checks, then `git -C <origin> merge --ff-only <head>`
-per repo, `source.updated` for each source that moved; install: `ppm install <source>/<name> -y`
+per repo, `source.updated` for each source that moved (a repo whose origin is
+`$ANFS_SOURCES_HOME/<org>/<label>` is the source `<org>/<label>`); install: `ppm install <org>/<name> -y`
 for each installed package the merge changed, never `anfsd` or `nats`, which restart the bus
 under it; push: `git -C <origin> push origin main:main`), emits `approval.done` or
 `approval.failed`, and requests the next step; the run completes when every step is done or
@@ -127,29 +128,29 @@ load a file that differs keeps the old policy in force and requests a `policy` a
 distinct content. A policy change, and a push under `push: person`, is answered only at a
 terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
 `space.yml` is the person's anyway. **An answer arrives only through the inbox path**: `anfsd
-inbox answer` (core's `anfs inbox`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
+inbox answer` (the kernel's `anfs inbox`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
 the run's process group or session, a process below it), asks at the terminal for what needs one,
 writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
 `approval.given`/`.refused` with that actor, and acts. An `approval.*` line in any spool is a
-record, never an answer. With `--wait SECONDS` (core's `anfs inbox approve|refuse` passes 60)
+record, never an answer. With `--wait SECONDS` (the kernel's `anfs inbox approve|refuse` passes 60)
 `anfsd inbox answer` then reads the record until anfsd **settled** it and prints what happened per
-step (`merged core f98e452..6d5753b (fast-forward)`, `installed core/pcm`, `closed r-…`, the
+step (`merged kernel f98e452..6d5753b (fast-forward)`, `installed anfs/pcm`, `closed r-…`, the
 failure and its `step.log`), what is left by hand, and what follows (the next approval and its id,
 or the run's end); exit 1 when a step failed or expired. The record carries this for it:
 `closed` (the report close's outcome), `next_id` (the approval requested after it), `skipped`
 (the run's steps skipped after it) and `settled` (written last, once the step is performed and the
 next step requested or the run ended). `anfsd inbox request merge|install|push --job J [--space
 ID --space-path P]` records a request for a job worked in by hand (the person's), in the space it
-was asked from (core passes the space at `.`; its coordinator hears the outcome), else the host
+was asked from (the kernel passes the space at `.`; its coordinator hears the outcome), else the host
 scope. Unhandled dispatch work (a run rejected for
 stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed through the same path
 (`inbox.dismissed`; a held run is canceled), or redispatched (`anfs agents redispatch`; a run
 held for the rate is released from that hold).
 
 **The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
-the person per space, so a Claude session's prompt hook (stack/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
-one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs-dev",
-"approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge core +3 (r-1)","install core/pcm"]}}}`
+the person per space, so a Claude session's prompt hook (anfs/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
+one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs",
+"approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge kernel +3 (r-1)","install anfs/pcm"]}}}`
 (compact, keys in that order; the first two items, oldest first, as `anfs inbox ls`'s STEP and
 WHAT; a request with no space under `host`; a space with nothing waiting left out). anfsd rewrites
 it (temp file, rename) half a second after any approval or run record is saved and after each
@@ -164,21 +165,21 @@ space, logged once, and tells no one. The consumer `anfsd-notify` (deliver new, 
 takes those rules' subjects, `anfs.*.anfs.notify.test`, and `anfs.*.anfs.approval.>` while a rule
 names `approval.requested` (its answers drop what was answered in time). The first event of a
 space opens a 10 s window; what is still unanswered at its end is one notification for the space
-(`anfs-dev: merge core +3 (r-20261024-2)`, `anfs-dev: 2 approvals waiting`, `anfs-dev:
+(`anfs: merge kernel +3 (r-20261024-2)`, `anfs: 2 approvals waiting`, `anfs:
 report.filed r-1: <its title>`; the message `anfs inbox` when one waits there, else `anfs events
 ls`), so an `auto` approval (requested, then given at once) is dropped, and the drop logged. An
 approval to someone else than the person is not told. At most one a minute per space: the rest
-are counted into the next. The delivery is core's one notifier, `anfs notify --json --from anfsd
---group anfs-<scope> -- <title> <message>` (a fixed argv, never a shell; core/anfs: terminal-notifier,
+are counted into the next. The delivery is the kernel's one notifier, `anfs notify --json --from anfsd
+--group anfs-<scope> -- <title> <message>` (a fixed argv, never a shell; anfs/anfs: terminal-notifier,
 osascript, notify-send or `ANFS_NOTIFY_CMD`; `ANFS_NOTIFY=off` drops them), its answer kept in
 `notify.json` (`ok` with its `via`, `off`, `unavailable`, `failing` with the `error`; how many
 were sent on `day`; `rules`, the notify rules loaded; `test`, the last `notify.test`'s) for
-`anfs bus status`, and a log line per notification sent, dropped or failed. `notify.test` (core's
+`anfs bus status`, and a log line per notification sent, dropped or failed. `notify.test` (the kernel's
 `anfs bus notify-test`) is told at once, whatever the rules. The old `ANFSD_NOTIFY=off` is read
 for a while (off, with a warning); `ANFSD_NOTIFY_CMD` and the top-level `notify:` list are not
 read (warned).
 
-**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `post_merge: {<source>: [argv...]}` (anfs-dev: `{core: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs src update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to the host's, and its history lines are appended to the host's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<source>/<commit>/` (`output.log`, `result.json`), `<source>/status.json` (running, queued, last; `anfs bus status` reads it) and `<source>/reports.json`. The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, `report`, `first`, `files`, `tests`, `noted`). A failure with failing files (from the runner's history lines, else its `== <file>` sections) files `anfs report new --package <source>/<pkg of the first failing file>` as anfsd, the commit, the summary line and the failing tests in its body, so a dispatch rule on `report.filed` picks it up; a later failure of any of the same tests while that report is open (`anfs report status`) is `anfs report note <id>` on it instead. A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
+**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `post_merge: {<org>/<source>: [argv...]}`, the source by its id as `source.updated` names it (the space anfs: `{anfs/kernel: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; a bare label or any other key: invalid; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs source update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to the host's, and its history lines are appended to the host's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<org>/<source>/<commit>/` (`output.log`, `result.json`), `<org>/<source>/status.json` (running, queued, last; `anfs bus status` reads it) and `<org>/<source>/reports.json`. The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, `report`, `first`, `files`, `tests`, `noted`). A failure with failing files (from the runner's history lines, else its `== <file>` sections) files `anfs report new --package <org>/<pkg of the first failing file>` (a package's id is its organisation's: anfs/kernel's `packages/pcm` is `anfs/pcm`) as anfsd, the commit, the summary line and the failing tests in its body, so a dispatch rule on `report.filed` picks it up; a later failure of any of the same tests while that report is open (`anfs report status`) is `anfs report note <id>` on it instead. A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
 
 **A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
@@ -219,12 +220,12 @@ the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/sta
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
 --json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs report new|status|note` for it, and to
 land `git`, `ppm install` and `anfs report close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
-with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by core's `core/anfsd` package; a person
+with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
 
 ### Several hosts, one bus (spec 0.50.0)
 
-core/nats joins hosts by NATS leaf nodes, only through core/dvm's joins (a device's own key,
+anfs/nats joins hosts by NATS leaf nodes, only through anfs/dvm's joins (a device's own key,
 approved by the hub: anfs-u8krt; no shared-password leaves), and writes
 `~/.local/state/nats/link.env` beside `server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf;
 `ANFS_NATS_HOST`, this host's name as anfs's settings have it, any role; `ANFS_NATS_DOMAIN`, this
@@ -233,7 +234,7 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
 `ANFS_NATS_HUB_DOMAIN`, a leaf's first). anfsd reads it:
 
 - **The host extension.** anfsd's own events carry `host` (`ANFS_HOST`, else link.env's host, else its domain,
-  else the OS's short host name, lower-cased), as core's emitter does.
+  else the OS's short host name, lower-cased), as the kernel's emitter does.
 - **A hub** stages each device's `ANFS` in a stream of its own, `ANFS_SRC_<device>` (no subjects;
   `$JS.<device>.API` over the leaf connection, delivered under `$JS.S.<device>`, the only deliver
   subjects the device's NATS account on the hub exports to the hub's; asking for its spaces
@@ -261,12 +262,12 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
 - **One host tells the person of each event, so nothing is told twice** (anfs-9i7j): the hub, or
   a host alone, runs the notify sink for every host's events (its stream holds its leaves'); a
   space's rule matches a leaf's event as its own (a space has one id on every host), and the text
-  names the host (`lgat: merge core +3 (r-1) on sapphire`). A leaf runs none (`notify.json`: off,
+  names the host (`lgat: merge kernel +3 (r-1) on sapphire`). A leaf runs none (`notify.json`: off,
   `a leaf: the hub <host> notifies`).
 
 ## Build and test
 
-Go is `stack/go` (the version is `go.mod`'s `go` line).
+Go is `anfs/go` (the version is `go.mod`'s `go` line).
 
 ```bash
 cd go
@@ -278,11 +279,11 @@ go test ./internal/harness -update                          # rewrite the harnes
 
 ## Release
 
-anfsd is released in lockstep with anfs (core's `release.yml`): core, runtime and the event spec
+anfsd is released in lockstep with anfs (the kernel's `release.yml`): the kernel, runtime and the event spec
 are tagged `v<version>` together at each release, runtime too when it did not change (v0.50.0 is
 the first; v0.7.0 to v0.10.0 were never tagged and are its notes). A `v*` tag builds `anfsd-<tag>-<os>-<arch>.tar.gz` for darwin and linux on arm64 and amd64, and
 `SHA256SUMS`, attached to the tag's GitHub release (`.github/workflows/release.yml`). The version
 is the tag, stamped into the binary (`anfsd version`); nothing in the tree carries it. What each
 release brings is in [CHANGELOG.md](CHANGELOG.md), one section per tag (the release's notes:
-`gh release edit <tag> --notes-file` with that section). core's `packages/anfsd/pins.yml` pins the
-version and the sums (`packages/anfsd/tests/pins --print` in core prints them).
+`gh release edit <tag> --notes-file` with that section). The kernel's `packages/anfsd/pins.yml` pins the
+version and the sums (`packages/anfsd/tests/pins --print` in the kernel prints them).

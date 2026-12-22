@@ -3,7 +3,7 @@
 // <space path>/<role>) and rules: (which event wakes which role; dispatch: and its as: before
 // anfs-hgiui, read with a warning while a space has no rules:; a rule with notify: and no wake:
 // is a notification, NotifyRules: notify.go). One parser, used by anfsd's
-// dispatcher and by `anfsd rules` (core's `anfs agents rules` reads its --json), so what is
+// dispatcher and by `anfsd rules` (the kernel's `anfs agents rules` reads its --json), so what is
 // refused is refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other
@@ -187,7 +187,7 @@ func (r *Rule) Address() string { return r.Space.Path + "/" + r.As }
 // Space is one space.yml's agents.
 type Space struct {
 	ID     string
-	Path   string // wsm's path (anfs-dev, lgat/tech/web)
+	Path   string // wsm's path (anfs, lgat/tech/web)
 	Dir    string // the space's directory (installed)
 	File   string
 	Access []Access
@@ -239,7 +239,27 @@ var (
 	roleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	rateRE     = regexp.MustCompile(`^([0-9]+)/(s|m|h|d)$`)
 	repoRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	// a source's id, <org>/<label> (anfs/kernel): two names, as anfs's gitsrc_id_ok
+	sourceIDRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$`)
+	// a job's repo: a source by its id (anfs/kernel) or its label (kernel), or a space's repo (docs)
+	jobRepoRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)?$`)
 )
+
+// IsSourceID: s is a source's id, <org>/<label> (anfs/kernel)
+func IsSourceID(s string) bool { return sourceIDRE.MatchString(s) }
+
+// SourceID: the id (<org>/<label>) of the source whose checkout is dir, when dir is
+// <sources>/<org>/<label> (ANFS_SOURCES_HOME's layout); "" for any other directory
+func SourceID(sources, dir string) string {
+	if sources == "" || dir == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(filepath.Clean(sources), filepath.Clean(dir))
+	if err != nil || !IsSourceID(filepath.ToSlash(rel)) {
+		return ""
+	}
+	return filepath.ToSlash(rel)
+}
 
 // skipFlags are harness options that turn permissions off, or override what anfsd hands the
 // harness for access: refused in a rule's args:.
@@ -271,7 +291,7 @@ func Parse(b []byte, spacePath, dir string, env Env) *Space {
 }
 
 func parse(s *Space, b []byte, env Env) *Space {
-	// every document's keys (anfs-dev's space.yml has its id before a `---`; wsm reads the
+	// every document's keys (a space.yml may have its id before a `---`; wsm reads the
 	// stream the same way with yq)
 	m := map[string]*yaml.Node{}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
@@ -690,18 +710,18 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 			return fmt.Errorf("job: %v", err)
 		}
 		if j.Name == "" || len(j.Repos) == 0 {
-			return errors.New("job: needs a name and repos (job: {name: \"fix-{{subject}}\", repos: [core]})")
+			return errors.New("job: needs a name and repos (job: {name: \"fix-{{subject}}\", repos: [kernel]})")
 		}
 		for _, repo := range j.Repos {
-			if !repoRE.MatchString(repo) {
-				return fmt.Errorf("job.repos: %q is not a repo's name", repo)
+			if !jobRepoRE.MatchString(repo) {
+				return fmt.Errorf("job.repos: %q is not a repo's name (kernel, anfs/kernel, docs)", repo)
 			}
 		}
 		if err := checkTemplate(j.Name, "job.name", false); err != nil {
 			return err
 		}
 		if err := env.lookPath("anfs-work"); err != nil {
-			r.missing = append(r.missing, "job: needs anfs work (anfs-work, from the package anfs-dev/dev), not on anfsd's PATH: ppm install anfs-dev/dev, or job: none")
+			r.missing = append(r.missing, "job: needs anfs work (anfs-work, from the package anfs/anfs), not on anfsd's PATH: ppm install anfs/anfs, or job: none")
 		}
 		r.Job = &j
 	}

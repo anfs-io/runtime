@@ -1,5 +1,5 @@
 # Every push and pull request: format, vet, the Go tests with the race detector (an embedded
-# nats-server), and the end-to-end bats against the nats-server and nats CLI core/nats pins
+# nats-server), and the end-to-end bats against the nats-server and nats CLI anfs/nats pins
 # (fetched here and checked against the same sha256s).
 name: ci
 on:

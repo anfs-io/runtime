@@ -50,7 +50,7 @@ func Start(t testing.TB, users Users) *Server {
 }
 
 // StartConfig runs a server from a NATS config file's text (its authorization block: users and
-// permissions as core/nats renders them) on a random port with the store in the test's temp dir.
+// permissions as anfs/nats renders them) on a random port with the store in the test's temp dir.
 func StartConfig(t testing.TB, conf string) *Server {
 	t.Helper()
 	s := &Server{t: t, Store: t.TempDir()}

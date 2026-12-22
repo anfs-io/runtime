@@ -1,7 +1,7 @@
 // Package notify tells the person of the bus's events a space turns on (anfs-hgiui decisions 4, 8
 // and 12): anfsd's durable consumer anfsd-notify, deliver new, explicit ack, on the subjects of
 // the spaces' notify: rules (rules: - {on: <event type>, notify: person}). None is on by default:
-// a space with no such rule is told of nothing. The delivery is core's one notifier, `anfs notify`
+// a space with no such rule is told of nothing. The delivery is the kernel's one notifier, `anfs notify`
 // (terminal-notifier, osascript, notify-send or ANFS_NOTIFY_CMD; ANFS_NOTIFY=off its switch),
 // run with a fixed argv, never through a shell.
 //
@@ -11,7 +11,7 @@
 // host.
 //
 // The first event of a space opens a window (10 s); what is still unanswered at its end is one
-// notification for the space ("anfs-dev: merge core +3 (r-20261024-2)", or "anfs-dev: 2 approvals
+// notification for the space ("anfs: merge kernel +3 (r-20261024-2)", or "anfs: 2 approvals
 // waiting"; the message "anfs inbox"), so 04's auto (approval.requested then approval.given at
 // once) gives none: an answer drops its request, which is logged. At most one a minute per space:
 // what comes meanwhile is counted into the next. A message is acked once its notification was

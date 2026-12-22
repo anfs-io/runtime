@@ -153,7 +153,7 @@ func TestInboxAnswer(t *testing.T) {
 // event), the person's; refused inside a run
 func TestInboxRequest(t *testing.T) {
 	f, state := inboxHome(t)
-	src := filepath.Join(f.Home, ".local/share/anfs/sources/core")
+	src := filepath.Join(f.Home, ".local/share/anfs/sources/anfs/kernel")
 	os.MkdirAll(src, 0o755)
 	g := func(dir string, args ...string) {
 		c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...)
@@ -163,11 +163,11 @@ func TestInboxRequest(t *testing.T) {
 	}
 	g(src, "init", "-q", "-b", "main")
 	g(src, "commit", "-q", "--allow-empty", "-m", "first")
-	f.Origin("core", src)
-	if out, err := exec.Command(f.Anfs, "work", "new", "hand-1", "core").CombinedOutput(); err != nil {
+	f.Origin("kernel", src)
+	if out, err := exec.Command(f.Anfs, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	g(filepath.Join(f.Work, "hand-1", "core"), "commit", "-q", "--allow-empty", "-m", "by hand")
+	g(filepath.Join(f.Work, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
 	t.Setenv("ANFS_RUN", "x")
 	if c, _, _ := inbox("request", "merge", "--job", "hand-1"); c != 1 {
 		t.Errorf("in a run: %d", c)
@@ -183,7 +183,7 @@ func TestInboxRequest(t *testing.T) {
 	var res struct{ ID, Step, State string }
 	json.Unmarshal([]byte(out), &res)
 	a, err := land.Store{Dir: filepath.Join(state, "approvals")}.Load(res.ID)
-	if err != nil || a.Step != "merge" || a.State != land.Requested || a.RequestedBy != "claude:5a52abcd" || a.Repos[0].Source != "core" || a.Repos[0].Commits != 1 {
+	if err != nil || a.Step != "merge" || a.State != land.Requested || a.RequestedBy != "claude:5a52abcd" || a.Repos[0].Source != "anfs/kernel" || a.Repos[0].Commits != 1 {
 		t.Fatalf("%+v %v", a, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(f.Home, ".local/state/anfs/events/host", time.Now().UTC().Format("2006-01")+".jsonl"))
@@ -229,17 +229,17 @@ func TestInboxAnswerWait(t *testing.T) {
 	runs.Save(run)
 	base, head := "f98e452aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "6d5753bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	m := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: run.ID, Policy: "person",
-		Repos: []land.Repo{{Name: "core", Base: base, Head: head, Commits: 2}}, ByHand: []string{"ppm install core/anfsd -y (it restarts anfsd under anfsd: by hand)"}}
+		Repos: []land.Repo{{Name: "kernel", Base: base, Head: head, Commits: 2}}, ByHand: []string{"ppm install anfs/anfsd -y (it restarts anfsd under anfsd: by hand)"}}
 	store.Save(m)
 	// anfsd, when the answer comes: merged, the install requested, settled
 	inst := &land.Approval{ID: supervise.NewID(), Step: "install", State: land.Requested, Space: "anfs-dev", SpaceID: "abcde23456", Run: run.ID,
-		Packages: []string{"core/pcm"}}
+		Packages: []string{"anfs/pcm"}}
 	go func() {
 		for i := 0; i < 200; i++ {
 			if _, err := os.Stat(store.AnswerFile(m.ID)); err == nil {
 				time.Sleep(100 * time.Millisecond)
 				store.Save(inst)
-				m.State, m.Result, m.NextID, m.Settled = land.Done, "core=f98e452..6d5753b", inst.ID, "now"
+				m.State, m.Result, m.NextID, m.Settled = land.Done, "kernel=f98e452..6d5753b", inst.ID, "now"
 				m.Repos[0].Result = "f98e452..6d5753b"
 				store.Save(m)
 				return
@@ -248,8 +248,8 @@ func TestInboxAnswerWait(t *testing.T) {
 		}
 	}()
 	c, out, e := inbox("answer", m.Last8(), "approve", "--wait", "5")
-	want := "merged core f98e452..6d5753b (fast-forward)\nby hand: ppm install core/anfsd -y (it restarts anfsd under anfsd: by hand)\n" +
-		"next: install core/pcm waits for you: anfs inbox show " + inst.Last8() + "; anfs inbox approve " + inst.Last8() + "\n"
+	want := "merged kernel f98e452..6d5753b (fast-forward)\nby hand: ppm install anfs/anfsd -y (it restarts anfsd under anfsd: by hand)\n" +
+		"next: install anfs/pcm waits for you: anfs inbox show " + inst.Last8() + "; anfs inbox approve " + inst.Last8() + "\n"
 	if c != 0 || out != want || strings.Contains(e, "\r") {
 		t.Errorf("%d\n%s\nwant\n%s\nstderr %q", c, out, want, e)
 	}
@@ -258,9 +258,9 @@ func TestInboxAnswerWait(t *testing.T) {
 	go func() {
 		for i := 0; i < 200; i++ {
 			if _, err := os.Stat(store.AnswerFile(inst.ID)); err == nil {
-				run.State, run.Detail = supervise.Failed, "ppm install core/pcm -y: boom"
+				run.State, run.Detail = supervise.Failed, "ppm install anfs/pcm -y: boom"
 				runs.Save(run)
-				inst.State, inst.Detail, inst.Settled = land.Failed, "ppm install core/pcm -y: boom", "now"
+				inst.State, inst.Detail, inst.Settled = land.Failed, "ppm install anfs/pcm -y: boom", "now"
 				store.Save(inst)
 				return
 			}
@@ -274,13 +274,13 @@ func TestInboxAnswerWait(t *testing.T) {
 		Lines  []string `json:"lines"`
 	}
 	json.Unmarshal([]byte(out), &j)
-	if c != 1 || j.Status != "settled" || !j.Failed || len(j.Lines) != 3 || j.Lines[0] != "install failed: ppm install core/pcm -y: boom" ||
+	if c != 1 || j.Status != "settled" || !j.Failed || len(j.Lines) != 3 || j.Lines[0] != "install failed: ppm install anfs/pcm -y: boom" ||
 		j.Lines[1] != "log: "+filepath.Join(store.ApprovalDir(inst.ID), "step.log") || j.Lines[2] != "run "+run.Last8()+" failed" {
 		t.Errorf("%d %s", c, out)
 	}
 
 	// nobody settles it: still running after the wait, how to check; exit 0
-	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host", Repos: []land.Repo{{Name: "core"}}}
+	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "host", SpaceID: "host", Repos: []land.Repo{{Name: "kernel"}}}
 	store.Save(p)
 	c, out, _ = inbox("answer", p.Last8(), "approve", "--wait", "1")
 	if c != 0 || !strings.HasPrefix(out, "still running after 1s: the answer of merge "+p.Last8()+" (anfs inbox show "+p.Last8()+"; anfs bus logs anfsd") {

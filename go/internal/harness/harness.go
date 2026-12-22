@@ -24,7 +24,7 @@ import (
 var Denied = []string{
 	"git push",
 	"ppm install", "ppm remove",
-	"anfs install", "anfs remove", "anfs implode", "anfs src update",
+	"anfs install", "anfs remove", "anfs implode", "anfs source update",
 	"wsm install", "wsm remove",
 	"anfs report close", "anfs report reopen",
 	"gh", "sudo", "launchctl", "systemctl",

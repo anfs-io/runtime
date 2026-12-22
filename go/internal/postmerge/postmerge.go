@@ -11,15 +11,15 @@
 // under a timeout. Two things are shared with the host on purpose: the suite runner's cache
 // directory ($XDG_CACHE_HOME/anfs: tests/all's one-full-run lock and its file times) is linked in,
 // and the runner's history lines ($XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl) are appended to the
-// host's after the run. Its output and result stay in ~/.local/state/anfsd/post-merge/<source>/<commit>/
-// (output.log, result.json); <source>/status.json is what runs, waits and last ended (anfs bus
+// host's after the run. Its output and result stay in ~/.local/state/anfsd/post-merge/<org>/<label>/<commit>/
+// (output.log, result.json), the source by its id; <org>/<label>/status.json is what runs, waits and last ended (anfs bus
 // status reads it).
 //
 // The outcome is an event in the configuring space: tests.passed, or tests.failed; a failure with
 // failing files files a report (anfs report new, as anfsd) against the package of the first
 // failing file, with the commit, the summary line and the failing tests, so dispatch picks it up;
 // a later failure of any of the same tests while that report is open adds a note to it (anfs
-// report note) instead (<source>/reports.json).
+// report note) instead (<org>/<label>/reports.json).
 package postmerge
 
 import (
@@ -124,7 +124,7 @@ type Filed struct {
 // source.updated); Wait after ctx is done.
 type Runner struct {
 	Dir     string   // ~/.local/state/anfsd/post-merge
-	Sources string   // ANFS_SOURCES_HOME: <Sources>/<source> is the live checkout
+	Sources string   // ANFS_SOURCES_HOME: <Sources>/<org>/<label> is the source <org>/<label>'s live checkout
 	Events  string   // the spool
 	Env     []string // anfsd's environment (nil: the process's)
 	Scratch string   // the scratch directories' parent ("": /tmp when there is one, else os.TempDir())
@@ -166,9 +166,13 @@ func (p *Runner) Start(ctx context.Context) {
 		p.running, p.queued = map[string]bool{}, map[string]request{}
 	}
 	p.mu.Unlock()
-	files, _ := filepath.Glob(filepath.Join(p.Dir, "*", "status.json"))
+	files, _ := filepath.Glob(filepath.Join(p.Dir, "*", "*", "status.json"))
 	for _, f := range files {
-		st, err := p.readStatus(filepath.Base(filepath.Dir(f)))
+		rel, _ := filepath.Rel(p.Dir, filepath.Dir(f))
+		if !space.IsSourceID(filepath.ToSlash(rel)) {
+			continue
+		}
+		st, err := p.readStatus(filepath.ToSlash(rel))
 		if err != nil {
 			continue
 		}
@@ -232,7 +236,7 @@ func (p *Runner) Updated(source, commit, trigger string) {
 	if !ok {
 		return
 	}
-	if !shaRE.MatchString(commit) || strings.ContainsAny(source, "/\\") || source == "." || source == ".." {
+	if !shaRE.MatchString(commit) || !space.IsSourceID(source) {
 		p.logf("post-merge %s: %q is no commit: nothing run", source, commit)
 		return
 	}
@@ -366,7 +370,7 @@ func (p *Runner) execute(ctx context.Context, c Conf, req request, dir string, r
 		return fail("scratch: " + err.Error())
 	}
 	defer os.RemoveAll(scratch)
-	tree := filepath.Join(scratch, c.Source)
+	tree := filepath.Join(scratch, filepath.Base(c.Source)) // named for its label, as anfs work names a worktree
 	origin := filepath.Join(p.Sources, c.Source)
 	for _, argv := range [][]string{
 		{"git", "clone", "-q", "--shared", "--no-checkout", origin, tree},
@@ -665,11 +669,13 @@ func failingFromOutput(path string) ([]string, []Test) {
 	return files, tests
 }
 
-// packageOf: <source>/<pkg> for packages/<pkg>/..., else ""
+// packageOf: <org>/<pkg> (the package's id: its source's organisation) for packages/<pkg>/... of
+// the source <org>/<label>, else ""
 func packageOf(source, file string) string {
+	org, _, ok := strings.Cut(source, "/")
 	parts := strings.Split(file, "/")
-	if len(parts) >= 3 && parts[0] == "packages" && parts[1] != "" {
-		return source + "/" + parts[1]
+	if ok && org != "" && len(parts) >= 3 && parts[0] == "packages" && parts[1] != "" {
+		return org + "/" + parts[1]
 	}
 	return ""
 }

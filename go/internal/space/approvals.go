@@ -136,7 +136,7 @@ func checkLand(r *Rule, land, verify []string, env Env) error {
 		return errors.New("land: needs a job (with job: none there is nothing to merge)")
 	}
 	if len(verify) == 0 || strings.TrimSpace(verify[0]) == "" {
-		return errors.New("land: needs verify: (the check anfsd runs in the job before it asks, e.g. [anfs, work, run, \"{{job}}\", core, --, packages/anfs/tests/all])")
+		return errors.New("land: needs verify: (the check anfsd runs in the job before it asks, e.g. [anfs, work, run, \"{{job}}\", kernel, --, packages/anfs/tests/all])")
 	}
 	for _, a := range verify {
 		if err := checkTemplate(a, "verify", true); err != nil {

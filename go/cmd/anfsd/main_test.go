@@ -35,7 +35,7 @@ func TestCommandLine(t *testing.T) {
 	}
 }
 
-// A temp HOME as core/nats leaves it: the port and the anfsd user's password in STATE
+// A temp HOME as anfs/nats leaves it: the port and the anfsd user's password in STATE
 func home(t *testing.T, srv *testnats.Server, pw string) string {
 	h := t.TempDir()
 	ns := filepath.Join(h, ".local/state/nats")
@@ -194,7 +194,7 @@ func TestShipOnce(t *testing.T) {
 	// no port file: says what to install
 	os.Remove(filepath.Join(h, ".local/state/nats/port"))
 	errb.Reset()
-	if c := run([]string{"ship", "--once"}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "ppm install core/nats") {
+	if c := run([]string{"ship", "--once"}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "ppm install anfs/nats") {
 		t.Fatalf("exit %d err %q", c, errb.String())
 	}
 }

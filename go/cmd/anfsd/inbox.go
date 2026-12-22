@@ -21,7 +21,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
 
-// anfsd inbox: the inbox path's plumbing (core/anfsd's anfs inbox runs it; agents/04, F6).
+// anfsd inbox: the inbox path's plumbing (anfs/anfsd's anfs inbox runs it; agents/04, F6).
 //
 //	anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
 //	                   [--reason T] [--through install|push] [-y] [--json]

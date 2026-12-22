@@ -183,7 +183,7 @@ func TestMissingPrograms(t *testing.T) {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
-	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs anfs work") || !strings.Contains(r.Reason, "ppm install anfs-dev/dev") {
+	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs anfs work") || !strings.Contains(r.Reason, "ppm install anfs/anfs") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// both missing: both said
@@ -613,33 +613,78 @@ func TestNotifyRules(t *testing.T) {
 	}
 }
 
-// post_merge: (dev-speed post-merge): a source's argv, a path inside the checkout or a program on
-// anfsd's PATH; anything else is none, with the reason, and the rules still load
+// post_merge: (dev-speed post-merge): a source's argv, the source by its id (<org>/<label>, as
+// source.updated names it), the program a path inside the checkout or a program on anfsd's PATH;
+// anything else is none, with the reason, and the rules still load
 func TestPostMerge(t *testing.T) {
 	e := env(t, "nosuch")
-	s := Parse([]byte("id: abcde23456\npost_merge: {core: [packages/anfs/tests/all, --slow, --rerun], other: [make, test]}\n"), "x", "/x", e)
-	if s.PostMergeErr != nil || strings.Join(s.PostMerge["core"], " ") != "packages/anfs/tests/all --slow --rerun" ||
-		strings.Join(s.PostMergeSources(), " ") != "core other" {
+	s := Parse([]byte("id: abcde23456\npost_merge: {anfs/kernel: [packages/anfs/tests/all, --slow, --rerun], rjayroach/x.y_z: [make, test]}\n"), "x", "/x", e)
+	if s.PostMergeErr != nil || strings.Join(s.PostMerge["anfs/kernel"], " ") != "packages/anfs/tests/all --slow --rerun" ||
+		strings.Join(s.PostMergeSources(), " ") != "anfs/kernel rjayroach/x.y_z" {
 		t.Errorf("%q %v", s.PostMerge, s.PostMergeErr)
 	}
 	if s := Parse([]byte("id: abcde23456\n"), "x", "/x", e); s.PostMerge != nil || s.PostMergeErr != nil {
 		t.Errorf("absent: %q %v", s.PostMerge, s.PostMergeErr)
 	}
 	for yml, want := range map[string]string{
-		"post_merge: [core]":                          "is a map",
-		"post_merge: {core: packages/anfs/tests/all}": "an argv",
-		"post_merge: {core: []}":                      "an argv",
-		"post_merge: {core: [[a]]}":                   "non-empty strings",
-		"post_merge: {Bad/x: [a/b]}":                  "not a source's name",
-		"post_merge: {core: [/bin/sh, -c, x]}":        "a path inside the checkout",
-		"post_merge: {core: [../core/x]}":             "a path inside the checkout",
-		"post_merge: {core: [./x]}":                   "a path inside the checkout",
-		"post_merge: {core: [nosuch]}":                "not on anfsd's PATH",
-		"post_merge: {core: [a/b, \"{{job}}\"]}":      "no templates",
+		"post_merge: [anfs/kernel]":                          "is a map",
+		"post_merge: {anfs/kernel: packages/anfs/tests/all}": "an argv",
+		"post_merge: {anfs/kernel: []}":                      "an argv",
+		"post_merge: {anfs/kernel: [[a]]}":                   "non-empty strings",
+		"post_merge: {core: [a/b]}":                          "not a source's id, <org>/<label>",
+		"post_merge: {anfs/kernel/x: [a/b]}":                 "not a source's id",
+		"post_merge: {/kernel: [a/b]}":                       "not a source's id",
+		"post_merge: {anfs/: [a/b]}":                         "not a source's id",
+		"post_merge: {anfs/.kernel: [a/b]}":                  "not a source's id",
+		"post_merge: {../kernel: [a/b]}":                     "not a source's id",
+		"post_merge: {anfs/kernel: [/bin/sh, -c, x]}":        "a path inside the checkout",
+		"post_merge: {anfs/kernel: [../kernel/x]}":           "a path inside the checkout",
+		"post_merge: {anfs/kernel: [./x]}":                   "a path inside the checkout",
+		"post_merge: {anfs/kernel: [nosuch]}":                "not on anfsd's PATH",
+		"post_merge: {anfs/kernel: [a/b, \"{{job}}\"]}":      "no templates",
 	} {
 		s := Parse([]byte("id: abcde23456\n"+yml+"\n"), "x", "/x", e)
 		if s.PostMerge != nil || s.PostMergeErr == nil || !strings.Contains(s.PostMergeErr.Error(), want) {
 			t.Errorf("%q: %q %v (want %q)", yml, s.PostMerge, s.PostMergeErr, want)
+		}
+	}
+}
+
+// SourceID: a checkout at <sources>/<org>/<label> is the source <org>/<label>; anything else none
+func TestSourceID(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "sources")
+	for dir, want := range map[string]string{
+		filepath.Join(src, "anfs", "kernel"):         "anfs/kernel",
+		filepath.Join(src, "anfs", "kernel") + "/":   "anfs/kernel",
+		filepath.Join(src, "rjayroach", "rjayroach"): "rjayroach/rjayroach",
+		filepath.Join(src, "kernel"):                 "", // the old one-level layout
+		filepath.Join(src, "anfs", "kernel", "x"):    "",
+		src: "",
+		filepath.Join(src, "..", "elsewhere", "x"): "",
+		"/work/anfs/kernel":                        "",
+		"":                                         "",
+	} {
+		if got := SourceID(src, dir); got != want {
+			t.Errorf("SourceID(%q): %q, want %q", dir, got, want)
+		}
+	}
+	if got := SourceID("", filepath.Join(src, "anfs", "kernel")); got != "" {
+		t.Errorf("no sources: %q", got)
+	}
+}
+
+// job.repos: a source by its id or label, or a space's repo; nothing else
+func TestJobRepos(t *testing.T) {
+	for _, repos := range []string{"[kernel]", "[anfs/kernel, docs]", "[rjayroach/rjayroach]"} {
+		r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
+		if r.Status == StatusInvalid {
+			t.Errorf("%s: %s", repos, r.Reason)
+		}
+	}
+	for _, repos := range []string{"[anfs/kernel/x]", "[/kernel]", "[../x]", "[anfs/]"} {
+		r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x, job: {name: j, repos: `+repos+`}}`, env(t))
+		if r.Status != StatusInvalid || !strings.Contains(r.Reason, "not a repo's name") {
+			t.Errorf("%s: %s %s", repos, r.Status, r.Reason)
 		}
 	}
 }

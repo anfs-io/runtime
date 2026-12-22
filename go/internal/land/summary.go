@@ -16,12 +16,12 @@ import (
 )
 
 // The inbox's summary (agents/06b): ~/.local/state/anfsd/inbox/summary.json, what waits on the
-// person per space, cheap to read on every prompt of a Claude session (core's claude hook reads
+// person per space, cheap to read on every prompt of a Claude session (the kernel's claude hook reads
 // this one file, without jq, so the line's layout is fixed: compact JSON, the keys in this
 // order). A projection: the records (approvals/, runs/) stay the inbox; anfs inbox reads those.
 //
-//	{"v":1,"total":3,"spaces":{"<space id>":{"space":"anfs-dev","approvals":2,"unhandled":0,
-//	  "oldest":"<UTC>","items":["merge core +3 (r-20261024-2)","install core/pcm"]},...}}
+//	{"v":1,"total":3,"spaces":{"<space id>":{"space":"anfs","approvals":2,"unhandled":0,
+//	  "oldest":"<UTC>","items":["merge kernel +3 (r-20261024-2)","install anfs/pcm"]},...}}
 //
 // items are the first two pending, oldest first, as "<step> <what>" (anfs inbox ls's STEP and
 // WHAT; unhandled work's step is dispatch). A space with nothing pending is left out; a request
@@ -218,7 +218,7 @@ func approvalWhat(a *Approval) string {
 	return "-"
 }
 
-// unhandled is anfs inbox ls's unhandled work (core's anfs-inbox, _ib_unhandled): per space, rule
+// unhandled is anfs inbox ls's unhandled work (the kernel's anfs-inbox, _ib_unhandled): per space, rule
 // and event the newest record, when it is unhandled (rejected for stale, loop, queue or rate,
 // still held, or an outcome in the inbox: Record.Unhandled) and nobody dismissed it
 func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
