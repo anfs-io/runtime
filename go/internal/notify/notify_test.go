@@ -286,7 +286,7 @@ func TestTheHubTellsOfItsLeaves(t *testing.T) {
 	settled(t, ctx, b)
 }
 
-// notify.test (anfs bus notify-test) is told at once, whatever the rules, and its result kept in
+// notify.test (anfs bus test-notify) is told at once, whatever the rules, and its result kept in
 // notify.json; a leaf's names it
 func TestTheTest(t *testing.T) {
 	f := fakes(t)
@@ -312,7 +312,7 @@ func TestTheTest(t *testing.T) {
 	l, ev, _ = cloudevent.Line(cloudevent.New{Scope: "host", Type: Test, Subject: "t-2", Actor: "shell:x", Host: "sapphire"}, time.Now())
 	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
 	waitFor(t, "the leaf's test", func() bool { return len(notes(f)) == 2 })
-	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus notify-test on sapphire: its hub tells you" {
+	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus test-notify on sapphire: its hub tells you" {
 		t.Errorf("%q", n[1])
 	}
 	settled(t, ctx, b)

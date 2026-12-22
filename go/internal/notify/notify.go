@@ -17,7 +17,7 @@
 // what comes meanwhile is counted into the next. A message is acked once its notification was
 // sent (or dropped), so a restart within the window delivers it again.
 //
-// notify.test (anfs bus notify-test) is always delivered, at once: it tries this path end to end,
+// notify.test (anfs bus test-notify) is always delivered, at once: it tries this path end to end,
 // and its result is notify.json's test.
 //
 // $ANFSD_STATE_HOME/notify.json, which anfs bus status reads: {"state": "ok"|"off"|"unavailable"|
@@ -49,7 +49,7 @@ import (
 // Consumer is the durable consumer's name.
 const Consumer = "anfsd-notify"
 
-// Test is anfs bus notify-test's event type, and its subject on the bus.
+// Test is anfs bus test-notify's event type, and its subject on the bus.
 const (
 	Test        = "notify.test"
 	TestSubject = "anfs.*.anfs.notify.test"
@@ -310,9 +310,9 @@ func (s *Sink) name(scope string) string {
 
 // test delivers notify.test at once, and keeps its result
 func (s *Sink) test(ev cloudevent.Event) {
-	title, msg := "anfs: a test notification", "anfs bus notify-test: the bus reaches you here"
+	title, msg := "anfs: a test notification", "anfs bus test-notify: the bus reaches you here"
 	if ev.Foreign(s.Host) {
-		title, msg = "anfs: a test notification from "+ev.Host, "anfs bus notify-test on "+ev.Host+": its hub tells you"
+		title, msg = "anfs: a test notification from "+ev.Host, "anfs bus test-notify on "+ev.Host+": its hub tells you"
 	}
 	st, detail := s.send("host", title, msg)
 	s.mu.Lock()
