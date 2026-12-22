@@ -86,6 +86,9 @@ type Settings struct {
 	Agents     bool
 	AgentsTick time.Duration
 	Agm        string
+	// Schedule is ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
+	// meta.schedule, internal/schedule (anfs-qn379)
+	Schedule bool
 }
 
 // Nats is how anfsd connects: the URL from anfs/nats's port file, the anfsd user and its password.
@@ -189,6 +192,7 @@ func Defaults() Settings {
 		Agm:            "agm",
 		RPC:            true,
 		RPCMax:         16,
+		Schedule:       true,
 	}
 }
 
@@ -451,6 +455,13 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	}
 	if v := vals["ANFSD_AGM"]; v != "" {
 		s.Agm = v
+	}
+	switch v := vals["ANFSD_SCHEDULE"]; v {
+	case "", "on":
+	case "off":
+		s.Schedule = false
+	default:
+		return s, fmt.Errorf("ANFSD_SCHEDULE=%s: on or off", v)
 	}
 	switch v := vals["ANFSD_PODMAN"]; v {
 	case "", "on":

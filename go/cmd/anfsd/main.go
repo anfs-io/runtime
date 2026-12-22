@@ -9,8 +9,9 @@
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
 // on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
 // resident), the post-merge suite (a space's post_merge: run on a source's main each time it
-// moves, in the background), and the toolkit API's server (anfs rpc's wire, one process for every
-// connection: internal/rpc, anfs-rgori). It is not a broker: NATS is (anfs/nats).
+// moves, in the background), the toolkit API's server (anfs rpc's wire, one process for every
+// connection: internal/rpc, anfs-rgori), and the packages' scheduled commands (meta.schedule: cxm
+// gather --due on anfsd's clock; internal/schedule). It is not a broker: NATS is (anfs/nats).
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit anfs/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules and the API's method table again;
@@ -55,6 +56,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/recorder"
 	"github.com/anfs-io/runtime/go/internal/resident"
 	"github.com/anfs-io/runtime/go/internal/rpc"
+	"github.com/anfs-io/runtime/go/internal/schedule"
 	"github.com/anfs-io/runtime/go/internal/shipper"
 	"github.com/anfs-io/runtime/go/internal/sink"
 	"github.com/anfs-io/runtime/go/internal/space"
@@ -303,6 +305,11 @@ func daemon(logf func(string, ...any)) int {
 		res.Off = "ANFSD_AGENTS=off"
 	}
 	sup.OtherSpend = res.SpentSince
+	// packages' scheduled commands (meta.schedule; anfs-qn379): cxm gather --due, on anfsd's clock
+	sched := &schedule.Runner{Dir: filepath.Join(cfg.Paths.State, "schedule"), Events: cfg.Paths.Events, Logf: logf}
+	if !cfg.Settings.Schedule {
+		sched.Off = "ANFSD_SCHEDULE=off"
+	}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s); res.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
@@ -318,6 +325,7 @@ func daemon(logf func(string, ...any)) int {
 	d.Redispatch()
 	res.Start(ctx)
 	pm.Start(ctx)
+	sched.Start(ctx)
 	lander.Start(ctx)
 	summary.Start(ctx)
 	var wg sync.WaitGroup
@@ -404,6 +412,7 @@ func daemon(logf func(string, ...any)) int {
 				if rpcSrv != nil {
 					rpcSrv.Reload(ctx)
 				}
+				sched.Reload()
 			}
 		}
 	}()
@@ -423,6 +432,7 @@ func daemon(logf func(string, ...any)) int {
 	sup.Wait()
 	res.Wait()
 	pm.Wait()
+	sched.Wait()
 	logf("stopped (%d shipped since start)", sh.Shipped())
 	if err != nil {
 		logf("writing the cursors: %v", err)
