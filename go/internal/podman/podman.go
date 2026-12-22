@@ -1,4 +1,4 @@
-// Package podman follows `podman events` and writes what containers and pods do into the host
+// Package podman follows `podman events` and writes what containers and pods do into the machine
 // scope of the event log (through cloudevent.Append, like every event of anfsd's), so the shipper
 // puts them on the bus as anfs.host.anfs.container.<verb> and anfs.host.anfs.pod.<verb>.
 //
@@ -11,7 +11,7 @@
 //
 // Podman away (not installed; on macOS the machine stopped): the child cannot start or exits. It
 // is started again after 5, 10, 30, then every 60 s (Backoff), one log line per change. A child
-// that stays up Settle is connected: podman.connected (host scope) once, so a subscriber lists
+// that stays up Settle is connected: podman.connected (machine scope) once, so a subscriber lists
 // once to reconcile, and podman.disconnected when it goes. Nothing polls `podman ps`.
 //
 // The state for `anfs bus status` is $ANFSD_STATE_HOME/podman.json (written on each change and

@@ -22,7 +22,7 @@
 //
 // $ANFSD_STATE_HOME/notify.json, which anfs bus status reads: {"state": "ok"|"off"|"unavailable"|
 // "failing", "via", "since", "error", "day", "sent", "rules", "test": {"subject", "host",
-// "status", "detail", "at"}} (sent: how many on day, the host's date; rules: the notify: rules
+// "status", "detail", "at"}} (sent: how many on day, this machine's date; rules: the notify: rules
 // loaded; off's error says why: ANFS_NOTIFY=off, a leaf).
 package notify
 

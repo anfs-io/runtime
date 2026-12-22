@@ -21,7 +21,7 @@ import (
 // The post-merge suite in one process: a source is a real git repository in a temp dir whose
 // "suite" is a shell script committed in it (told by files in the test's ctl directory what to
 // do: pass, fail naming tests, wait), the reports go to testfake's anfs. No real suite, anfs,
-// harness or source; the host's HOME is never the one the runner gets.
+// harness or source; this machine's HOME is never the one the runner gets.
 
 const sid = "abcde23456"
 
@@ -260,7 +260,7 @@ func TestPassed(t *testing.T) {
 	if s := gitIn(t, r.origin, "status", "--porcelain"); s != "" {
 		t.Errorf("the live checkout changed: %s", s)
 	}
-	// the runner's history went to the host's state; its cache is the host's
+	// the runner's history went to this machine's state; its cache is this machine's
 	if b, _ := os.ReadFile(filepath.Join(r.f.Home, ".local", "state", "anfs", "tests", "2026-10.jsonl")); string(b) != `{"kind":"run","id":"x","passed":3,"failed":0}`+"\n" {
 		t.Errorf("history: %q", b)
 	}

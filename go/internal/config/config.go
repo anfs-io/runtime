@@ -51,15 +51,15 @@ type Settings struct {
 	DupWindow      time.Duration // ANFSD_DUP_WINDOW (24h)
 	ShipRate       float64       // ANFSD_SHIP_RATE (100 events/s per scope)
 	ShipBurst      int           // ANFSD_SHIP_BURST (1000)
-	MaxRuns        int           // ANFSD_MAX_RUNS (2): runs at once on this host
-	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the host scope
+	MaxRuns        int           // ANFSD_MAX_RUNS (2): runs at once on this machine
+	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
 	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
 	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
 	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
 	// are anfs notify's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
 	Notify   bool
 	Warnings []string
-	// The kill switches (anfs-f03d): the host's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
+	// The kill switches (anfs-f03d): this machine's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
 	// 20; off: none), the runs failing in a row that pause dispatch (ANFSD_BREAKER, 3; off: none),
 	// and how runs start (ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
 	DailyUSD   float64

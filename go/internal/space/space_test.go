@@ -170,8 +170,8 @@ func TestInvalid(t *testing.T) {
 	}
 }
 
-// A program this host lacks makes a valid rule unavailable, not invalid (anfs-f03d): the rule is
-// right, the host is not ready for it; the reason says what to install. A rule wrong in itself
+// A program this machine lacks makes a valid rule unavailable, not invalid (anfs-f03d): the rule is
+// right, this machine is not ready for it; the reason says what to install. A rule wrong in itself
 // is still invalid when a program is missing too; a disabled one stays disabled, with a warning.
 func TestMissingPrograms(t *testing.T) {
 	r := rule(t, "", `{name: r, on: {type: report.filed}, as: m, prompt: x}`, env(t, "claude"))
@@ -191,7 +191,7 @@ func TestMissingPrograms(t *testing.T) {
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "anfs work") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
-	// wrong in itself: invalid, whatever the host has
+	// wrong in itself: invalid, whatever this machine has
 	r = rule(t, "", `{name: r, on: {type: report.filed}, as: m, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
 	if r.Status != StatusInvalid || !strings.Contains(r.Reason, "prompt") {
 		t.Errorf("%s %s", r.Status, r.Reason)

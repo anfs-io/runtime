@@ -8,7 +8,7 @@
 // checkout; never the live checkout's working tree, never a worktree of it), with a temp HOME and
 // every XDG_* and TMPDIR under the scratch directory, nothing of the toolkit's *_HOME paths, the
 // run allow-list's PATH, USER and locale, git asking nobody, stdin /dev/null, its own session,
-// under a timeout. Two things are shared with the host on purpose: the suite runner's cache
+// under a timeout. Two things are shared with this machine on purpose: the suite runner's cache
 // directory ($XDG_CACHE_HOME/anfs: tests/all's one-full-run lock and its file times) is linked in,
 // and the runner's history lines ($XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl) are appended to the
 // host's after the run. Its output and result stay in ~/.local/state/anfsd/post-merge/<org>/<label>/<commit>/
@@ -476,7 +476,7 @@ var keep = map[string]bool{"PATH": true, "USER": true, "LOGNAME": true, "SHELL":
 	"TZ": true, "TERM": true, "__CF_USER_TEXT_ENCODING": true}
 
 // runEnv: PATH, USER and the locale of anfsd's; HOME, every XDG_* and TMPDIR under the scratch
-// directory, the cache's anfs directory linked to the host's (the runner's lock and times); git
+// directory, the cache's anfs directory linked to this machine's (the runner's lock and times); git
 // asking nobody. Nothing else of anfsd's: no ANFS_*, WSM_*, ANFSD_*, PPM_* or other *_HOME.
 func (p *Runner) runEnv(scratch string) ([]string, error) {
 	host := p.env()
@@ -499,7 +499,7 @@ func (p *Runner) runEnv(scratch string) ([]string, error) {
 		}
 		env = append(env, k+"="+paths[k])
 	}
-	// the host's runner cache: one full run at a time on the host, and the files' times
+	// this machine's runner cache: one full run at a time on this machine, and the files' times
 	hc := hostDir(host, "XDG_CACHE_HOME", ".cache")
 	if hc != "" {
 		real := filepath.Join(hc, "anfs")
@@ -510,7 +510,7 @@ func (p *Runner) runEnv(scratch string) ([]string, error) {
 	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="), nil
 }
 
-// hostDir: the host's $<xdg>, else $HOME/<dflt>; "" when neither is set
+// hostDir: this machine's $<xdg>, else $HOME/<dflt>; "" when neither is set
 func hostDir(env []string, xdg, dflt string) string {
 	if v := getEnv(env, xdg); v != "" {
 		return v
@@ -594,7 +594,7 @@ func lastLine(o string, err error) string {
 }
 
 // history: the runner's lines from the scratch state (tests/all's <YYYY-MM>.jsonl) appended to
-// the host's, one write each; the failing files (in the runner's order) and tests from them
+// this machine's, one write each; the failing files (in the runner's order) and tests from them
 func (p *Runner) history(scratch string) ([]string, []Test) {
 	files, _ := filepath.Glob(filepath.Join(scratch, "home", ".local", "state", "anfs", "tests", "*.jsonl"))
 	hs := hostDir(p.env(), "XDG_STATE_HOME", filepath.Join(".local", "state"))

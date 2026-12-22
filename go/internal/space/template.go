@@ -107,7 +107,7 @@ func (r *Rule) Matches(e cloudevent.Event, spacePath string) bool {
 }
 
 // SpecMatches: an empty spec is the rule's own space; a spec is a space id, a path, a prefix
-// ending in / (that space and every one under it), or * (any space, the host scope included).
+// ending in / (that space and every one under it), or * (any space, the machine scope included).
 func SpecMatches(spec string, own *Space, scope, spacePath string) bool {
 	switch {
 	case spec == "":

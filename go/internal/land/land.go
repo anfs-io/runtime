@@ -520,7 +520,7 @@ func (l *Lander) next(a *Approval) {
 // no rule and no verify:, always the person's. merge: the job's repos (or those named) with
 // commits; install: the installed packages the job's branches change since they were cut; push:
 // the origins' main as it is now. Its events are in the space the request was made from (sid and
-// spath, the requester's space: its coordinator hears the outcome), else the host's ("").
+// spath, the requester's space: its coordinator hears the outcome), else this machine's ("").
 func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath string) (*Approval, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
