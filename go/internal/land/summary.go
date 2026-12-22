@@ -25,7 +25,7 @@ import (
 //
 // items are the first two pending, oldest first, as "<step> <what>" (anfs inbox ls's STEP and
 // WHAT; unhandled work's step is dispatch). A space with nothing pending is left out; a request
-// with no space is under "host". Rewritten (temp file, rename) only when it changes, a moment
+// with no space is under "machine". Rewritten (temp file, rename) only when it changes, a moment
 // after any record is saved (Poke, from both stores' OnSave) and after each Process.
 
 // SummaryItems is how many items a space's entry names.
@@ -186,7 +186,7 @@ func ComputeSummary(approvals []*Approval, runs []*supervise.Record, rs supervis
 
 func scopeOf(sid string) string {
 	if sid == "" {
-		return "host"
+		return "machine"
 	}
 	return sid
 }

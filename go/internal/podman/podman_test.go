@@ -32,7 +32,7 @@ func fixture(t *testing.T) []byte {
 // every event in the machine scope, in order
 func spooled(t *testing.T, events string) []cloudevent.Event {
 	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(events, "host", "*.jsonl"))
+	files, _ := filepath.Glob(filepath.Join(events, "machine", "*.jsonl"))
 	var out []cloudevent.Event
 	for _, f := range files {
 		b, _ := os.ReadFile(f)
@@ -94,7 +94,7 @@ func TestRecordedLines(t *testing.T) {
 	}
 	var got []string
 	for _, e := range spooled(t, w.Events) {
-		if e.Scope != "host" || e.Actor != "podman" || e.Source != "/anfs/host" {
+		if e.Scope != "machine" || e.Actor != "podman" || e.Source != "/anfs/machine" {
 			t.Errorf("event %+v", e)
 		}
 		got = append(got, brief(e))

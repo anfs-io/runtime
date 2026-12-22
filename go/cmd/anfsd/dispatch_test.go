@@ -27,23 +27,23 @@ const spaceYML = `id: abcde23456
 ---
 # 06b: a space with an interactive coordinator; its runs still load no settings file (match's
 # command keeps --setting-sources=), and anfsd does not read the key
-coordinator: {harness: claude, wake: [report.filed, approval.requested], arm: hooks}
+coordinator: {harness: claude, wake: [report.created, approval.requested], arm: hooks}
 access:
   - {path: ~/notes, mode: write}
 agents:
   maintainer: {harness: claude, budget_usd: 2}
 dispatch:
   - name: fix-core-report
-    on: {type: report.filed, data: {to: file, package: "core/*"}}
+    on: {type: report.created, data: {to: file, package: "core/*"}}
     as: maintainer
     job: {name: "fix-{{subject}}", repos: [core]}
-    prompt_file: prompts/report-filed.md
+    prompt_file: prompts/report-created.md
     timeout: 2h
     land: [merge, install]
     verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all]
   - name: off
     enabled: false
-    on: {type: report.filed}
+    on: {type: report.created}
     as: maintainer
     job: none
     tools: [Read, "Bash(anfs report show:*)"]
@@ -59,7 +59,7 @@ func installSpace(t *testing.T, f *testfake.Fakes, home string) string {
 	dir := filepath.Join(home, "spaces", "anfs-dev")
 	os.MkdirAll(filepath.Join(dir, "prompts"), 0o755)
 	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(spaceYML), 0o644)
-	os.WriteFile(filepath.Join(dir, "prompts/report-filed.md"), []byte("Fix {{subject}}: {{data.title}}.\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "prompts/report-created.md"), []byte("Fix {{subject}}: {{data.title}}.\n"), 0o644)
 	f.Wsm(`[{"space":"anfs-dev","status":"ok","dir":"` + dir + `","id":"abcde23456"},{"space":"other","status":"ok","dir":null,"id":null}]`)
 	return dir
 }
@@ -83,7 +83,7 @@ func TestRulesCommand(t *testing.T) {
 	if strings.Join(got, " ") != "anfs-dev/fix-core-report=ok anfs-dev/off=disabled anfs-dev/loop=invalid" {
 		t.Errorf("%v", got)
 	}
-	if rows[0].On != "report.filed package=core/* to=file" || rows[0].Job != "fix-{{subject}}" || rows[0].As != "maintainer" ||
+	if rows[0].On != "report.created package=core/* to=file" || rows[0].Job != "fix-{{subject}}" || rows[0].As != "maintainer" ||
 		rows[0].Harness != "claude" || rows[0].SpaceID != "abcde23456" || !strings.Contains(rows[2].Reason, "a run would start runs") || rows[1].Enabled {
 		t.Errorf("%+v", rows)
 	}
@@ -123,14 +123,14 @@ func TestMatchCommand(t *testing.T) {
 	f.Setenv(t)
 	installSpace(t, f, f.Home)
 	var out, errb bytes.Buffer
-	args := []string{"match", "--type", "report.filed", "--subject", "r-20261023-9", "--space", "anfs-dev",
+	args := []string{"match", "--type", "report.created", "--subject", "r-20261023-9", "--space", "anfs-dev",
 		"--data", "to=file", "--data", "package=core/pcm", "--data", "title=It broke"}
 	if c := run(args, &out, &errb); c != 0 {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
 	s := out.String()
 	for _, want := range []string{
-		"event: report.filed r-20261023-9 in anfs-dev by shell",
+		"event: report.created r-20261023-9 in anfs-dev by shell",
 		"anfs-dev/fix-core-report (ok): submit",
 		"job:     anfs work new fix-r-20261023-9 core",
 		"command: claude -p --output-format stream-json --verbose --permission-mode manual --permission-prompts none --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config --tools Read,Grep,Glob --add-dir ",
@@ -140,7 +140,7 @@ func TestMatchCommand(t *testing.T) {
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
 		"anfs-dev/loop (invalid): invalid: ",
-		"ANFS_EVENTS_SPOOL=<run dir>/events",
+		"ANFS_EVENT_SPOOL=<run dir>/events",
 		"--tools Read,Bash --allowedTools 'Bash(anfs report show:*)' --add-dir ",
 	} {
 		if !strings.Contains(s, want) {
@@ -161,7 +161,7 @@ func TestMatchCommand(t *testing.T) {
 	}
 	// an event from a file, not matching
 	ev := filepath.Join(t.TempDir(), "ev.json")
-	l, _, _ := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-1", Actor: "shell:t",
+	l, _, _ := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: "r-1", Actor: "shell:t",
 		Data: map[string]string{"to": "file", "package": "stack/go"}}, time.Now())
 	os.WriteFile(ev, l, 0o644)
 	out.Reset()
@@ -191,9 +191,9 @@ func TestRenderCommand(t *testing.T) {
 	}
 }
 
-// anfsd run with a rule: a report.filed line in the spool is a run (the fake harness), and its
+// anfsd run with a rule: a report.created line in the spool is a run (the fake harness), and its
 // run.submitted, run.working, run.completed, run.resolved are in the spool and on the bus; the report sink got
-// the report.filed; SIGTERM leaves anfsd with exit 0
+// the report.created; SIGTERM leaves anfsd with exit 0
 func TestRunDispatches(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
@@ -230,7 +230,7 @@ func TestRunDispatches(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	events := filepath.Join(h, ".local/state/anfs/events")
-	filed, err := cloudevent.Append(events, cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-20261023-5",
+	filed, err := cloudevent.Append(events, cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: "r-20261023-5",
 		Actor: "shell:t", SpacePath: "anfs-dev", Data: map[string]string{"to": "file", "package": "core/pcm", "title": "x"}})
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestRunDispatches(t *testing.T) {
 	if len(starts) != 1 || starts[0].Env["ANFS_AS"] != "anfs-dev/maintainer" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
 		t.Errorf("starts %+v", starts)
 	}
-	// the sink: anfs report __sink got the report.filed (and the run.* never)
+	// the sink: anfs report __sink got the report.created (and the run.* never)
 	deadline = time.Now().Add(10 * time.Second)
 	for {
 		ents, _ := filepath.Glob(filepath.Join(f.Log, "sink.*"))
@@ -300,7 +300,7 @@ func TestRunDispatches(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
-	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.filed anfs.host.anfs.source.updated", "completed"} {
+	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated", "completed"} {
 		if !strings.Contains(stderr.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, stderr.String())
 		}
@@ -347,7 +347,7 @@ approvals: {merge: auto}
 agents:
   maintainer: {harness: claude}
 dispatch:
-  - {name: once-an-hour, on: {type: report.filed}, as: maintainer, job: none, prompt: "look at {{subject}}", rate: 1/h}
+  - {name: once-an-hour, on: {type: report.created}, as: maintainer, job: none, prompt: "look at {{subject}}", rate: 1/h}
 `), 0o644)
 	f.Wsm(`[{"space":"anfs-dev","status":"ok","dir":"` + dir + `","id":"abcde23456"}]`)
 	events := filepath.Join(h, ".local/state/anfs/events")
@@ -355,7 +355,7 @@ dispatch:
 	reqs := filepath.Join(h, ".local/state/anfsd/redispatch")
 	os.MkdirAll(reqs, 0o700)
 	old := func(subject string) string {
-		l, _, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: subject, Actor: "shell:t"},
+		l, _, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: subject, Actor: "shell:t"},
 			time.Now().Add(-48*time.Hour))
 		if err != nil {
 			t.Fatal(err)
@@ -414,7 +414,7 @@ dispatch:
 		}
 	}
 	// the rate (1/h) is spent by the redispatched run: a new report is held
-	newLine, newEv, _ := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-new", Actor: "shell:t"}, time.Now())
+	newLine, newEv, _ := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: "r-new", Actor: "shell:t"}, time.Now())
 	cloudevent.AppendLine(events, "abcde23456", newEv.Month(), newLine)
 	waitFor("r-new", "submitted:rate")
 	time.Sleep(time.Second)
@@ -484,7 +484,7 @@ func TestRulesAndMatchOff(t *testing.T) {
 		t.Errorf("%+v", rows)
 	}
 	out.Reset()
-	if c := run([]string{"match", "--type", "report.filed", "--space", "anfs-dev", "--data", "to=file", "--data", "package=core/pcm"}, &out, &errb); c != 0 {
+	if c := run([]string{"match", "--type", "report.created", "--space", "anfs-dev", "--data", "to=file", "--data", "package=core/pcm"}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
 	if !strings.Contains(out.String(), "anfs-dev/fix-core-report (off): off: dispatcher: none: anfsd does not dispatch this space") {

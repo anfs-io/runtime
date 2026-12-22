@@ -1,7 +1,7 @@
 package sink
 
 // The commit of the sink's own write. `anfs report __sink` prints one line on stdout when its
-// render wrote the file (rendered<TAB><file><TAB><id><TAB>filed|closed<TAB><title or status>), or
+// render wrote the file (rendered<TAB><file><TAB><id><TAB>created|closed<TAB><title or status>), or
 // a docs store's item (item<TAB><item file><TAB><id><TAB><kind><TAB><text><TAB><item id>: a
 // new item is added first, and the message carries Dsm-Item: <item id>); anfsd then commits
 // that one path in the git work tree around it, so the report file is never left dirty. Path-limited (`git commit --only -- <path>`: nothing else staged or modified is
@@ -34,8 +34,8 @@ const maxPending = 50
 type Change struct {
 	File string // absolute
 	ID   string // r-<date>-<n>
-	Kind string // filed, closed
-	Text string // the title (filed) or the Status value (closed)
+	Kind string // created, closed
+	Text string // the title (created) or the Status value (closed)
 	Item string // a docs store's item (its id), when the file is that item
 }
 
@@ -69,17 +69,17 @@ func ParseRendered(out []byte) []Change {
 
 var dateSuffix = regexp.MustCompile(` \(\d{4}-\d{2}-\d{2}\)$`)
 
-// short is a change in a few words: "r-1 filed: title" or "r-1 fixed in anfs/kernel abc1234".
+// short is a change in a few words: "r-1 created: title" or "r-1 fixed in anfs/kernel abc1234".
 func (c Change) short() string {
-	if c.Kind == "filed" {
+	if c.Kind == "created" {
 		t := c.Text
 		if r := []rune(t); len(r) > 60 {
 			t = string(r[:59]) + "…"
 		}
 		if t == "" {
-			return c.ID + " filed"
+			return c.ID + " created"
 		}
-		return c.ID + " filed: " + t
+		return c.ID + " created: " + t
 	}
 	if c.Text == "" {
 		return c.ID + " " + c.Kind
@@ -89,7 +89,7 @@ func (c Change) short() string {
 
 // Message is the commit message for changes to one file: `BACKLOG: r-1 fixed in anfs/kernel abc (anfsd)`;
 // several name each id and list them in the body. An item's is named by its id
-// (`anfs-7k3q: r-1 filed: title (anfsd)`) and carries Dsm-Item: <id> before anfsd's trailer.
+// (`anfs-7k3q: r-1 created: title (anfsd)`) and carries Dsm-Item: <id> before anfsd's trailer.
 func Message(cs []Change) string {
 	if len(cs) == 0 {
 		return ""
@@ -110,8 +110,8 @@ func Message(cs []Change) string {
 			w, _, _ = strings.Cut(c.Text, " ")
 		}
 		ids = append(ids, c.ID+" "+w)
-		if c.Kind == "filed" {
-			body = append(body, "- "+c.ID+" filed: "+c.Text)
+		if c.Kind == "created" {
+			body = append(body, "- "+c.ID+" created: "+c.Text)
 		} else {
 			body = append(body, "- "+c.ID+" "+c.Text)
 		}

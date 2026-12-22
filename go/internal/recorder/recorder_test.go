@@ -74,20 +74,20 @@ func TestRecord(t *testing.T) {
 	dir := t.TempDir()
 	g := &logs{}
 	r := &Recorder{Events: dir, Logf: g.logf}
-	nc := example(t, "valid/noncanonical.jsonl") // anfs.host.anfs.source.updated, in October 2026
+	nc := example(t, "valid/noncanonical.jsonl") // source /anfs/host (before spec 0.51.0): anfs.machine.anfs.source.updated, in October 2026
 	body := []byte(strings.TrimSuffix(string(nc), "\n"))
-	if a, err := r.Record("anfs.host.anfs.source.updated", body); a != Recorded || err != nil {
+	if a, err := r.Record("anfs.machine.anfs.source.updated", body); a != Recorded || err != nil {
 		t.Fatalf("%s %v", a, err)
 	}
 	canon, _ := cloudevent.Canonical(nc)
-	bus := filepath.Join(dir, "host", "2026-10.bus.jsonl")
+	bus := filepath.Join(dir, "machine", "2026-10.bus.jsonl")
 	if got := read(t, bus); got != string(canon) {
 		t.Errorf("recorded:\n%s", got)
 	}
-	if a, _ := r.Record("anfs.host.anfs.source.updated", body); a != Known {
+	if a, _ := r.Record("anfs.machine.anfs.source.updated", body); a != Known {
 		t.Errorf("again: %s", a)
 	}
-	if a, _ := (&Recorder{Events: dir}).Record("anfs.host.anfs.source.updated", body); a != Known || read(t, bus) != string(canon) {
+	if a, _ := (&Recorder{Events: dir}).Record("anfs.machine.anfs.source.updated", body); a != Known || read(t, bus) != string(canon) {
 		t.Errorf("after a restart: %s", a)
 	}
 	// the spool's line, as the shipper publishes it: known, nothing written; a cnfs one in its scope
@@ -120,7 +120,7 @@ func TestRecord(t *testing.T) {
 	if a, _ := r.Record("anfs.m2vq7cfr4k.anfs.partitia.report.filed", cn); a != Terminated || g.count("its event's subject is anfs.m2vq7cfr4k.cnfs.partitia.report.filed (subject.mismatch)") != 1 {
 		t.Errorf("mismatched: %s %v", a, g.l)
 	}
-	if a, _ := r.Record("anfs.host.anfs.x.y", []byte(strings.Repeat("x", 4096))); a != Terminated {
+	if a, _ := r.Record("anfs.machine.anfs.x.y", []byte(strings.Repeat("x", 4096))); a != Terminated {
 		t.Errorf("4096 bytes: %s", a)
 	}
 }
@@ -163,7 +163,7 @@ func TestRecorderOnTheBus(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "tkj76y3nfx", "2026-10.jsonl"), sp, 0o644)
 	spe, _ := cloudevent.Parse(sp)
 	pub(spe.NatsSubject(), sp, spe.ID)
-	pub("anfs.host.anfs.report.filed", example(t, "invalid/time-not-id.jsonl"), "bad-1")
+	pub("anfs.machine.anfs.report.filed", example(t, "invalid/time-not-id.jsonl"), "bad-1")
 
 	g := &logs{}
 	r := &Recorder{Events: dir, Logf: g.logf}
@@ -189,12 +189,12 @@ func TestRecorderOnTheBus(t *testing.T) {
 		t.Error("the spool's line was recorded")
 	}
 	time.Sleep(300 * time.Millisecond)
-	if n := g.count("recorder: anfs.host.anfs.report.filed: not recorded"); n != 1 || g.count("time.id") != 1 {
+	if n := g.count("recorder: anfs.machine.anfs.report.filed: not recorded"); n != 1 || g.count("time.id") != 1 {
 		t.Errorf("said %d times: %v", n, g.l)
 	}
 	// a direct publish while it runs
 	cp := example(t, "valid/cnfs-host.jsonl")
 	ce, _ := cloudevent.Parse(cp)
 	pub(ce.NatsSubject(), cp, ce.ID)
-	waitFor(t, "the host's record", func() bool { return read(t, filepath.Join(dir, "host", ce.Month()+".bus.jsonl")) == string(cp) })
+	waitFor(t, "the host's record", func() bool { return read(t, filepath.Join(dir, "machine", ce.Month()+".bus.jsonl")) == string(cp) })
 }

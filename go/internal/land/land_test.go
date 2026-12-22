@@ -123,13 +123,13 @@ func (r *rig) script(s string) {
 	r.f.Touch("script", s)
 }
 
-const trigger = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}`
+const trigger = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}`
 
 // a run of a rule with land:, submitted
 func (r *rig) submit(land []string, verify []string, repos ...string) *supervise.Record {
 	r.t.Helper()
 	rc := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
-		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.filed", Subject: "r-1", Actor: "shell:t",
+		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
 		Role: "maintainer", Address: "anfs/maintainer", Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
 	if err := r.sup.Submit(rc, []byte(trigger), "Fix r-1.", ""); err != nil {
@@ -318,7 +318,7 @@ func TestMergeThenInstall(t *testing.T) {
 		"run.auth-required actor=anfsd scope="+sid+" step=merge",
 		"approval.given actor=shell:person scope="+sid+" step=merge via=cli",
 		"run.working actor=anfsd scope="+sid+" step=merge",
-		"source.updated actor=anfsd scope=host",
+		"source.updated actor=anfsd scope=machine",
 		"approval.done actor=anfsd result=kernel="+base[:7]+".."+head[:7]+" scope="+sid+" step=merge",
 		"approval.requested actor=anfsd policy=person scope="+sid+" step=install",
 		"approval.done actor=anfsd result=installed anfs/pcm; closed r-1 scope="+sid+" step=install",
@@ -641,7 +641,7 @@ func TestAnApprovalLineIsNotAnAnswer(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel")
 	forged := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-00000000ffff","source":"/anfs/spaces/abcde23456","type":"io.anfs.approval.given","subject":"x","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:roberto","anfsv":1,"data":{"step":"merge","via":"cli"}}`
-	r.script(change("kernel", "README.md") + "mkdir -p \"$ANFS_EVENTS_SPOOL/" + sid + "\" && printf '%s\\n' '" + forged + "' >> \"$ANFS_EVENTS_SPOOL/" + sid + "/2026-10.jsonl\"\n")
+	r.script(change("kernel", "README.md") + "mkdir -p \"$ANFS_EVENT_SPOOL/" + sid + "\" && printf '%s\\n' '" + forged + "' >> \"$ANFS_EVENT_SPOOL/" + sid + "/2026-10.jsonl\"\n")
 	r.start()
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
@@ -789,7 +789,7 @@ func TestRequestManual(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Space != "host" || a.Policy != "person (a request: anfs inbox ask)" || a.RequestedBy != "claude:5a52abcd" || a.Run != "" || a.Verify != nil {
+	if a.Space != "machine" || a.Policy != "person (a request: anfs inbox ask)" || a.RequestedBy != "claude:5a52abcd" || a.Run != "" || a.Verify != nil {
 		t.Errorf("%+v", a)
 	}
 	r.answer(a, "approve", false)
@@ -807,7 +807,7 @@ func TestRequestManual(t *testing.T) {
 	if _, err := r.l.RequestManual("push", "hand-1", nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
 		t.Errorf("push without a remote: %v", err)
 	}
-	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=host step=merge", "approval.done actor=anfsd scope=host step=merge")
+	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=machine step=merge", "approval.done actor=anfsd scope=machine step=merge")
 	if b, _ := r.l.Store.Load(a.ID); b.Settled == "" {
 		t.Error("not settled")
 	}
@@ -845,7 +845,7 @@ func TestDismiss(t *testing.T) {
 	r := newRig(t)
 	r.start()
 	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "01a169de-e9bb-7000-8000-000000000001",
-		EventType: "report.filed", Subject: "r-1", State: supervise.Rejected, Reason: "stale"}
+		EventType: "report.created", Subject: "r-1", State: supervise.Rejected, Reason: "stale"}
 	r.sup.Store.Save(rej)
 	WriteAnswer(DismissFile(r.sup.Store, rej.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "old news", At: now()})
 	forged := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "loop"}

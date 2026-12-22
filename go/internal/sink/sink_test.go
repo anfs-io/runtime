@@ -95,11 +95,11 @@ func TestRendersEachReportEvent(t *testing.T) {
 		_, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		return err == nil
 	})
-	l1 := publish(t, ctx, b, "report.filed", "r-1")
+	l1 := publish(t, ctx, b, "report.created", "r-1")
 	publish(t, ctx, b, "source.updated", "core")
 	// another namespace's report, and an anfs report on the old shape's subject: not the sink's
 	publish(t, ctx, b, "cnfs.partitia.report.filed", "4182")
-	if _, err := b.JetStream().Publish(ctx, "anfs.abcde23456.report.filed", l1); err != nil {
+	if _, err := b.JetStream().Publish(ctx, "anfs.abcde23456.report.created", l1); err != nil {
 		t.Fatal(err)
 	}
 	l2 := publish(t, ctx, b, "report.closed", "r-1")
@@ -127,7 +127,7 @@ func TestFailureRedeliveredThenLogged(t *testing.T) {
 		_, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		return err == nil
 	})
-	publish(t, ctx, b, "report.filed", "r-2")
+	publish(t, ctx, b, "report.created", "r-2")
 	waitFor(t, "3 tries, the last acked", func() bool {
 		c, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		if err != nil {
@@ -141,7 +141,7 @@ func TestFailureRedeliveredThenLogged(t *testing.T) {
 	}
 	// always failing: 5 tries, then given up
 	f.Touch("sink-fail", "1000")
-	publish(t, ctx, b, "report.filed", "r-3")
+	publish(t, ctx, b, "report.created", "r-3")
 	waitFor(t, "given up", func() bool { return strings.Contains(g.all(), "given up after 5 tries") })
 	time.Sleep(300 * time.Millisecond)
 	if n := len(sinkCalls(f)); n != 3+5 {

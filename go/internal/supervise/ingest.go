@@ -17,7 +17,7 @@ import (
 )
 
 // A run's events (agents/02d, F1 and F6). A run writes its events into its own spool,
-// <run dir>/events/<scope>/<YYYY-MM>.jsonl ($ANFS_EVENTS_SPOOL, the only directory of the run's
+// <run dir>/events/<scope>/<YYYY-MM>.jsonl ($ANFS_EVENT_SPOOL, the only directory of the run's
 // that it may write), never into the shared log. anfsd moves each line into the log under the
 // run's identity: actor, actorspace, actorrole and actorrun stamped, a differing claim kept in
 // actorclaimed. Refused (logged, counted as events_refused): a line that is not an event, run.*
@@ -56,7 +56,7 @@ type ingester struct {
 	done    chan struct{}
 }
 
-// SpoolDir is a run's spool: ANFS_EVENTS_SPOOL.
+// SpoolDir is a run's spool: ANFS_EVENT_SPOOL.
 func (s Store) SpoolDir(id string) string { return filepath.Join(s.RunDir(id), "events") }
 
 func (s *Supervisor) ingesterOf(r *Record) (*ingester, error) {

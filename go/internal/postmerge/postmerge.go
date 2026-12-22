@@ -16,7 +16,7 @@
 // status reads it).
 //
 // The outcome is an event in the configuring space: tests.passed, or tests.failed; a failure with
-// failing files files a report (anfs report new, as anfsd) against the package of the first
+// failing files creates a report (anfs report new, as anfsd) against the package of the first
 // failing file, with the commit, the summary line and the failing tests, so dispatch picks it up;
 // a later failure of any of the same tests while that report is open adds a note to it (anfs
 // report note) instead (<org>/<label>/reports.json).
@@ -85,8 +85,8 @@ type Result struct {
 	Summary string   `json:"summary"`          // the runner's summary line, verbatim
 	Files   []string `json:"files,omitempty"`  // the failing files, in the runner's order
 	Tests   []Test   `json:"tests,omitempty"`  // the failing tests
-	Report  string   `json:"report,omitempty"` // the report filed or added to
-	Noted   bool     `json:"noted,omitempty"`  // added to an open report rather than filed
+	Report  string   `json:"report,omitempty"` // the report created or added to
+	Noted   bool     `json:"noted,omitempty"`  // added to an open report rather than created
 	Started string   `json:"started"`
 	Ended   string   `json:"ended"`
 	Log     string   `json:"log"`
@@ -110,7 +110,7 @@ type Running struct {
 	Log     string `json:"log"`
 }
 
-// Filed is one report a run filed (<source>/reports.json): the tests that failed, and the commits
+// Filed is one report a run created (<source>/reports.json): the tests that failed, and the commits
 // that failed them since.
 type Filed struct {
 	ID      string   `json:"id"`
@@ -720,8 +720,8 @@ func (p *Runner) emit(c Conf, res *Result) {
 	}
 }
 
-// report: a failure with failing files is filed (anfs report new) against the first file's
-// package, or added to the open report a run filed for any of the same tests (anfs report note)
+// report: a failure with failing files is created (anfs report new) against the first file's
+// package, or added to the open report a run created for any of the same tests (anfs report note)
 func (p *Runner) report(c Conf, res *Result) {
 	if len(res.Files) == 0 {
 		return
@@ -746,7 +746,7 @@ func (p *Runner) report(c Conf, res *Result) {
 		}
 		if _, err := p.anfs(noteBody(res), "report", "note", f.ID, "--body-file", "-"); err != nil {
 			p.logf("post-merge %s: %s: anfs report note %s: %v", c.Source, short(res.Commit), f.ID, err)
-			break // filed afresh below
+			break // created afresh below
 		}
 		res.Report, res.Noted = f.ID, true
 		f.Commits = append(f.Commits, res.Commit)
@@ -844,7 +844,7 @@ func (p *Runner) cmd(stdin string, argv ...string) (string, error) {
 	for _, kv := range p.env() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_AS", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENTS_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_AS", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)

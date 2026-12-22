@@ -77,11 +77,11 @@ func (r *rig) start() {
 // a record as the dispatcher makes it
 func rec(rule, role, h, job string, repos ...string) *Record {
 	return &Record{ID: NewID(), Rule: rule, Space: "anfs-dev", SpaceID: sid, SpaceDir: "/tmp", Event: NewID(),
-		EventType: "report.filed", Subject: "r-1", Actor: "shell:t", Role: role, Address: "anfs-dev/" + role,
+		EventType: "report.created", Subject: "r-1", Actor: "shell:t", Role: role, Address: "anfs-dev/" + role,
 		Harness: h, Job: job, Repos: repos, Concurrency: 1, Timeout: "1m"}
 }
 
-const line = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}`
+const line = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:t","anfsv":1,"data":{}}`
 
 func (r *rig) submit(rc *Record) {
 	r.t.Helper()
@@ -546,7 +546,7 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 	r.sup.Env = append(r.sup.Env,
 		"SSH_AUTH_SOCK=/tmp/agent.sock", "GH_TOKEN=gh1", "GITHUB_TOKEN=gh2", "AWS_SECRET_ACCESS_KEY=aws",
 		"ANTHROPIC_API_KEY=sk-ant", "CLAUDE_CODE_OAUTH_TOKEN=oat", "ANFSD_MAX_RUNS=9", "ANFS_SOURCES_HOME=/srcs",
-		"ANFS_WORK=job", "ANFS_EVENTS_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
+		"ANFS_WORK=job", "ANFS_EVENT_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
 		"FAKE_LOG="+r.f.Log)
 	r.start()
 	c := rec("r", "m", "claude", "")
@@ -571,8 +571,8 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 		byName[s.Name] = s
 	}
 	allowed := map[string]bool{"PATH": true, "HOME": true, "LC_ALL": true, "TMPDIR": true, "ANFS_SOURCES_HOME": true,
-		"ANFS_EVENTS": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_AS": true, "ANFS_RUN": true, "ANFS_EVENT": true,
-		"ANFS_EVENTS_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
+		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_AS": true, "ANFS_RUN": true, "ANFS_EVENT": true,
+		"ANFS_EVENT_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
 		"GIT_CONFIG_VALUE_0": true, "GIT_CONFIG_KEY_1": true, "GIT_CONFIG_VALUE_1": true,
 		// set by the shell the wrapper and the fake run in, or by the job (anfs work env)
 		"PWD": true, "SHLVL": true, "OLDPWD": true, "_": true,

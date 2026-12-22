@@ -12,7 +12,7 @@ import (
 )
 
 func firstLine(t *testing.T) string {
-	b, err := os.ReadFile("testdata/spec/examples/valid/report-filed.jsonl")
+	b, err := os.ReadFile("testdata/spec/examples/valid/report-created.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestParseRules(t *testing.T) {
 		"more after it":        {good + " {}", "json.parse"},
 		"an array":             {"[" + good + "]", "json.object"},
 		"a doubled data key":   {strings.Replace(good, `"to":"file"`, `"to":"file","to":"github"`, 1), "json.unique"},
-		"nested doubled key":   {strings.Replace(strings.Replace(good, "io.anfs.report.filed", "io.cnfs.x.y", 1), `"to":"file"`, `"to":{"a":1,"a":2}`, 1), "json.unique"},
+		"nested doubled key":   {strings.Replace(strings.Replace(good, "io.anfs.report.created", "io.cnfs.x.y", 1), `"to":"file"`, `"to":{"a":1,"a":2}`, 1), "json.unique"},
 		"anfsv 1.0":            {strings.Replace(good, `"anfsv":1`, `"anfsv":1.0`, 1), "anfsv.value"},
 		"a C1 control":         {strings.Replace(good, `"spacepath":"anfs-dev"`, "\"spacepath\":\"anfs\u0085dev\"", 1), "attr.control"},
 		"DEL in the actor":     {strings.Replace(good, `claude:2e9431a0`, "claude:2e9\u007f431a0", 1), "attr.control"},
@@ -37,7 +37,7 @@ func TestParseRules(t *testing.T) {
 		"a float extension":    {strings.Replace(good, `"anfsv":1`, `"build":1.5,"anfsv":1`, 1), "ext.value"},
 		"a null extension":     {strings.Replace(good, `"anfsv":1`, `"build":null,"anfsv":1`, 1), "attr.null"},
 		"an empty spacepath":   {strings.Replace(good, `"spacepath":"anfs-dev"`, `"spacepath":""`, 1), "spacepath.form"},
-		"a number for an id":   {strings.Replace(good, `"01a169b7-85e8-74aa-8809-456f41f40289"`, `1`, 1), "id.uuidv7"},
+		"a number for an id":   {strings.Replace(good, `"01a169b7-85e8-74aa-8809-456f41f4028a"`, `1`, 1), "id.uuidv7"},
 		"a bad actorspace":     {strings.Replace(good, `"spacepath"`, `"actorspace":"x","actorrole":"r","spacepath"`, 1), "actorspace.form"},
 		"a bad actorrun":       {strings.Replace(good, `"spacepath"`, `"actorrun":"r1","spacepath"`, 1), "actorrun.form"},
 		"tracestate non-ASCII": {strings.Replace(good, `"spacepath"`, `"traceparent":"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01","tracestate":"é","spacepath"`, 1), "tracestate.form"},
@@ -61,20 +61,20 @@ func TestParseRules(t *testing.T) {
 
 // Short types, full types, subjects and back
 func TestTypesAndSubjects(t *testing.T) {
-	for _, c := range [][2]string{{"report.filed", "io.anfs.report.filed"}, {"anfs.report.filed", "io.anfs.report.filed"},
+	for _, c := range [][2]string{{"report.created", "io.anfs.report.created"}, {"anfs.report.created", "io.anfs.report.created"},
 		{"cnfs.partitia.report.filed", "io.cnfs.partitia.report.filed"}, {"io.lgat.x.y", "io.lgat.x.y"}, {"report.*", "io.anfs.report.*"}, {"jev.x.y", "io.anfs.jev.x.y"}} {
 		if got := FullType(c[0]); got != c[1] {
 			t.Errorf("FullType(%s) = %s", c[0], got)
 		}
 	}
-	for _, c := range [][2]string{{"io.anfs.report.filed", "report.filed"}, {"anfs.report.*", "report.*"}, {"io.cnfs.x.y", "cnfs.x.y"}, {"cnfs.*", "cnfs.*"}, {"*", "*"}} {
+	for _, c := range [][2]string{{"io.anfs.report.created", "report.created"}, {"anfs.report.*", "report.*"}, {"io.cnfs.x.y", "cnfs.x.y"}, {"cnfs.*", "cnfs.*"}, {"*", "*"}} {
 		if got := NormalShort(c[0]); got != c[1] {
 			t.Errorf("NormalShort(%s) = %s", c[0], got)
 		}
 	}
 	for _, c := range []struct{ subj, scope, typ string }{
-		{"anfs.tkj76y3nfx.anfs.report.filed", "tkj76y3nfx", "io.anfs.report.filed"},
-		{"anfs.host.anfs.container.started", "host", "io.anfs.container.started"},
+		{"anfs.tkj76y3nfx.anfs.report.created", "tkj76y3nfx", "io.anfs.report.created"},
+		{"anfs.machine.anfs.container.started", "machine", "io.anfs.container.started"},
 		{"anfs.m2vq7cfr4k.cnfs.partitia.report.filed", "m2vq7cfr4k", "io.cnfs.partitia.report.filed"},
 	} {
 		scope, typ, ok := SubjectParts(c.subj)
@@ -85,8 +85,8 @@ func TestTypesAndSubjects(t *testing.T) {
 			t.Errorf("%s: not its own inverse", c.subj)
 		}
 	}
-	// the old shape, and other things that are not subjects
-	for _, s := range []string{"anfs.host.report.filed.x.", "anfs.host.report", "anfs.SHORT.anfs.x.y", "nats.host.anfs.x.y", "anfs.host.anfs", "anfs.host.Anfs.x"} {
+	// the old shapes (no namespace; the machine scope named host), and other things that are not subjects
+	for _, s := range []string{"anfs.machine.report.created.x.", "anfs.machine.report", "anfs.host.anfs.container.started", "anfs.SHORT.anfs.x.y", "nats.host.anfs.x.y", "anfs.machine.anfs", "anfs.machine.Anfs.x"} {
 		if _, _, ok := SubjectParts(s); ok {
 			t.Errorf("%s: a subject", s)
 		}
@@ -147,8 +147,8 @@ func TestLine(t *testing.T) {
 		t.Error("a bad type was built")
 	}
 	l2, ev2, err := Line(New{Type: "source.updated", Actor: "a"}, now)
-	if err != nil || ev2.Scope != "host" || !strings.Contains(string(l2), `"source":"/anfs/host"`) || strings.Contains(string(l2), "subject") {
-		t.Errorf("host scope, no subject: %s %v", l2, err)
+	if err != nil || ev2.Scope != "machine" || !strings.Contains(string(l2), `"source":"/anfs/machine"`) || strings.Contains(string(l2), "subject") {
+		t.Errorf("machine scope, no subject: %s %v", l2, err)
 	}
 }
 
@@ -254,15 +254,15 @@ func TestAppendLine(t *testing.T) {
 	if err := AppendLine(dir, "abcde23456", "2026-10", l); err != nil {
 		t.Fatal(err)
 	}
-	if err := AppendLine(dir, "host", "2026-10", append(l, '\n')); err != nil {
+	if err := AppendLine(dir, "machine", "2026-10", append(l, '\n')); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"abcde23456/2026-10.jsonl", "host/2026-10.jsonl"} {
+	for _, f := range []string{"abcde23456/2026-10.jsonl", "machine/2026-10.jsonl"} {
 		if b, _ := os.ReadFile(filepath.Join(dir, f)); string(b) != "{\"a\":1}\n" {
 			t.Errorf("%s: %q", f, b)
 		}
 	}
-	for _, bad := range [][2]string{{"../x", "2026-10"}, {"host", "../../x"}} {
+	for _, bad := range [][2]string{{"../x", "2026-10"}, {"machine", "../../x"}} {
 		if err := AppendLine(dir, bad[0], bad[1], l); err == nil {
 			t.Errorf("%v accepted", bad)
 		}

@@ -296,7 +296,7 @@ func TestTheTest(t *testing.T) {
 	s.Spaces(nil)
 	go s.Run(ctx, b)
 	waitFor(t, "the consumer", func() bool { _, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer); return err == nil })
-	l, ev, _ := cloudevent.Line(cloudevent.New{Scope: "host", Type: Test, Subject: "t-1", Actor: "shell:x", Host: "mbp2"}, time.Now())
+	l, ev, _ := cloudevent.Line(cloudevent.New{Scope: "machine", Type: Test, Subject: "t-1", Actor: "shell:x", Host: "mbp2"}, time.Now())
 	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
 	waitFor(t, "the test", func() bool { return len(notes(f)) == 1 })
 	read := func() State {
@@ -309,7 +309,7 @@ func TestTheTest(t *testing.T) {
 	if x := read(); x.Test.Status != "sent" || x.Test.Detail != "terminal-notifier" || x.Rules != 0 {
 		t.Errorf("%+v", x.Test)
 	}
-	l, ev, _ = cloudevent.Line(cloudevent.New{Scope: "host", Type: Test, Subject: "t-2", Actor: "shell:x", Host: "sapphire"}, time.Now())
+	l, ev, _ = cloudevent.Line(cloudevent.New{Scope: "machine", Type: Test, Subject: "t-2", Actor: "shell:x", Host: "sapphire"}, time.Now())
 	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
 	waitFor(t, "the leaf's test", func() bool { return len(notes(f)) == 2 })
 	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus test-notify on sapphire: its hub tells you" {
@@ -408,10 +408,10 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 	g := &logs{}
 	s := &Sink{Anfs: f.Anfs, Logf: g.logf}
 	start(t, ctx, b, s)
-	sps := []*space.Space{sp(devID, "anfs-dev", "report.filed", "cnfs.partitia.report.filed"), sp(quietID, "quiet")}
+	sps := []*space.Space{sp(devID, "anfs-dev", "report.created", "cnfs.partitia.report.filed"), sp(quietID, "quiet")}
 	sps[1].Warnings = []string{`rules[0]: notify: "everyone" is person (the only one for now) (it notifies no one)`}
 	s.Spaces(sps)
-	want := "anfs.*.anfs.notify.test anfs." + devID + ".anfs.report.filed anfs." + devID + ".cnfs.partitia.report.filed"
+	want := "anfs.*.anfs.notify.test anfs." + devID + ".anfs.report.created anfs." + devID + ".cnfs.partitia.report.filed"
 	waitFor(t, "the filters", func() bool {
 		c, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		if err != nil {
@@ -450,7 +450,7 @@ func TestResolvedText(t *testing.T) {
 			t.Errorf("%v: %q %q", c.d, title, msg)
 		}
 	}
-	if w := what(cloudevent.Event{Type: "io.anfs.report.filed", Subject: "r-1", Data: map[string]string{"title": "pcm up hangs"}}); w != "report.filed r-1: pcm up hangs" {
+	if w := what(cloudevent.Event{Type: "io.anfs.report.created", Subject: "r-1", Data: map[string]string{"title": "pcm up hangs"}}); w != "report.created r-1: pcm up hangs" {
 		t.Errorf("%q", w)
 	}
 }

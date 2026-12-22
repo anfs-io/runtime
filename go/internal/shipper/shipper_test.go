@@ -86,7 +86,7 @@ func (r *rig) open() {
 func (r *rig) emit(scope string, n int) []string {
 	var ids []string
 	for i := 0; i < n; i++ {
-		ev, err := cloudevent.Append(r.events, cloudevent.New{Scope: scope, Type: "report.filed", Subject: fmt.Sprintf("r-%d", i), Actor: "t"})
+		ev, err := cloudevent.Append(r.events, cloudevent.New{Scope: scope, Type: "report.created", Subject: fmt.Sprintf("r-%d", i), Actor: "t"})
 		if err != nil {
 			r.t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 // N events are N messages, on anfs.<scope>.<type>, each with its id as Nats-Msg-Id
 func TestShipsEach(t *testing.T) {
 	r := newRig(t)
-	hostIDs := r.emit("host", 300)
+	hostIDs := r.emit("machine", 300)
 	spaceIDs := r.emit(space, 5)
 	if n := r.drain(); n != 305 {
 		t.Fatalf("shipped %d", n)
@@ -156,12 +156,12 @@ func TestShipsEach(t *testing.T) {
 		got[m.Header.Get(nats.MsgIdHdr)] = m.Subject
 	}
 	for _, id := range hostIDs {
-		if got[id] != "anfs.host.anfs.report.filed" {
+		if got[id] != "anfs.machine.anfs.report.created" {
 			t.Fatalf("%s on %q", id, got[id])
 		}
 	}
 	for _, id := range spaceIDs {
-		if got[id] != "anfs."+space+".anfs.report.filed" {
+		if got[id] != "anfs."+space+".anfs.report.created" {
 			t.Fatalf("%s on %q", id, got[id])
 		}
 	}
@@ -190,7 +190,7 @@ func mustFiles(t *testing.T, r *rig) []spool.File {
 // Acked but the cursors not written (a crash between): shipped again, still N in the stream
 func TestCrashBeforeCursorWrite(t *testing.T) {
 	r := newRig(t)
-	r.emit("host", 20)
+	r.emit("machine", 20)
 	r.drain()
 	os.Remove(filepath.Join(r.state, "cursors.json"))
 	r.open()
@@ -207,7 +207,7 @@ func TestNatsDownAtStart(t *testing.T) {
 	r := newRig(t)
 	r.srv.Stop()
 	r.open()
-	r.emit("host", 30)
+	r.emit("machine", 30)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	wake := make(chan struct{}, 1)
@@ -242,7 +242,7 @@ func TestNatsRestartMidStream(t *testing.T) {
 	go func() { done <- r.sh.Run(ctx, w.C) }()
 	total := 0
 	for round := 0; round < 6; round++ {
-		r.emit("host", 25)
+		r.emit("machine", 25)
 		r.emit(space, 5)
 		total += 30
 		if round == 2 {
@@ -272,7 +272,7 @@ func TestNatsRestartMidStream(t *testing.T) {
 func TestRateLimit(t *testing.T) {
 	r := newRig(t)
 	r.sh.Rate, r.sh.Burst = 20, 5
-	r.emit("host", 25)
+	r.emit("machine", 25)
 	start := time.Now()
 	if n := r.drain(); n != 25 {
 		t.Fatalf("shipped %d", n)
@@ -286,19 +286,19 @@ func TestRateLimit(t *testing.T) {
 // A line that is not an event is not sent: logged once, the cursor past it
 func TestInvalidLine(t *testing.T) {
 	r := newRig(t)
-	r.emit("host", 2)
-	f := filepath.Join(r.events, "host", time.Now().UTC().Format("2006-01")+".jsonl")
+	r.emit("machine", 2)
+	f := filepath.Join(r.events, "machine", time.Now().UTC().Format("2006-01")+".jsonl")
 	fh, _ := os.OpenFile(f, os.O_WRONLY|os.O_APPEND, 0)
 	fh.WriteString("not an event\n" + `{"specversion":"1.0","anfsv":2}` + "\n")
 	fh.Close()
-	r.emit("host", 2)
+	r.emit("machine", 2)
 	if n := r.drain(); n != 4 {
 		t.Fatalf("shipped %d", n)
 	}
-	if c := r.log.count("not shipped, not an event: host/"); c != 2 {
+	if c := r.log.count("not shipped, not an event: machine/"); c != 2 {
 		t.Fatalf("logged %d times: %v", c, r.log.lines)
 	}
-	r.emit("host", 1)
+	r.emit("machine", 1)
 	r.drain()
 	r.open()
 	r.drain()
@@ -313,12 +313,12 @@ func TestInvalidLine(t *testing.T) {
 // With NATS gone the cursor stays where the acks stopped
 func TestCursorNeverAheadOfAck(t *testing.T) {
 	r := newRig(t)
-	r.emit("host", 3)
+	r.emit("machine", 3)
 	r.drain()
 	key := mustFiles(t, r)[0].Key
 	before := r.sh.Spool.Cursor(key)
 	r.srv.Stop()
-	r.emit("host", 3)
+	r.emit("machine", 3)
 	if _, err := r.sh.Drain(context.Background()); err == nil {
 		t.Fatal("drained with NATS down")
 	}
@@ -342,7 +342,7 @@ func TestForeignStreamStops(t *testing.T) {
 	if _, err := r.bus.JetStream().CreateStream(c, jetstream.StreamConfig{Name: "OTHER", Subjects: []string{"anfs.>"}}); err != nil {
 		t.Fatal(err)
 	}
-	r.emit("host", 2)
+	r.emit("machine", 2)
 	ctx, cancel := context.WithCancel(c)
 	done := make(chan error, 1)
 	go func() { done <- r.sh.Run(ctx, make(chan struct{})) }()
@@ -386,8 +386,8 @@ func TestShipsOtherLayersAndMisfiled(t *testing.T) {
 	put("m2vq7cfr4k/2026-10.jsonl", cnfs)
 	put("tkj76y3nfx/2026-10.jsonl", anfs)
 	// two lines of q7mwx4ne2r's in the host directory; a recorded line beside the spool's
-	put("host/2026-10.jsonl", lgat, ex("lgat-payment-confirmed.jsonl"))
-	put("host/2026-10.bus.jsonl", ex("cnfs-host.jsonl"))
+	put("machine/2026-10.jsonl", lgat, ex("lgat-payment-confirmed.jsonl"))
+	put("machine/2026-10.bus.jsonl", ex("cnfs-host.jsonl"))
 	if n := r.drain(); n != 4 {
 		t.Fatalf("shipped %d", n)
 	}
@@ -408,10 +408,10 @@ func TestShipsOtherLayersAndMisfiled(t *testing.T) {
 	if fmt.Sprint(subjects) != fmt.Sprint(want) {
 		t.Errorf("subjects %v", subjects)
 	}
-	if n := r.log.count("host/2026-10.jsonl holds an event of scope q7mwx4ne2r (its source): shipped by its source"); n != 1 {
+	if n := r.log.count("machine/2026-10.jsonl holds an event of scope q7mwx4ne2r (its source): shipped by its source"); n != 1 {
 		t.Errorf("said %d times", n)
 	}
-	if _, ok := r.sh.Spool.Cursors()["host/2026-10.bus.jsonl"]; ok || r.msgs() != 4 {
+	if _, ok := r.sh.Spool.Cursors()["machine/2026-10.bus.jsonl"]; ok || r.msgs() != 4 {
 		t.Errorf("the recorder's file was read: %v", r.sh.Spool.Cursors())
 	}
 }

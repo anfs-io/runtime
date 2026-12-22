@@ -829,11 +829,11 @@ func durationOr(v string, def time.Duration) (time.Duration, error) {
 }
 
 // parseOn reads a rule's on: (key is rules: or dispatch:): a map, or (rules:) a bare type, on:
-// report.filed for on: {type: report.filed}. The type is a glob on the short type; a rule that
+// report.created for on: {type: report.created}. The type is a glob on the short type; a rule that
 // wakes a role (wake) matches none of anfsd's own run.* (a run would start runs).
 func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
 	if n.Kind == 0 {
-		return On{}, errors.New("on: is required (on: {type: report.filed})")
+		return On{}, errors.New("on: is required (on: {type: report.created})")
 	}
 	var on struct {
 		Type    string            `yaml:"type"`
@@ -850,7 +850,7 @@ func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
 	// report.*, io.cnfs.x.* is cnfs.x.*
 	on.Type = cloudevent.NormalShort(on.Type)
 	if on.Type == "" {
-		return On{}, errors.New("on.type: is required (a glob on the short type: report.filed, report.*)")
+		return On{}, errors.New("on.type: is required (a glob on the short type: report.created, report.*)")
 	}
 	for _, g := range append([]string{on.Type, on.Subject}, mapValues(on.Data)...) {
 		if _, err := path.Match(g, ""); err != nil {

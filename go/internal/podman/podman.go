@@ -1,6 +1,6 @@
 // Package podman follows `podman events` and writes what containers and pods do into the machine
 // scope of the event log (through cloudevent.Append, like every event of anfsd's), so the shipper
-// puts them on the bus as anfs.host.anfs.container.<verb> and anfs.host.anfs.pod.<verb>.
+// puts them on the bus as anfs.machine.anfs.container.<verb> and anfs.machine.anfs.pod.<verb>.
 //
 // One child, `podman events --format json --filter type=container --filter type=pod` (no --since:
 // from now), one JSON object a line. Kept: a container's create, start, stop, died, remove, pause,
@@ -351,7 +351,7 @@ func (w *Watcher) drop() {
 }
 
 func (w *Watcher) emit(typ, subject string, data map[string]string, at time.Time) {
-	if _, err := cloudevent.Append(w.Events, cloudevent.New{Scope: "host", Type: typ, Subject: subject, Actor: "podman", Data: data, Time: at}); err != nil {
+	if _, err := cloudevent.Append(w.Events, cloudevent.New{Scope: "machine", Type: typ, Subject: subject, Actor: "podman", Data: data, Time: at}); err != nil {
 		w.Logf("podman: %s %s not recorded: %v", typ, subject, err)
 	}
 }

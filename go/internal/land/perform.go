@@ -148,7 +148,7 @@ func (l *Lander) merge(a *Approval, log *os.File) (result, expired, detail strin
 		a.Repos[i].Result = short(before) + ".." + short(r.Head)
 		done = append(done, r.Name+"="+a.Repos[i].Result)
 		if r.Source != "" && before != r.Head {
-			l.emitEvent("host", "", "source.updated", r.Source, nil, map[string]string{"from": before, "to": r.Head})
+			l.emitEvent("machine", "", "source.updated", r.Source, nil, map[string]string{"from": before, "to": r.Head})
 		}
 	}
 	l.Store.Save(a)

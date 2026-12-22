@@ -56,27 +56,27 @@ func TestReadPartialAndCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := filepath.Join(ev, "host", "2026-10.jsonl")
+	f := filepath.Join(ev, "machine", "2026-10.jsonl")
 	appendTo(t, f, "one\ntw")
 	got := readAll(t, s)
-	if !eq(got, []string{"host/2026-10.jsonl:one"}) {
+	if !eq(got, []string{"machine/2026-10.jsonl:one"}) {
 		t.Fatalf("partial: %v", got)
 	}
 	// nothing acknowledged: read again from the start
 	if got := readAll(t, s); len(got) != 1 {
 		t.Fatalf("again: %v", got)
 	}
-	s.Advance("host/2026-10.jsonl", 4)
+	s.Advance("machine/2026-10.jsonl", 4)
 	if got := readAll(t, s); len(got) != 0 {
 		t.Fatalf("past the cursor, a partial line only: %v", got)
 	}
 	appendTo(t, f, "o\nthree\n")
-	if got := readAll(t, s); !eq(got, []string{"host/2026-10.jsonl:two", "host/2026-10.jsonl:three"}) {
+	if got := readAll(t, s); !eq(got, []string{"machine/2026-10.jsonl:two", "machine/2026-10.jsonl:three"}) {
 		t.Fatalf("the newline came: %v", got)
 	}
 	// never backwards
-	s.Advance("host/2026-10.jsonl", 2)
-	if s.Cursor("host/2026-10.jsonl") != 4 {
+	s.Advance("machine/2026-10.jsonl", 2)
+	if s.Cursor("machine/2026-10.jsonl") != 4 {
 		t.Fatal("moved back")
 	}
 	if err := s.Save(); err != nil {
@@ -87,11 +87,11 @@ func TestReadPartialAndCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s2.Cursor("host/2026-10.jsonl") != 4 {
-		t.Fatalf("after a restart: %d", s2.Cursor("host/2026-10.jsonl"))
+	if s2.Cursor("machine/2026-10.jsonl") != 4 {
+		t.Fatalf("after a restart: %d", s2.Cursor("machine/2026-10.jsonl"))
 	}
 	b, _ := os.ReadFile(filepath.Join(st, "cursors.json"))
-	if string(b) != "{\"host/2026-10.jsonl\":4}\n" {
+	if string(b) != "{\"machine/2026-10.jsonl\":4}\n" {
 		t.Errorf("cursors.json: %s", b)
 	}
 }
@@ -99,12 +99,12 @@ func TestReadPartialAndCursor(t *testing.T) {
 func TestMonthsScopesLateLines(t *testing.T) {
 	ev, st := t.TempDir(), t.TempDir()
 	s, _ := Open(ev, st, t.Logf)
-	appendTo(t, filepath.Join(ev, "host", "2026-09.jsonl"), "sep\n")
-	appendTo(t, filepath.Join(ev, "host", "2026-10.jsonl"), "oct\n")
+	appendTo(t, filepath.Join(ev, "machine", "2026-09.jsonl"), "sep\n")
+	appendTo(t, filepath.Join(ev, "machine", "2026-10.jsonl"), "oct\n")
 	appendTo(t, filepath.Join(ev, "abcde23456", "2026-10.jsonl"), "space\n")
-	appendTo(t, filepath.Join(ev, "host", "notes.txt"), "not a month\n")
+	appendTo(t, filepath.Join(ev, "machine", "notes.txt"), "not a month\n")
 	got := readAll(t, s)
-	want := []string{"abcde23456/2026-10.jsonl:space", "host/2026-09.jsonl:sep", "host/2026-10.jsonl:oct"}
+	want := []string{"abcde23456/2026-10.jsonl:space", "machine/2026-09.jsonl:sep", "machine/2026-10.jsonl:oct"}
 	if !eq(got, want) {
 		t.Fatalf("%v", got)
 	}
@@ -116,8 +116,8 @@ func TestMonthsScopesLateLines(t *testing.T) {
 		}
 	}
 	// a late line in last month's file is found
-	appendTo(t, filepath.Join(ev, "host", "2026-09.jsonl"), "late\n")
-	if got := readAll(t, s); !eq(got, []string{"host/2026-09.jsonl:late"}) {
+	appendTo(t, filepath.Join(ev, "machine", "2026-09.jsonl"), "late\n")
+	if got := readAll(t, s); !eq(got, []string{"machine/2026-09.jsonl:late"}) {
 		t.Fatalf("late: %v", got)
 	}
 }
@@ -125,11 +125,11 @@ func TestMonthsScopesLateLines(t *testing.T) {
 func TestShorterFileReadAgain(t *testing.T) {
 	ev, st := t.TempDir(), t.TempDir()
 	s, _ := Open(ev, st, t.Logf)
-	p := filepath.Join(ev, "host", "2026-10.jsonl")
+	p := filepath.Join(ev, "machine", "2026-10.jsonl")
 	appendTo(t, p, "a\nb\n")
-	s.Advance("host/2026-10.jsonl", 4)
+	s.Advance("machine/2026-10.jsonl", 4)
 	os.WriteFile(p, []byte("c\n"), 0o644)
-	if got := readAll(t, s); !eq(got, []string{"host/2026-10.jsonl:c"}) {
+	if got := readAll(t, s); !eq(got, []string{"machine/2026-10.jsonl:c"}) {
 		t.Fatalf("%v", got)
 	}
 }
@@ -137,7 +137,7 @@ func TestShorterFileReadAgain(t *testing.T) {
 func TestReadMax(t *testing.T) {
 	ev, st := t.TempDir(), t.TempDir()
 	s, _ := Open(ev, st, t.Logf)
-	p := filepath.Join(ev, "host", "2026-10.jsonl")
+	p := filepath.Join(ev, "machine", "2026-10.jsonl")
 	appendTo(t, p, "a\nb\nc\n")
 	files, _ := s.Files()
 	ls, _ := s.Read(files[0], 2)
@@ -149,7 +149,7 @@ func TestReadMax(t *testing.T) {
 // The watcher wakes once at its start, on an append to an existing file and on a new scope; a burst is one wake-up
 func TestWatch(t *testing.T) {
 	ev := t.TempDir()
-	appendTo(t, filepath.Join(ev, "host", "2026-10.jsonl"), "a\n")
+	appendTo(t, filepath.Join(ev, "machine", "2026-10.jsonl"), "a\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w, err := Watch(ctx, ev, time.Hour, t.Logf)
@@ -176,7 +176,7 @@ func TestWatch(t *testing.T) {
 	}
 	wait("what was there before the watch (a run's first line, written before its spool is watched)")
 	drain()
-	appendTo(t, filepath.Join(ev, "host", "2026-10.jsonl"), "b\n")
+	appendTo(t, filepath.Join(ev, "machine", "2026-10.jsonl"), "b\n")
 	wait("an append")
 	drain()
 	appendTo(t, filepath.Join(ev, "abcde23456", "2026-10.jsonl"), "c\n")

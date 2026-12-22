@@ -84,7 +84,7 @@ func JobName(t string, v Vars) string {
 
 // Matches says whether the event is one the rule acts on: its type, subject and data globs, and
 // its space (the rule's own unless on.space names others). spacePath is the event's space's path
-// ("" when it is not a known space; "host" for the host scope).
+// ("" when it is not a known space; "machine" for the machine scope).
 func (r *Rule) Matches(e cloudevent.Event, spacePath string) bool {
 	if ok, _ := path.Match(r.On.Type, e.Short()); !ok {
 		return false

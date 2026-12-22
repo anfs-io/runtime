@@ -46,9 +46,8 @@ func manifest(t *testing.T) []example {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	// events' former 1.3.0 (its numbering is anfs's since 0.50.0): the severity extension, 1.4.0's,
-	// is not vendored until anfsd validates it
-	if m.Version != "1.3.0" || len(m.Examples) < 75 {
+	// events 0.51.0: the machine scope (a /<layer>/host source read as it), report.created
+	if m.Version != "0.51.0" || len(m.Examples) < 80 {
 		t.Fatalf("manifest %s, %d examples", m.Version, len(m.Examples))
 	}
 	// every file is listed, once
@@ -115,7 +114,7 @@ func TestConformanceParse(t *testing.T) {
 			t.Errorf("%s: a canonical line rewritten:\n%s", x.File, c)
 		}
 	}
-	if valid != 30 || invalid != 45 {
+	if valid != 34 || invalid != 46 {
 		t.Errorf("%d valid, %d invalid", valid, invalid)
 	}
 }
@@ -136,7 +135,7 @@ func TestConformanceReading(t *testing.T) {
 		t.Errorf("%+v", ev)
 	}
 	ev = read("cnfs-host.jsonl")
-	if ev.Scope != "host" || ev.Short() != "cnfs.appwork.worker.started" {
+	if ev.Scope != "machine" || ev.Short() != "cnfs.appwork.worker.started" {
 		t.Errorf("%+v", ev)
 	}
 	ev = read("traceparent.jsonl")
@@ -147,8 +146,8 @@ func TestConformanceReading(t *testing.T) {
 	if len(ev.Data) != 0 || string(ev.RawData) != `{"report_id":4182,"closed_at":null}` {
 		t.Errorf("data %v raw %s", ev.Data, ev.RawData)
 	}
-	ev = read("report-filed.jsonl")
-	if ev.Data["title"] != "pcm run drops env" || ev.SpacePath != "anfs-dev" || ev.Actor != "claude:2e9431a0" || ev.Short() != "report.filed" {
+	ev = read("report-created.jsonl")
+	if ev.Data["title"] != "pcm run drops env" || ev.SpacePath != "anfs-dev" || ev.Actor != "claude:2e9431a0" || ev.Short() != "report.created" {
 		t.Errorf("%+v", ev)
 	}
 }

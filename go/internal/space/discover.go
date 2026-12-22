@@ -27,7 +27,7 @@ func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, wsm, "ls", "--json")
-	cmd.Env = append(cmd.Environ(), "ANFS_EVENTS=off")
+	cmd.Env = append(cmd.Environ(), "ANFS_EVENT_LOG=off")
 	out, err := cmd.Output()
 	if err != nil {
 		msg := err.Error()

@@ -3,11 +3,11 @@
 # dir, with the users anfs/nats renders, anfsd built from this tree, and a temp HOME holding a
 # spool of fixture lines. Every line is in the stream ANFS once; kill -9 anfsd, append, restart:
 # still once each. A dispatch rule (02b) with the fake harness (internal/testfake: never a real
-# one) and a fake wsm and anfs on PATH: one report.filed line in the spool is a run, its
+# one) and a fake wsm and anfs on PATH: one report.created line in the spool is a run, its
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
-# anfs.host.anfs.container.started. A run's own events (02d): the fake harness emits into
-# $ANFS_EVENTS_SPOOL through the kernel's anfs_event_log when ANFS_CORE_LIB names a kernel checkout's lib/anfs
+# anfs.machine.anfs.container.started. A run's own events (02d): the fake harness emits into
+# $ANFS_EVENT_SPOOL through the kernel's anfs_event_log when ANFS_CORE_LIB names a kernel checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
@@ -34,7 +34,7 @@ setup() {
   unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
   NS="$HOME/.local/state/nats"
   EV="$HOME/.local/state/anfs/events"
-  mkdir -p "$NS/users" "$NS/jetstream" "$EV/host" "$EV/abcde23456" "$BATS_TEST_TMPDIR/ports"
+  mkdir -p "$NS/users" "$NS/jetstream" "$EV/machine" "$EV/abcde23456" "$BATS_TEST_TMPDIR/ports"
   chmod 700 "$NS"
   printf 'anfsdpw\n' > "$NS/users/anfsd"
   printf 'adminpw\n' > "$NS/users/admin"
@@ -79,9 +79,9 @@ teardown() {
 
 # A valid line of the profile with id ...-<n> (UUIDv7: version 7, variant 10)
 line() {
-  local scope="$1" n="$2" src="/anfs/host"
-  [[ "$scope" == host ]] || src="/anfs/spaces/$scope"
-  printf '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-%012x","source":"%s","type":"io.anfs.report.filed","subject":"r-%d","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"n":"%d"}}\n' \
+  local scope="$1" n="$2" src="/anfs/machine"
+  [[ "$scope" == machine ]] || src="/anfs/spaces/$scope"
+  printf '{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-%012x","source":"%s","type":"io.anfs.report.created","subject":"r-%d","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"n":"%d"}}\n' \
     "$n" "$src" "$n" "$n"
 }
 
@@ -128,18 +128,18 @@ ids() {
 }
 
 @test "every spooled line is in the stream once, on anfs.<scope>.<type>, with its id" {
-  spool host 1 20
+  spool machine 1 20
   spool abcde23456 21 25
-  printf 'not an event\n' >> "$EV/host/2026-10.jsonl"
+  printf 'not an event\n' >> "$EV/machine/2026-10.jsonl"
   start_anfsd
   wait_msgs 25
   run ids
   [ "$(printf '%s\n' "$output" | sort -u | wc -l | tr -d ' ')" = 25 ]
   [ "$(printf '%s\n' "$output" | head -1)" = "01a169de-e9bb-7000-8000-000000000001" ]
   run nats stream subjects ANFS --json
-  [[ "$output" == *'"anfs.host.anfs.report.filed": 20'* ]]
-  [[ "$output" == *'"anfs.abcde23456.anfs.report.filed": 5'* ]]
-  grep -q 'not shipped, not an event: host/2026-10.jsonl at byte' "$BATS_TEST_TMPDIR/anfsd.log"
+  [[ "$output" == *'"anfs.machine.anfs.report.created": 20'* ]]
+  [[ "$output" == *'"anfs.abcde23456.anfs.report.created": 5'* ]]
+  grep -q 'not shipped, not an event: machine/2026-10.jsonl at byte' "$BATS_TEST_TMPDIR/anfsd.log"
   [ "$(cat "$HOME/.local/state/anfsd/anfsd.pid")" = "$ANFSD_PID" ]
   # the stream as anfs/nats's settings make it
   run nats stream info ANFS --json
@@ -149,7 +149,7 @@ ids() {
 }
 
 @test "the recorder: cnfs's direct publish is in <scope>/<month>.bus.jsonl once; the spool's lines are not; anfs's subjects are refused to cnfs" {
-  spool host 1 3
+  spool machine 1 3
   start_anfsd
   wait_msgs 3
   local ex="$BATS_TEST_DIRNAME/../internal/cloudevent/testdata/spec/examples/valid" body id
@@ -159,7 +159,7 @@ ids() {
     nats --user cnfs --password cnfspw pub -J -H "Nats-Msg-Id:$id" -H "Content-Type:application/cloudevents+json" \
       anfs.m2vq7cfr4k.cnfs.partitia.report.filed --force-stdin <<< "$body" >/dev/null
   done
-  run nats --user cnfs --password cnfspw pub -J anfs.abcde23456.anfs.report.filed '{}'
+  run nats --user cnfs --password cnfspw pub -J anfs.abcde23456.anfs.report.created '{}'
   [ "$status" -ne 0 ]
   wait_msgs 4
   local rec="$EV/m2vq7cfr4k/2026-10.bus.jsonl"
@@ -167,7 +167,7 @@ ids() {
   [ "$(cat "$rec")" = "$body" ] || { cat "$rec"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
   # the spool's own lines: known, never recorded
   sleep 0.5
-  [ ! -e "$EV/host/2026-10.bus.jsonl" ]
+  [ ! -e "$EV/machine/2026-10.bus.jsonl" ]
   run nats consumer info ANFS anfsd-recorder --json
   [ "$(yq -p json -oy -r '.ack_floor.stream_seq' <<< "$output")" = 4 ]
   [ "$(yq -p json -oy -r '.config.deliver_policy' <<< "$output")" = all ]
@@ -176,14 +176,14 @@ ids() {
 }
 
 @test "kill -9, append, restart: still once each" {
-  spool host 1 30
+  spool machine 1 30
   start_anfsd
   wait_msgs 30
   kill -9 "$ANFSD_PID"
   wait "$ANFSD_PID" 2>/dev/null || true
-  spool host 31 40
+  spool machine 31 40
   # a crash between an ack and the cursor's write: the cursor behind, some lines sent again
-  printf '{"host/2026-10.jsonl":0}\n' > "$HOME/.local/state/anfsd/cursors.json"
+  printf '{"machine/2026-10.jsonl":0}\n' > "$HOME/.local/state/anfsd/cursors.json"
   start_anfsd
   wait_msgs 40
   sleep 1
@@ -193,7 +193,7 @@ ids() {
 }
 
 @test "SIGTERM: exit 0, the cursors at the end of the files, the pid file gone" {
-  spool host 1 5
+  spool machine 1 5
   start_anfsd
   wait_msgs 5
   kill -TERM "$ANFSD_PID"
@@ -201,11 +201,11 @@ ids() {
   wait "$ANFSD_PID" || rc=$?
   [ "$rc" -eq 0 ]
   ANFSD_PID=""
-  [ "$(cat "$HOME/.local/state/anfsd/cursors.json")" = "{\"host/2026-10.jsonl\":$(wc -c < "$EV/host/2026-10.jsonl" | tr -d ' ')}" ]
+  [ "$(cat "$HOME/.local/state/anfsd/cursors.json")" = "{\"machine/2026-10.jsonl\":$(wc -c < "$EV/machine/2026-10.jsonl" | tr -d ' ')}" ]
   [ ! -e "$HOME/.local/state/anfsd/anfsd.pid" ]
 }
 
-@test "dispatch: a report.filed line in the spool is a run, its run.* in the stream" {
+@test "dispatch: a report.created line in the spool is a run, its run.* in the stream" {
   local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs"
   mkdir -p "$bin" "$sp/prompts" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
   ln -s "$fakes/fake-harness" "$bin/claude"
@@ -219,12 +219,12 @@ agents:
   maintainer: {harness: claude}
 dispatch:
   - name: fix-core-report
-    on: {type: report.filed, data: {to: file, package: "anfs/*"}}
+    on: {type: report.created, data: {to: file, package: "anfs/*"}}
     as: maintainer
     job: {name: "fix-{{subject}}", repos: [core]}
-    prompt_file: prompts/report-filed.md
+    prompt_file: prompts/report-created.md
 YML
-  echo 'Fix {{subject}}.' > "$sp/prompts/report-filed.md"
+  echo 'Fix {{subject}}.' > "$sp/prompts/report-created.md"
   : > "$BATS_TEST_TMPDIR/ctl/commit"
   # the fakes keep their records beside HOME (log/, ctl/, work/: FAKE_* do not pass a run's
   # allow-list); anfsd's PATH holds only the fakes and the system
@@ -237,7 +237,7 @@ YML
     sleep 0.1
   done
   now
-  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","anfsv":1,"data":{"package":"anfs/pcm","title":"t","to":"file"}}\n' \
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-20261023-9","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","traceparent":"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01","anfsv":1,"data":{"package":"anfs/pcm","title":"t","to":"file"}}\n' \
     "$P" 99 "$T" >> "$EV/abcde23456/$M.jsonl"
   for i in $(seq 150); do
     [[ "$(nats stream subjects ANFS --json 2>/dev/null)" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]] && break
@@ -265,7 +265,7 @@ YML
   printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$sys/yq"; ln -s "$(command -v bash)" "$sys/bash"; ln -s "$(command -v perl)" "$sys/perl"
   id=$(basename "$(ls -d "$HOME"/.local/state/anfsd/runs/*/ | head -1)")
-  agents() { ANFS_LOG=off ANFS_EVENTS=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/anfsd/home/.local/bin/anfs-agent" "$@" </dev/null; }
+  agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/anfsd/home/.local/bin/anfs-agent" "$@" </dev/null; }
   run agents ls --all
   [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*maintainer*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
   run agents show "${id: -8}"
@@ -298,7 +298,7 @@ agents:
   maintainer: {harness: claude, concurrency: 3}
 dispatch:
   - name: on-report
-    on: {type: report.filed}
+    on: {type: report.created}
     as: maintainer
     job: none
     prompt: 'Look at {{subject}}.'
@@ -316,12 +316,12 @@ emit() {
   if [ $how = anfs_event_log ]; then
     bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_event_log report.closed "\$1" to=file' _ "\$subj"
   else
-    mkdir -p "\$ANFS_EVENTS_SPOOL/abcde23456"
+    mkdir -p "\$ANFS_EVENT_SPOOL/abcde23456"
     s=\$(date -u +%s)
     t=\$(date -u -r "\$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@\$s" +%Y-%m-%dT%H:%M:%S.000Z)
     p=\$(printf '%08x-%04x' \$(( s * 1000 / 65536 )) \$(( s * 1000 % 65536 )))
     printf '{"specversion":"1.0","id":"%s-7000-8000-%012d","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"%s","anfsv":1,"data":{"to":"file"}}\n' \
-      "\$p" "\${subj##*-}" "\$subj" "\$t" "\$ANFS_ACTOR" >> "\$ANFS_EVENTS_SPOOL/abcde23456/\$(echo "\$t" | cut -c1-7).jsonl"
+      "\$p" "\${subj##*-}" "\$subj" "\$t" "\$ANFS_ACTOR" >> "\$ANFS_EVENT_SPOOL/abcde23456/\$(echo "\$t" | cut -c1-7).jsonl"
   fi
 }
 case "\$subj" in
@@ -340,7 +340,7 @@ SH
   done
   now
   for i in 1 2 3; do
-    printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261024-%d","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"to":"file"}}\n' \
+    printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-20261024-%d","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"to":"file"}}\n' \
       "$P" "$(( 90 + i ))" "$i" "$T" >> "$EV/abcde23456/$M.jsonl"
   done
   for i in $(seq 150); do
@@ -373,11 +373,11 @@ SH
   [ -f "$envf" ]
   ! grep -q '^SSH_AUTH_SOCK=' "$envf"
   ! grep -q '^GH_TOKEN=' "$envf"
-  grep -q '^ANFS_EVENTS_SPOOL=.*/runs/.*/events$' "$envf"
+  grep -q '^ANFS_EVENT_SPOOL=.*/runs/.*/events$' "$envf"
   grep -q '^GIT_TERMINAL_PROMPT=0$' "$envf"
 }
 
-@test "podman: a container started is container.started in the stream, on anfs.host.anfs.container.started" {
+@test "podman: a container started is container.started in the stream, on anfs.machine.anfs.container.started" {
   local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" i
   mkdir -p "$bin" "$BATS_TEST_TMPDIR/flog" "$BATS_TEST_TMPDIR/fctl"
   ln -s "$fakes/fake-podman" "$bin/podman"
@@ -390,17 +390,17 @@ SH
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
-    [[ "$(nats stream subjects ANFS --json 2>/dev/null)" == *'"anfs.host.anfs.container.removed": 1'* ]] && break
+    [[ "$(nats stream subjects ANFS --json 2>/dev/null)" == *'"anfs.machine.anfs.container.removed": 1'* ]] && break
     sleep 0.1
   done
   run nats stream subjects ANFS --json
-  [[ "$output" == *'"anfs.host.anfs.podman.connected": 1'* ]] || { cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
-  [[ "$output" == *'"anfs.host.anfs.container.started": 1'* ]]
-  [[ "$output" == *'"anfs.host.anfs.container.created": 1'* ]]
-  [[ "$output" == *'"anfs.host.anfs.container.health": 2'* ]]
-  [[ "$output" == *'"anfs.host.anfs.container.died": 1'* ]]
+  [[ "$output" == *'"anfs.machine.anfs.podman.connected": 1'* ]] || { cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
+  [[ "$output" == *'"anfs.machine.anfs.container.started": 1'* ]]
+  [[ "$output" == *'"anfs.machine.anfs.container.created": 1'* ]]
+  [[ "$output" == *'"anfs.machine.anfs.container.health": 2'* ]]
+  [[ "$output" == *'"anfs.machine.anfs.container.died": 1'* ]]
   [[ "$output" != *exec* && "$output" != *sync* ]]
-  run nats stream get ANFS --last-for anfs.host.anfs.container.started --json
+  run nats stream get ANFS --last-for anfs.machine.anfs.container.started --json
   local ev
   ev=$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)
   [ "$(yq -p json -oy -r '.subject' <<< "$ev")" = glitchtip_web_1 ]
@@ -413,7 +413,7 @@ SH
 # The notify sink through the kernel (anfs-hgiui), when ANFS_CORE_LIB names a kernel checkout's lib/anfs:
 # the kernel's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
 # appended to, never an OS notifier. the kernel's anfs bus test-notify: through the shipper, the stream
-# and the sink to anfs notify, sent; a space's rule (notify: person) on report.filed tells of
+# and the sink to anfs notify, sent; a space's rule (notify: person) on report.created tells of
 # one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
 @test "notify: anfs bus test-notify and a space's notify: rule, through the kernel's anfs notify" {
   [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
@@ -430,20 +430,20 @@ SH
   ln -s "$(command -v bash)" "$bin/bash"; ln -s "$(command -v yq)" "$bin/yq"
   printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
   chmod +x "$bin/wsm"
-  printf 'id: abcde23456\nrules:\n  - {on: report.filed, notify: person}\n' > "$sp/space.yml"
+  printf 'id: abcde23456\nrules:\n  - {on: report.created, notify: person}\n' > "$sp/space.yml"
   ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
-    [[ "$(nats consumer info ANFS anfsd-notify --json 2>/dev/null)" == *anfs.abcde23456.anfs.report.filed* ]] && break
+    [[ "$(nats consumer info ANFS anfsd-notify --json 2>/dev/null)" == *anfs.abcde23456.anfs.report.created* ]] && break
     sleep 0.1
   done
   run env PATH="$bin:/usr/bin:/bin" ANFS_LOG=on "$bin/anfs-bus" test-notify --wait 20
   [ "$status" -eq 0 ] || { echo "$output"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
   [[ "$output" == *"notify.test"*"sent"*"ANFS_NOTIFY_CMD"* ]]
   grep -qx 'anfs: a test notification|anfs bus test-notify: the bus reaches you here' "$notes"
-  # the space's rule: report.filed is told at the window's end (10 s), run.rejected is not
+  # the space's rule: report.created is told at the window's end (10 s), run.rejected is not
   now
-  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.filed","subject":"r-20261220-1","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"title":"pcm up hangs"}}\n' \
+  printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-20261220-1","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"title":"pcm up hangs"}}\n' \
     "$P" 1 "$T" >> "$EV/abcde23456/$M.jsonl"
   printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.run.rejected","subject":"x","time":"%s","datacontenttype":"application/json","actor":"anfsd","anfsv":1,"data":{}}\n' \
     "$P" 2 "$T" >> "$EV/abcde23456/$M.jsonl"
@@ -451,8 +451,8 @@ SH
     grep -q 'r-20261220-1' "$notes" && break
     sleep 0.1
   done
-  grep -qx 'anfs-dev: report.filed r-20261220-1: pcm up hangs|anfs event ls' "$notes" || { cat "$notes"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
+  grep -qx 'anfs-dev: report.created r-20261220-1: pcm up hangs|anfs event ls' "$notes" || { cat "$notes"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
   [ "$(wc -l < "$notes")" -eq 2 ]
-  grep -q 'notify: sent via ANFS_NOTIFY_CMD (from anfsd): anfs-dev: report.filed r-20261220-1' "$HOME/.local/state/anfs/anfs.log"
-  grep -q 'notify: sent via ANFS_NOTIFY_CMD: anfs-dev: report.filed' "$BATS_TEST_TMPDIR/anfsd.log"
+  grep -q 'notify: sent via ANFS_NOTIFY_CMD (from anfsd): anfs-dev: report.created r-20261220-1' "$HOME/.local/state/anfs/anfs.log"
+  grep -q 'notify: sent via ANFS_NOTIFY_CMD: anfs-dev: report.created' "$BATS_TEST_TMPDIR/anfsd.log"
 }

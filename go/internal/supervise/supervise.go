@@ -638,7 +638,7 @@ func (s *Supervisor) execute(r *Record) {
 		"ANFS_AS="+r.Address,
 		"ANFS_RUN="+r.ID,
 		"ANFS_EVENT="+filepath.Join(dir, "event.json"),
-		"ANFS_EVENTS_SPOOL="+spoolDir,
+		"ANFS_EVENT_SPOOL="+spoolDir,
 	)
 	// the trigger's trace (anfs-3cvx decision 6): claude -p and its Bash children read it, so the
 	// run's spans join the event's trace
@@ -793,7 +793,7 @@ func (s *Supervisor) anfs(args ...string) (string, int, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	c := exec.CommandContext(ctx, s.Anfs, args...)
-	c.Env = append(gitNoCredentials(runEnv(s.Env, "")), "ANFS_EVENTS=off")
+	c.Env = append(gitNoCredentials(runEnv(s.Env, "")), "ANFS_EVENT_LOG=off")
 	c.Stdin = nil
 	var out, errb bytes.Buffer
 	c.Stdout, c.Stderr = &out, &errb
@@ -1171,7 +1171,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string) strin
 	if len(r.Land) > 0 {
 		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge, install or close yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}
-	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENTS_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
+	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENT_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")
 	if len(r.Land) > 0 {
 		// the outcomes (outcome.go): what anfsd does next depends on it

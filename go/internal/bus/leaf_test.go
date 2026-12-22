@@ -56,7 +56,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 
 func publishEvent(t *testing.T, b *Bus, host, subject string) cloudevent.Event {
 	t.Helper()
-	line, ev, err := cloudevent.Line(cloudevent.New{Scope: "tkj76y3nfx", Type: "report.filed", Subject: subject,
+	line, ev, err := cloudevent.Line(cloudevent.New{Scope: "tkj76y3nfx", Type: "report.created", Subject: subject,
 		Actor: "shell:rob", Host: host, Data: map[string]string{"title": "x", "to": "file"}}, time.Now())
 	if err != nil {
 		t.Fatal(err)

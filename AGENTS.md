@@ -101,7 +101,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   mirror of everything. Nothing rewrites or deletes a line; the shipper never reads `.bus.jsonl`.
 - **The spec is anfs-io/events.** `cloudevent` follows it; a change of the profile is a change
   there first, then a newer tag's examples copied into `testdata/spec/`. Subjects are
-  `anfs.<scope>.<type without io.>` for every layer; the short type (`report.filed`,
+  `anfs.<scope>.<type without io.>` for every layer; the short type (`report.created`,
   `cnfs.x.y`) is what rules and `--type` take, never a subject.
 - **Exactly once per event id**: `Nats-Msg-Id` is the CloudEvent id; a cursor moves only over the
   contiguous prefix NATS acknowledged; every consumer is idempotent by event id too.

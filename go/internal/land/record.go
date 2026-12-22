@@ -67,7 +67,7 @@ type Approval struct {
 	ID      string `json:"id"`
 	Step    string `json:"step"` // merge, install, push, policy
 	State   string `json:"state"`
-	Space   string `json:"space"`    // the space's path ("host" for a request with none)
+	Space   string `json:"space"`    // the space's path ("machine" for a request with none)
 	SpaceID string `json:"space_id"` // the scope of its events
 	To      string `json:"to"`       // person (later: a role address)
 	// Policy is who answers: person, auto, person (forced: space.yml changed), person (a request)

@@ -53,7 +53,7 @@ case "$1 $2" in
   "report new")
     n=$(( $(ls "$FAKE_LOG" | grep -c '^report-new\.') + 1 ))
     cat > "$FAKE_LOG/report-new.$n"
-    printf '{"id":"r-20261024-%s","to":"file","filed":true}\n' "$n" ;;
+    printf '{"id":"r-20261024-%s","to":"file","created":true}\n' "$n" ;;
   "report note")
     n=$(( $(ls "$FAKE_LOG" | grep -c '^report-note\.') + 1 ))
     cat > "$FAKE_LOG/report-note.$n"

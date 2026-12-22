@@ -23,7 +23,7 @@ func TestLineHost(t *testing.T) {
 	defer func(h string) { LocalHost = h }(LocalHost)
 	LocalHost = "mini"
 	at := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	l, ev, err := Line(New{Scope: "tkj76y3nfx", Type: "report.filed", Subject: "r-1", Actor: "shell:rob", SpacePath: "anfs-dev"}, at)
+	l, ev, err := Line(New{Scope: "tkj76y3nfx", Type: "report.created", Subject: "r-1", Actor: "shell:rob", SpacePath: "anfs-dev"}, at)
 	if err != nil {
 		t.Fatal(err)
 	}

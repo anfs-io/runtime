@@ -19,7 +19,7 @@ func TestForeignHostNotRendered(t *testing.T) {
 		return err == nil
 	})
 	pub := func(host, subject string) []byte {
-		l, ev, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: subject, Actor: "shell:t", Host: host,
+		l, ev, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: subject, Actor: "shell:t", Host: host,
 			Data: map[string]string{"to": "file"}}, time.Now())
 		if err != nil {
 			t.Fatal(err)
@@ -51,7 +51,7 @@ func TestForeignHostRenderedOnHub(t *testing.T) {
 		_, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		return err == nil
 	})
-	l, ev, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.filed", Subject: "r-1", Actor: "shell:t", Host: "sapphire",
+	l, ev, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: "r-1", Actor: "shell:t", Host: "sapphire",
 		Data: map[string]string{"to": "file"}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
