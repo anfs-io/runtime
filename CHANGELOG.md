@@ -37,8 +37,9 @@ tagged together with one version, runtime too when it did not change.
   kept and serve several requests at once (`ANFSD_RPC_MAX`, 16, runs at once). macOS listens on
   `127.0.0.1:47100` (the token line; `ANFSD_RPC_PORT`, else `$ANFS_STATE_HOME/rpc/port`), Linux on
   systemd's `anfs-rpc{,-write}.socket` (`LISTEN_FDS`, names `rpc-read`, `rpc-write`) or binds
-  `rpc.sock`/`rpc-write.sock` when nothing answers there; a place in use is tried again on the
-  bus's backoff. New: `anfsd rpc check`, `anfsd rpc serve [--port|--socket|--stdio]`; settings
+  `rpc.sock`/`rpc-write.sock` when nothing answers there; a place in use is tried again (1, 2,
+  then every 5 s; the failure logged when it starts, when it changes and every minute, the
+  listening when it comes; `SO_REUSEADDR`: only another listener keeps it off a port). New: `anfsd rpc check`, `anfsd rpc serve [--port|--socket|--stdio]`; settings
   `ANFSD_RPC` (on), `ANFSD_RPC_MAX`, `ANFSD_RPC_PORT`. The kernel's anfs/anfsd hands the socket to
   it (lib/anfs/rpc.sh, resident). ~450 ms less per read.
 

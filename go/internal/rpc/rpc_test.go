@@ -10,8 +10,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -598,11 +600,17 @@ func TestListenWaitsForThePort(t *testing.T) {
 	var logs safeBuf
 	logf := func(format string, a ...any) { fmt.Fprintf(&logs, format+"\n", a...) }
 	got := make(chan Listener, 1)
+	var tries atomic.Int32
+	wait := func(n int) time.Duration { tries.Store(int32(n)); return 20 * time.Millisecond }
 	go func() {
-		l, _ := Listen(context.Background(), Place{Network: "tcp", Addr: addr}, logf, func(int) time.Duration { return 50 * time.Millisecond })
+		l, _ := listen(context.Background(), Place{Network: "tcp", Addr: addr}, logf, wait, 150*time.Millisecond)
 		got <- l
 	}()
-	time.Sleep(300 * time.Millisecond)
+	// it goes on trying, long past the first waits, saying so at least every 150 ms
+	time.Sleep(700 * time.Millisecond)
+	if n := tries.Load(); n < 15 {
+		t.Errorf("only %d tries in 700 ms", n)
+	}
 	busy.Close()
 	select {
 	case l := <-got:
@@ -613,12 +621,86 @@ func TestListenWaitsForThePort(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("never listened")
 	}
-	if n := strings.Count(logs.String(), "tried again"); n != 1 {
-		t.Errorf("%d lines for the same failure:\n%s", n, logs.String())
+	out := logs.String()
+	if n := strings.Count(out, "address already in use (trying again every"); n != 1 {
+		t.Errorf("the first failure %d times:\n%s", n, out)
 	}
-	if !strings.Contains(logs.String(), "is free now") {
-		t.Errorf("log:\n%s", logs.String())
+	if n := strings.Count(out, ": still "); n < 3 || n > 6 {
+		t.Errorf("%d lines while it went on (one every 150 ms of 700):\n%s", n, out)
 	}
+	if !regexp.MustCompile(`is free now: listening \(after \d+ tries\)`).MatchString(out) {
+		t.Errorf("log:\n%s", out)
+	}
+}
+
+// The real waits: 1, 2, then every 5 s; the failure said again every minute
+func TestBackoff(t *testing.T) {
+	var got []time.Duration
+	for n := 1; n <= 5; n++ {
+		got = append(got, Backoff(n))
+	}
+	want := []time.Duration{time.Second, 2 * time.Second, 5 * time.Second, 5 * time.Second, 5 * time.Second}
+	if fmt.Sprint(got) != fmt.Sprint(want) || SayEvery != time.Minute {
+		t.Errorf("%v, every %v", got, SayEvery)
+	}
+}
+
+// Stopping while it waits: it says so and returns
+func TestListenStops(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	var logs safeBuf
+	logf := func(format string, a ...any) { fmt.Fprintf(&logs, format+"\n", a...) }
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	l, err := Listen(ctx, Place{Network: "tcp", Addr: busy.Addr().String()}, logf, func(int) time.Duration { return 10 * time.Millisecond })
+	if err == nil || l.Listener != nil || !strings.Contains(logs.String(), "not listening (stopping)") {
+		t.Errorf("%v %v\n%s", l, err, logs.String())
+	}
+}
+
+// What the old per-connection service leaves on the port, a connection still open (the ui's,
+// through gvproxy) or closing, from a listener without SO_REUSEADDR, never keeps anfsd off it:
+// only another listener does
+func TestListenBesideTheOldConnections(t *testing.T) {
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		return c.Control(func(fd uintptr) { _ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 0) })
+	}}
+	old, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := old.Addr().String()
+	client, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	served, err := old.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	l, err := listenOnce(Place{Network: "tcp", Addr: addr})
+	if err != nil {
+		t.Fatalf("an open connection kept the port: %v", err)
+	}
+	l.Close()
+	served.Close() // the old side closes first: TIME_WAIT on the port
+	l, err = listenOnce(Place{Network: "tcp", Addr: addr})
+	if err != nil {
+		t.Fatalf("a closing connection kept the port: %v", err)
+	}
+	var on int
+	raw, _ := l.Listener.(*net.TCPListener).SyscallConn()
+	_ = raw.Control(func(fd uintptr) { on, _ = syscall.GetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR) })
+	if on == 0 {
+		t.Error("no SO_REUSEADDR")
+	}
+	l.Close()
 }
 
 // A changed tool makes the table stale: the CLI answers until it is read again

@@ -24,53 +24,79 @@ type Place struct {
 
 func (p Place) String() string { return p.Network + ":" + p.Addr }
 
-// Backoff is the wait before the attempt after n failed ones: 1, 2, 5, 10, then 30 s (the bus's).
+// Backoff is the wait before the attempt after n failed ones: 1, 2, then every 5 s. A bind is
+// cheap, and a port the old per-connection service let go is taken within 5 s.
 func Backoff(n int) time.Duration {
 	switch n {
 	case 1:
 		return time.Second
 	case 2:
 		return 2 * time.Second
-	case 3:
-		return 5 * time.Second
-	case 4:
-		return 10 * time.Second
 	}
-	return 30 * time.Second
+	return 5 * time.Second
 }
 
+// SayEvery is how often a failure that goes on is logged again (with how many tries so far)
+const SayEvery = time.Minute
+
 // Listen opens p: a port or a path in use (anfs rpc's own socket service, before the cutover) is
-// tried again on Backoff until it is free or ctx ends; one log line when it fails, one when it
-// listens. A unix path something answers on is never taken; one nothing answers on is replaced.
+// tried again on wait (Backoff) until it is free or ctx ends. A failure is logged when it starts,
+// when its error changes and at least every SayEvery while it goes on; the listening when it
+// succeeds after one. A unix path something answers on is never taken; one nothing answers on is
+// replaced.
 func Listen(ctx context.Context, p Place, logf func(string, ...any), wait func(int) time.Duration) (Listener, error) {
+	return listen(ctx, p, logf, wait, SayEvery)
+}
+
+func listen(ctx context.Context, p Place, logf func(string, ...any), wait func(int) time.Duration, every time.Duration) (Listener, error) {
 	if wait == nil {
 		wait = Backoff
 	}
-	said := ""
+	said, at := "", time.Time{}
 	for n := 1; ; n++ {
 		l, err := listenOnce(p)
 		if err == nil {
-			if said != "" {
-				logf("rpc: %s is free now: listening", p)
+			if n > 1 {
+				logf("rpc: %s is free now: listening (after %d tries)", p, n)
 			}
 			return l, nil
 		}
-		if msg := err.Error(); msg != said {
-			logf("rpc: %s: %v (tried again: 1, 2, 5, 10, then every 30 s)", p, err)
-			said = msg
+		switch msg := err.Error(); {
+		case n == 1:
+			logf("rpc: %s: %v (trying again every %s until it is free)", p, err, wait(3))
+			said, at = msg, time.Now()
+		case msg != said || time.Since(at) >= every:
+			logf("rpc: %s: still %v (%d tries)", p, err, n)
+			said, at = msg, time.Now()
 		}
+		t := time.NewTimer(wait(n))
 		select {
 		case <-ctx.Done():
+			t.Stop()
+			logf("rpc: %s: not listening (stopping)", p)
 			return Listener{}, ctx.Err()
-		case <-time.After(wait(n)):
+		case <-t.C:
 		}
 	}
 }
+
+// reuse sets SO_REUSEADDR on a TCP listener, as Go does by itself on Unix, said here: a
+// connection the old service still holds on the port (TIME_WAIT, or one still open) never keeps
+// the port from anfsd; only another listener does (EADDRINUSE).
+var reuse = net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+	var serr error
+	if err := c.Control(func(fd uintptr) {
+		serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
+	}); err != nil {
+		return err
+	}
+	return serr
+}}
 
 func listenOnce(p Place) (Listener, error) {
 	switch p.Network {
 	case "tcp":
-		l, err := net.Listen("tcp", p.Addr)
+		l, err := reuse.Listen(context.Background(), "tcp", p.Addr)
 		if err != nil {
 			return Listener{}, err
 		}
