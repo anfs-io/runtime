@@ -49,6 +49,24 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// gone: p ends within 2 s; a zombie counts, as the orphaned child is reaped by init when it gets
+// to it (or never, as a container's sh)
+func gone(p int) bool {
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if syscall.Kill(p, 0) != nil {
+			return true
+		}
+		if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", p)); err == nil {
+			if i := strings.LastIndexByte(string(b), ')'); i >= 0 && i+2 < len(b) && b[i+2] == 'Z' {
+				return true
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+}
+
 func lines(f string) []string {
 	b, _ := os.ReadFile(f)
 	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(b)), " ", "_"))
@@ -101,7 +119,7 @@ func TestRunningAndStopped(t *testing.T) {
 	cancel()
 	wg.Wait()
 	for _, p := range []int{pid, cpid} {
-		if syscall.Kill(p, 0) == nil {
+		if !gone(p) {
 			t.Errorf("pid %d still runs", p)
 			_ = syscall.Kill(p, syscall.SIGKILL)
 		}

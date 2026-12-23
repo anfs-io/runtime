@@ -761,8 +761,16 @@ func TestPolicy(t *testing.T) {
 		t.Errorf("%s %s %d", a.State, a.Reason, len(pending()))
 	}
 	// refused: not asked again for the same content
-	r.answer(pending()[0], "refuse", false)
-	time.Sleep(200 * time.Millisecond)
+	ref := pending()[0]
+	r.answer(ref, "refuse", false)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if a, _ := r.l.Store.Load(ref.ID); a != nil && a.State == Refused {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not refused\n%s", r.logs)
+		}
+	}
 	r.l.Spaces([]*space.Space{sp("approvals: {push: auto}")})
 	if len(pending()) != 0 {
 		t.Error("asked again after a refusal")

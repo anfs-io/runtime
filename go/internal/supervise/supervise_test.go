@@ -380,8 +380,15 @@ func TestConcurrencyPerRoleAndHost(t *testing.T) {
 	if maxTotal != 2 || maxSolo != 1 {
 		t.Errorf("at most %d working (host 2), %d of solo (1)", maxTotal, maxSolo)
 	}
-	if w, q, h := r.sup.Counts(); w != 0 || q != 0 || h != 0 {
-		t.Errorf("counts %d %d %d", w, q, h)
+	// a record is saved ended before its slot is freed: wait for the counts
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		w, q, h := r.sup.Counts()
+		if w == 0 && q == 0 && h == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("counts %d %d %d", w, q, h)
+		}
 	}
 }
 

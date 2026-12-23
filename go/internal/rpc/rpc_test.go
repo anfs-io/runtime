@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -387,8 +388,15 @@ func TestFallback(t *testing.T) {
 			t.Errorf("not handed on as it came: %s", l)
 		}
 	}
-	if len(got) != 2*len(lines) || !strings.Contains(got[1], `"result":{"fallback":"read"}`) {
-		t.Errorf("relayed %d lines: %q", len(got), got[:2])
+	// (the calls run at once: their lines interleave)
+	results := 0
+	for _, l := range got {
+		if strings.Contains(l, `"result":{"fallback":"read"}`) {
+			results++
+		}
+	}
+	if len(got) != 2*len(lines) || results != len(lines) {
+		t.Errorf("relayed %d lines, %d results: %q", len(got), results, got)
 	}
 	if a := f.argv(); len(a) != 0 {
 		t.Errorf("ran %q", a)
@@ -666,6 +674,11 @@ func TestListenStops(t *testing.T) {
 // through gvproxy) or closing, from a listener without SO_REUSEADDR, never keeps anfsd off it:
 // only another listener does
 func TestListenBesideTheOldConnections(t *testing.T) {
+	// Linux refuses the bind while a connection from a listener without SO_REUSEADDR is open;
+	// there anfsd waits for the port (tried every 5 s)
+	if runtime.GOOS != "darwin" {
+		t.Skip("BSD sockets only: Linux keeps the port while the old connection is open")
+	}
 	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 		return c.Control(func(fd uintptr) { _ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 0) })
 	}}

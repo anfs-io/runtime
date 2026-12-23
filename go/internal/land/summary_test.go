@@ -109,7 +109,6 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	defer cancel()
 	sum.Start(ctx)
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
-	st0, _ := os.Stat(sum.Path)
 
 	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
@@ -124,8 +123,10 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	// unchanged content: not rewritten
 	st1, _ := os.Stat(sum.Path)
 	sum.Write()
-	if st2, _ := os.Stat(sum.Path); !os.SameFile(st1, st2) || os.SameFile(st0, st1) {
-		t.Errorf("rewritten without a change, or never")
+	// (rewritten at all: the waits above saw each change; the stat before them is no test, as Linux
+	// gives a renamed-over file's inode to the next one)
+	if st2, _ := os.Stat(sum.Path); !os.SameFile(st1, st2) {
+		t.Errorf("rewritten without a change")
 	}
 
 	// unhandled work, then dismissed through the inbox path
