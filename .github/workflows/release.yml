@@ -19,7 +19,13 @@ jobs:
           cache-dependency-path: go/go.sum
       - name: test
         working-directory: go
-        run: go test ./...
+        # a failure's lines as an annotation too: the API gives those without a sign-in
+        run: |
+          go test ./... 2>&1 | tee "$RUNNER_TEMP/test.log" && exit 0
+          { grep -E -B2 -A12 -- '--- FAIL|^panic:|^FAIL' "$RUNNER_TEMP/test.log" || tail -40 "$RUNNER_TEMP/test.log"; } |
+            head -c 3500 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{printf "%s%%0A", $0}' > "$RUNNER_TEMP/fail.txt" || true
+          echo "::error title=go test::$(cat "$RUNNER_TEMP/fail.txt")"
+          exit 1
       - name: build
         working-directory: go
         env:
