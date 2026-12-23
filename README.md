@@ -296,7 +296,11 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
 - **A hub** stages each device's `ANFS` in a stream of its own, `ANFS_SRC_<device>` (no subjects;
   `$JS.<device>.API` over the leaf connection, delivered under `$JS.S.<device>`, the only deliver
   subjects the device's NATS account on the hub exports to the hub's; asking for its spaces
-  only; kept for the duplicate window),
+  only; kept for the duplicate window and at most `ANFSD_STAGING_MAX_BYTES`, 16MiB: it holds what
+  is in flight, since ANFS takes from it at once on the same server. JetStream reserves a stream's
+  size out of `max_file_store` when it is made, so ANFS and every device's staging stream must fit
+  in anfs/nats's `ANFS_NATS_MAX_FILE` together: at the defaults, 2GiB, 1GiB for ANFS and 16MiB
+  each, 64 devices; a refusal names those settings),
   and its `ANFS` sources each staging stream here, filtered to the device's spaces (a subject
   transform `anfs.<id>.>` each). The second filter is the one that counts: a leaf may say any
   original subject for a delivery, and a source's own filter is the leaf's to apply. A device

@@ -55,13 +55,16 @@ type Paths struct {
 type Settings struct {
 	StreamMaxAge   time.Duration // ANFSD_STREAM_MAX_AGE (90d)
 	StreamMaxBytes int64         // ANFSD_STREAM_MAX_BYTES (1GiB)
-	DupWindow      time.Duration // ANFSD_DUP_WINDOW (24h)
-	ShipRate       float64       // ANFSD_SHIP_RATE (100 events/s per scope)
-	ShipBurst      int           // ANFSD_SHIP_BURST (1000)
-	MaxRuns        int           // ANFSD_MAX_RUNS (2): runs at once on this machine
-	Podman         bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
-	RunEventsMax   int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
-	ClaudeBare     bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
+	// ANFSD_STAGING_MAX_BYTES (16MiB): each of a hub's staging streams, one per device
+	// (bus.StreamSettings.StagingMaxBytes)
+	StagingMaxBytes int64
+	DupWindow       time.Duration // ANFSD_DUP_WINDOW (24h)
+	ShipRate        float64       // ANFSD_SHIP_RATE (100 events/s per scope)
+	ShipBurst       int           // ANFSD_SHIP_BURST (1000)
+	MaxRuns         int           // ANFSD_MAX_RUNS (2): runs at once on this machine
+	Podman          bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
+	RunEventsMax    int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
+	ClaudeBare      bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
 	// The toolkit API (anfs-rgori, internal/rpc): ANFSD_RPC (on) serves it; ANFSD_RPC_MAX (16)
 	// runs at once; ANFSD_RPC_PORT the macOS port (empty: $ANFS_STATE_HOME/rpc/port, else 47100)
 	RPC     bool
@@ -178,25 +181,26 @@ type Config struct {
 // Defaults are the built-in values (anfsd.env documents them).
 func Defaults() Settings {
 	return Settings{
-		StreamMaxAge:   90 * 24 * time.Hour,
-		StreamMaxBytes: 1 << 30,
-		DupWindow:      24 * time.Hour,
-		ShipRate:       100,
-		ShipBurst:      1000,
-		MaxRuns:        2,
-		Podman:         true,
-		RunEventsMax:   1000,
-		Notify:         true,
-		DailyUSD:       20,
-		BreakAfter:     3,
-		RunUnits:       "process",
-		Agents:         true,
-		AgentsTick:     10 * time.Second,
-		Agm:            "agm",
-		RPC:            true,
-		RPCMax:         16,
-		Schedule:       true,
-		Watch:          true,
+		StreamMaxAge:    90 * 24 * time.Hour,
+		StreamMaxBytes:  1 << 30,
+		StagingMaxBytes: 16 << 20,
+		DupWindow:       24 * time.Hour,
+		ShipRate:        100,
+		ShipBurst:       1000,
+		MaxRuns:         2,
+		Podman:          true,
+		RunEventsMax:    1000,
+		Notify:          true,
+		DailyUSD:        20,
+		BreakAfter:      3,
+		RunUnits:        "process",
+		Agents:          true,
+		AgentsTick:      10 * time.Second,
+		Agm:             "agm",
+		RPC:             true,
+		RPCMax:          16,
+		Schedule:        true,
+		Watch:           true,
 	}
 }
 
@@ -299,7 +303,7 @@ func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]strin
 }
 
 var settingNames = []string{
-	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN", "ANFSD_HOOKS_PORT",
+	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_STAGING_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN", "ANFSD_HOOKS_PORT",
 	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE", "ANFSD_NOTIFY", "ANFSD_NOTIFY_CMD",
 	"ANFSD_RPC", "ANFSD_RPC_MAX", "ANFSD_RPC_PORT",
 }
@@ -361,6 +365,11 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	if v := vals["ANFSD_STREAM_MAX_BYTES"]; v != "" {
 		if s.StreamMaxBytes, err = ParseSize(v); err != nil {
 			return s, fmt.Errorf("ANFSD_STREAM_MAX_BYTES=%s: %w", v, err)
+		}
+	}
+	if v := vals["ANFSD_STAGING_MAX_BYTES"]; v != "" {
+		if s.StagingMaxBytes, err = ParseSize(v); err != nil || s.StagingMaxBytes <= 0 {
+			return s, fmt.Errorf("ANFSD_STAGING_MAX_BYTES=%s: a size (16MiB, 64MiB)", v)
 		}
 	}
 	if v := vals["ANFSD_DUP_WINDOW"]; v != "" {

@@ -40,7 +40,7 @@ func TestPathsAndSettings(t *testing.T) {
 	// shipped file, then the local one wins, then the environment
 	os.MkdirAll(p.Config, 0o755)
 	os.WriteFile(filepath.Join(p.Config, "anfsd.env"), []byte("# settings\n#ANFSD_SHIP_RATE=100\nANFSD_STREAM_MAX_AGE=30d\nexport ANFSD_SHIP_BURST='50'\nANFSD_DUP_WINDOW=2h\n"), 0o644)
-	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFSD_DUP_WINDOW=\"3h\"\nANFSD_STREAM_MAX_BYTES=512MiB\nANFSD_MAX_RUNS=3\nANFSD_PODMAN=off\nANFSD_RUN_EVENTS_MAX=50\nANFSD_CLAUDE_BARE=on\nANFSD_NOTIFY=off\nANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\nANFSD_DAILY_USD=7.5\nANFSD_BREAKER=off\nANFSD_AGENTS=off\nANFSD_AGENTS_TICK=1m\nANFSD_AGM=/opt/agm\nANFSD_RPC=off\nANFSD_RPC_MAX=4\nANFSD_RPC_PORT=47999\nANFSD_SCHEDULE=off\nANFSD_WATCH=off\n"), 0o644)
+	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFSD_DUP_WINDOW=\"3h\"\nANFSD_STREAM_MAX_BYTES=512MiB\nANFSD_STAGING_MAX_BYTES=32MiB\nANFSD_MAX_RUNS=3\nANFSD_PODMAN=off\nANFSD_RUN_EVENTS_MAX=50\nANFSD_CLAUDE_BARE=on\nANFSD_NOTIFY=off\nANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\nANFSD_DAILY_USD=7.5\nANFSD_BREAKER=off\nANFSD_AGENTS=off\nANFSD_AGENTS_TICK=1m\nANFSD_AGM=/opt/agm\nANFSD_RPC=off\nANFSD_RPC_MAX=4\nANFSD_RPC_PORT=47999\nANFSD_SCHEDULE=off\nANFSD_WATCH=off\n"), 0o644)
 	vals, err := ReadSettings(p, func(k string) (string, bool) {
 		if k == "ANFSD_SHIP_RATE" {
 			return "7", true
@@ -54,7 +54,7 @@ func TestPathsAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{StreamMaxAge: 30 * 24 * time.Hour, StreamMaxBytes: 512 << 20, DupWindow: 3 * time.Hour, ShipRate: 7, ShipBurst: 50, MaxRuns: 3, Podman: false, RunEventsMax: 50, ClaudeBare: true,
+	want := Settings{StreamMaxAge: 30 * 24 * time.Hour, StreamMaxBytes: 512 << 20, StagingMaxBytes: 32 << 20, DupWindow: 3 * time.Hour, ShipRate: 7, ShipBurst: 50, MaxRuns: 3, Podman: false, RunEventsMax: 50, ClaudeBare: true,
 		Notify: false, DailyUSD: 7.5, BreakAfter: 0, RunUnits: "process",
 		Agents: false, AgentsTick: time.Minute, Agm: "/opt/agm", RPC: false, RPCMax: 4, RPCPort: 47999}
 	// the old names (anfs-hgiui): ANFSD_NOTIFY=off still off, both said
@@ -65,7 +65,7 @@ func TestPathsAndSettings(t *testing.T) {
 	if !reflect.DeepEqual(s, want) {
 		t.Errorf("settings %+v, want %+v", s, want)
 	}
-	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.Warnings != nil ||
+	if d := Defaults(); d.StreamMaxAge != 90*24*time.Hour || d.StreamMaxBytes != 1<<30 || d.StagingMaxBytes != 16<<20 || d.DupWindow != 24*time.Hour || d.ShipRate != 100 || d.ShipBurst != 1000 || d.MaxRuns != 2 || !d.Podman || d.RunEventsMax != 1000 || d.ClaudeBare || !d.Notify || d.Warnings != nil ||
 		d.DailyUSD != 20 || d.BreakAfter != 3 || d.RunUnits != "process" ||
 		!d.Agents || d.AgentsTick != 10*time.Second || d.Agm != "agm" || !d.RPC || d.RPCMax != 16 || d.RPCPort != 0 || !d.Schedule || !d.Watch {
 		t.Errorf("defaults %+v", d)
@@ -77,6 +77,11 @@ func TestPathsAndSettings(t *testing.T) {
 	}
 	if _, err := ParseSettings(map[string]string{"ANFSD_STREAM_MAX_BYTES": "lots"}); err == nil {
 		t.Error("a bad size parsed")
+	}
+	for _, v := range []string{"lots", "0"} {
+		if _, err := ParseSettings(map[string]string{"ANFSD_STAGING_MAX_BYTES": v}); err == nil || !strings.Contains(err.Error(), "ANFSD_STAGING_MAX_BYTES") {
+			t.Errorf("ANFSD_STAGING_MAX_BYTES=%s: %v", v, err)
+		}
 	}
 	if _, err := ParseSettings(map[string]string{"ANFSD_SHIP_RATE": "0"}); err == nil {
 		t.Error("a zero rate parsed")

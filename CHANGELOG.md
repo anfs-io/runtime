@@ -7,6 +7,14 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **A hub takes 64 devices at the defaults, not one** (anfs-ytxbm): a staging stream
+  (`ANFS_SRC_<device>`) is made at `ANFSD_STAGING_MAX_BYTES` (16MiB; never more than
+  `ANFSD_STREAM_MAX_BYTES`), no longer at ANFS's 1GiB. JetStream reserves a stream's size when it
+  is made, so at anfs/nats's 2GiB the second device's staging stream was refused ("insufficient
+  storage resources available") and the hub's shipper shipped nothing, its own events included.
+  An existing hub's staging streams are shrunk at its next ensure. A refusal says what the streams
+  reserve and which settings size them (`bus.ErrStorage`).
+
 - **anfsd keeps `agm session watch` running** (anfs-k61py; `internal/sessionwatch`): started with
   anfsd, restarted when it ends (at once after a minute's run, else 5, 10, 30, 60 s), its process
   group ended with anfsd; `session-watch.json` for `anfs bus status`'s `session watch` row,

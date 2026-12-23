@@ -59,6 +59,11 @@ type StreamSettings struct {
 	MaxBytes  int64
 	DupWindow time.Duration
 	Replicas  int // 1 (tests may leave it 0)
+	// StagingMaxBytes is the most each staging stream holds (a hub's, one per device; 0:
+	// DefaultStagingMaxBytes, never more than MaxBytes). JetStream reserves a stream's max_bytes
+	// out of its max_file_store when the stream is made, so ANFS's MaxBytes and every device's
+	// staging stream must fit in it together (anfs-ytxbm)
+	StagingMaxBytes int64
 	// Sources are the JetStream domains (the devices' host names) whose ANFS this host's ANFS
 	// sources: a hub's (link.env's ANFS_NATS_SOURCES; spec 0.50.0). Each device's stream reaches
 	// it over the leaf node connection, through $JS.<domain>.API; the events keep their subjects
@@ -75,6 +80,55 @@ func DeliverPrefix(domain string) string { return "$JS.S." + domain }
 
 // StagingPrefix names the hub's staging streams, one per device (StagingStream).
 const StagingPrefix = "ANFS_SRC_"
+
+// DefaultStagingMaxBytes is a staging stream's size when the settings give none (anfsd.env's
+// ANFSD_STAGING_MAX_BYTES): ANFS takes from it at once, on the same server, so it holds the
+// events in flight, never the window. At anfs/nats's 2GiB cap and ANFS's 1GiB, 16MiB each leaves
+// room for 64 devices (anfs-ytxbm: one device per hub at 1GiB each)
+const DefaultStagingMaxBytes = 16 << 20
+
+// StagingBytes is the size each staging stream is made with under these settings.
+func (s StreamSettings) StagingBytes() int64 {
+	n := s.StagingMaxBytes
+	if n <= 0 {
+		n = DefaultStagingMaxBytes
+	}
+	if s.MaxBytes > 0 && s.MaxBytes < n {
+		n = s.MaxBytes
+	}
+	return n
+}
+
+// ErrStorage is JetStream refusing a stream for want of storage it can reserve (its error 10047).
+var ErrStorage = errors.New("JetStream's file store cannot reserve the streams' sizes")
+
+// jsStorageExceeded is nats-server's JSStorageResourcesExceededErr ("insufficient storage
+// resources available"), which nats.go names no constant for
+const jsStorageExceeded jetstream.ErrorCode = 10047
+
+// storageErr wraps JetStream's 10047 with what the streams reserve and the settings that size
+// them; any other error as it is.
+func storageErr(err error, s StreamSettings, staged int) error {
+	var api *jetstream.APIError
+	if !errors.As(err, &api) || api.ErrorCode != jsStorageExceeded {
+		return err
+	}
+	return fmt.Errorf("%w: ANFS %s and %d staging stream(s) of %s (one per device) are more than it holds: "+
+		"raise ANFS_NATS_MAX_FILE (nats.local.env), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env): %v",
+		ErrStorage, size(s.MaxBytes), staged, size(s.StagingBytes()), err)
+}
+
+func size(b int64) string {
+	switch {
+	case b >= 1<<30 && b%(1<<30) == 0:
+		return fmt.Sprintf("%dGiB", b>>30)
+	case b >= 1<<20 && b%(1<<20) == 0:
+		return fmt.Sprintf("%dMiB", b>>20)
+	case b >= 1<<10 && b%(1<<10) == 0:
+		return fmt.Sprintf("%dKiB", b>>10)
+	}
+	return fmt.Sprintf("%dB", b)
+}
 
 // StagingStream is the hub's stream that sources one device's ANFS (anfs-u8krt): it has no
 // subjects of its own, and ANFS sources it locally, filtered to the device's spaces. A device
@@ -291,14 +345,14 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 			Retention:   jetstream.LimitsPolicy,
 			Discard:     jetstream.DiscardOld,
 			MaxAge:      age,
-			MaxBytes:    s.MaxBytes,
+			MaxBytes:    s.StagingBytes(),
 			Duplicates:  age,
 			MaxMsgSize:  int32(MaxMsgSize),
 			Replicas:    max(s.Replicas, 1),
 			Sources:     []*jetstream.StreamSource{StagingSource(d, s.SourceSpaces[d])},
 		}
 		if _, err := b.js.CreateOrUpdateStream(ctx, st); err != nil {
-			return fmt.Errorf("stream %s: %w", st.Name, err)
+			return fmt.Errorf("stream %s: %w", st.Name, storageErr(err, s, len(staged)+1))
 		}
 		staged[st.Name] = true
 	}
@@ -316,7 +370,7 @@ func (b *Bus) EnsureStream(ctx context.Context, s StreamSettings) error {
 		Sources:    SourcesOf(s.Sources, s.SourceSpaces),
 	}
 	if _, err := b.js.CreateOrUpdateStream(ctx, cfg); err != nil {
-		return fmt.Errorf("stream %s: %w", Stream, err)
+		return fmt.Errorf("stream %s: %w", Stream, storageErr(err, s, len(staged)))
 	}
 	// a staging stream whose device is no longer sourced (its join revoked)
 	all := b.js.StreamNames(ctx)
