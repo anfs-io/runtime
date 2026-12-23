@@ -141,8 +141,9 @@ func TestOutcomeClosed(t *testing.T) {
 	for i, c := range []struct {
 		answer, outcome, detail, call string
 	}{
-		{"VERDICT: already-fixed: kernel " + head[:7] + " fixed it", "closed", "closed r-1 (anfs/kernel " + head[:7] + ")",
-			"bug close r-1 --reason already-fixed: kernel " + head[:7] + " fixed it --commit " + head + " --source anfs/kernel"},
+		// the full sha: a short one can be all digits, which CommitOf takes for a number, not a commit
+		{"VERDICT: already-fixed: kernel " + head + " fixed it", "closed", "closed r-1 (anfs/kernel " + head[:7] + ")",
+			"bug close r-1 --reason already-fixed: kernel " + head + " fixed it --commit " + head + " --source anfs/kernel"},
 		{"VERDICT: not-a-bug: as designed", "closed", "closed r-1", "bug close r-1 --reason not-a-bug: as designed"},
 		{"VERDICT: already-fixed: by deadbee0", "inbox", "already-fixed, but closing r-1 failed: commit deadbee0 is not on the main of a source of the job (kernel)", ""},
 	} {

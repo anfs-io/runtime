@@ -157,6 +157,23 @@ func (r *rig) waitRun(id, state, step string) *supervise.Record {
 	}
 }
 
+// the approval once anfsd has settled it: settle is written last, after the run's state
+// (perform.go, finishDone), so a test that waited for the run reads it here, not at once
+func (r *rig) settled(id string) *Approval {
+	r.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		a, err := r.l.Store.Load(id)
+		if err == nil && a.Settled != "" {
+			return a
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatalf("approval %s: never settled\nlog:\n%s", id, r.logs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // the run's approval of a step (the newest)
 func (r *rig) approval(run, step string) *Approval {
 	r.t.Helper()
@@ -294,12 +311,12 @@ func TestMergeThenInstall(t *testing.T) {
 	if calls := r.f.Calls("anfs"); strings.Contains(strings.Join(calls, "\n"), "bug close") {
 		t.Errorf("closed after the merge: %v", calls)
 	}
-	if mm, _ := r.l.Store.Load(m.ID); mm.NextID != i.ID || mm.Settled == "" || mm.Repos[0].Result != base[:7]+".."+head[:7] {
+	if mm := r.settled(m.ID); mm.NextID != i.ID || mm.Settled == "" || mm.Repos[0].Result != base[:7]+".."+head[:7] {
 		t.Errorf("the merge's outcome: next %q settled %q %+v", mm.NextID, mm.Settled, mm.Repos)
 	}
 	r.answer(i, "approve", false)
 	done := r.waitRun(rc.ID, supervise.Completed, "")
-	if ii, _ := r.l.Store.Load(i.ID); ii.Closed != "closed r-1" || ii.Settled == "" || ii.NextID != "" {
+	if ii := r.settled(i.ID); ii.Closed != "closed r-1" || ii.Settled == "" || ii.NextID != "" {
 		t.Errorf("the install's outcome: closed %q settled %q next %q", ii.Closed, ii.Settled, ii.NextID)
 	}
 	if strings.Join(done.Landed, ",") != "merge,install" || len(done.Approvals) != 2 {
@@ -344,7 +361,7 @@ func TestAutoAndSkippedInstall(t *testing.T) {
 	}
 	ev := r.evs("step", "via", "actor", "landed", "skipped")
 	has(t, ev, "approval.given actor=anfsd step=merge via=auto", "run.completed actor=anfsd landed=merge skipped=install")
-	if m := r.approval(rc.ID, "merge"); strings.Join(m.Skipped, "|") != "install: skipped (the merge changes no installed package)" || m.Settled == "" || m.Closed != "closed r-1" {
+	if m := r.settled(r.approval(rc.ID, "merge").ID); strings.Join(m.Skipped, "|") != "install: skipped (the merge changes no installed package)" || m.Settled == "" || m.Closed != "closed r-1" {
 		t.Errorf("skipped %q settled %q closed %q", m.Skipped, m.Settled, m.Closed)
 	}
 	hasNo(t, ev, "run.auth-required")
@@ -416,7 +433,7 @@ func TestRefused(t *testing.T) {
 		t.Error("the job went")
 	}
 	has(t, r.evs("actor", "reason", "by"), "approval.refused actor=shell:person reason=not this way", "run.canceled actor=anfsd by=shell:person reason=refused")
-	if a := r.approval(rc.ID, "merge"); a.Settled == "" {
+	if a := r.settled(r.approval(rc.ID, "merge").ID); a.Settled == "" {
 		t.Error("refused, not settled")
 	}
 }
@@ -808,7 +825,7 @@ func TestRequestManual(t *testing.T) {
 		t.Errorf("push without a remote: %v", err)
 	}
 	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=machine step=merge", "approval.done actor=anfsd scope=machine step=merge")
-	if b, _ := r.l.Store.Load(a.ID); b.Settled == "" {
+	if b := r.settled(a.ID); b.Settled == "" {
 		t.Error("not settled")
 	}
 	// made from a space (the requester's): its events in that space, the space's path on them
