@@ -21,7 +21,9 @@ import (
 
 // fakeAgm is agm as anfsd sees it: status --json prints $ANFS_FAKE_DIR/status.json; __exec
 // records its start and environment and then does what $ANFS_FAKE_DIR/mode says: run (until
-// SIGTERM), exit (exit 3 at once) or spend (a spend line, then run)
+// SIGTERM), exit (exit 3 at once), spend (a spend line, then run) or child (a child in its
+// session that ignores TERM, then run). It ends by itself when the test process
+// ($ANFS_FAKE_DIR/testpid) is gone, so a killed or crashed test run leaves nothing running
 const fakeAgm = `#!/bin/sh
 f="$ANFS_FAKE_DIR"
 case "$1" in
@@ -35,9 +37,12 @@ echo "started $2"
 case "$(cat "$f/mode" 2>/dev/null)" in
 exit) exit 3 ;;
 spend) printf '{"time":"%s","usd":0.75}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$AGM_AGENT_DIR/spend.jsonl" ;;
+child) (trap '' TERM; t="$(cat "$f/testpid")"; while kill -0 "$t" 2>/dev/null; do sleep 0.1; done) &
+  echo $! > "$f/child" ;;
 esac
 trap 'echo stopped; exit 0' TERM
-while :; do sleep 0.05; done
+t="$(cat "$f/testpid")"
+while kill -0 "$t" 2>/dev/null; do sleep 0.1; done
 `
 
 type rig struct {
@@ -67,6 +72,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, fake: filepath.Join(base, "fake"), dir: filepath.Join(base, "state", "agents"), events: filepath.Join(base, "events")}
 	os.MkdirAll(r.fake, 0o700)
 	os.WriteFile(filepath.Join(r.fake, "agm"), []byte(fakeAgm), 0o755)
+	os.WriteFile(filepath.Join(r.fake, "testpid"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	r.status(`[{"agent":"anfs/coordinator","status":"not started","space":"anfs","space_id":"abcde23456","role":"coordinator","definition":"anfs/coordinator","session":"interactive","harness":"claude","budget_usd":"","dir":"x"}]`)
 	r.m = r.manager()
 	t.Cleanup(r.kill)
@@ -106,17 +112,29 @@ func (r *rig) start() {
 	r.m.Start(r.ctx)
 }
 
-// the end of a test: anfsd stops, and the agents it left are killed
+// the end of a test: anfsd stops, and every agent it started (each the leader of its session) is
+// killed with its group; one still there after is the test's failure
 func (r *rig) kill() {
 	if r.stop != nil {
 		r.stop()
 		r.m.Wait()
 	}
+	var pids []int
 	for _, l := range r.starts() {
 		if _, pid, ok := strings.Cut(l, " "); ok {
-			if n, err := strconv.Atoi(pid); err == nil {
+			if n, err := strconv.Atoi(pid); err == nil && n > 1 {
+				pids = append(pids, n)
 				syscall.Kill(-n, syscall.SIGKILL)
 			}
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for _, n := range pids {
+		for syscall.Kill(-n, 0) == nil && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if syscall.Kill(-n, 0) == nil {
+			r.t.Errorf("the agent's session %d still runs after the test", n)
 		}
 	}
 }
@@ -176,9 +194,13 @@ func (r *rig) marker(name string) {
 
 func (r *rig) unmark(name string) { os.Remove(filepath.Join(r.agentDir(), name)) }
 
+// starts is each start's line, "<space>/<role> <pid>"
 func (r *rig) starts() []string {
 	b, _ := os.ReadFile(filepath.Join(r.fake, "starts"))
-	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(b)), "\n", "\x00"))
+	if s := strings.TrimSpace(string(b)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
 }
 
 func (r *rig) startsN() int {
@@ -509,7 +531,7 @@ func TestScope(t *testing.T) {
 	for r.startsN() == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if got := r.starts(); len(got) != 2 || got[1] != strconv.Itoa(st.Pid) {
+	if got := r.starts(); len(got) != 1 || got[0] != "anfs/coordinator "+strconv.Itoa(st.Pid) {
 		t.Errorf("starts %q, pid %d", got, st.Pid)
 	}
 	b, _ := os.ReadFile(filepath.Join(r.fake, "systemd-run.args"))
@@ -522,4 +544,29 @@ func TestScope(t *testing.T) {
 	if n := ScopeName(Agent{SpaceID: "abcde23456", Role: "coordinator"}, time.Unix(1766448000, 0)); n != "anfs-agent-abcde23456-coordinator-1766448000.scope" {
 		t.Error(n)
 	}
+}
+
+// A child of the agent's that outlives TERM (it ignores it) ends with its session: the group is
+// killed when the agent ended, not left to run on
+func TestDownKillsTheSession(t *testing.T) {
+	r := newRig(t)
+	r.mode("child")
+	r.marker("up")
+	r.start()
+	st := r.until(StateRunning, func(s State) bool { return s.Pid > 0 })
+	var child int
+	deadline := time.Now().Add(5 * time.Second)
+	for child == 0 && time.Now().Before(deadline) {
+		b, _ := os.ReadFile(filepath.Join(r.fake, "child"))
+		child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		time.Sleep(20 * time.Millisecond)
+	}
+	if child == 0 || gone(child) {
+		t.Fatalf("no child (%d)", child)
+	}
+	r.unmark("up")
+	r.marker("down")
+	r.until(StateDown)
+	r.waitGone(st.Pid)
+	r.waitGone(child)
 }

@@ -120,7 +120,7 @@ and on a tick (`ANFSD_AGENTS_TICK`, 10s) holds it to: `ANFSD_AGENTS=off` and the
 `agm resume`); its `budget_usd` over the last 24 h of `spend.jsonl`, and the daily ceiling, which
 counts that spend with the runs' (`budget`). One that ends starts again after a backoff (2 s,
 doubling, at most a minute); five ends in ten minutes leave it `crashed` until `agm up` again.
-Stopping is SIGTERM to its session, SIGKILL after 10 s. anfsd stopping leaves the agents running:
+Stopping is SIGTERM to its session, SIGKILL after 10 s; once the agent has ended, by a stop or by itself, what is left of its session (a child that outlived TERM) is killed with the group. anfsd stopping leaves the agents running:
 its next start adopts each whose pid still runs and started when `state.json` says. On Linux each
 agent starts in a transient scope of its own (`systemd-run --user --scope`,
 `anfs-agent-<space id>-<role>-<epoch>.scope`, when the user's manager runs), outside

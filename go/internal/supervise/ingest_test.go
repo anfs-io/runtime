@@ -237,7 +237,7 @@ func TestRunSpoolAdopted(t *testing.T) {
 	r.f.Touch("script", `f="$ANFS_EVENT_SPOOL/`+sid+`/`+month()+`.jsonl"
 mkdir -p "${f%/*}"
 sed -n 1p "$FAKE_CTL/lines" >> "$f"
-while [ ! -f "$FAKE_CTL/go" ]; do sleep 0.1; done
+while [ ! -f "$FAKE_CTL/go" ] && [ -d "$FAKE_CTL" ]; do sleep 0.1; done  # ends when the test's temp directory goes
 sed -n 2p "$FAKE_CTL/lines" >> "$f"`)
 	r.f.Touch("lines", spoolLine(sid, 1, "a.b", `"actor":"x"`)+"\n"+spoolLine(sid, 2, "a.c", `"actor":"x"`)+"\n")
 	r.f.Mode("script")

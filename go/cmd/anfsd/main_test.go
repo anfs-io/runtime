@@ -321,17 +321,34 @@ func TestRunSupervisesAgents(t *testing.T) {
 c="$(dirname "$HOME")/ctl"
 case "$1" in
 status) cat "$c/agm.json"; exit 0 ;;
-__exec) echo "$$ $2 $ANFS_ACTOR" >> "$c/agm-starts"; trap 'exit 0' TERM; while :; do sleep 0.1; done ;;
+__exec) echo "$$ $2 $ANFS_ACTOR" >> "$c/agm-starts"; trap 'exit 0' TERM; t="$(cat "$c/testpid")"; while kill -0 "$t" 2>/dev/null; do sleep 0.1; done ;;
 esac
 exit 64
 `), 0o755)
 	d := filepath.Join(h, ".local/state/anfsd/agents/abcde23456/coordinator")
 	os.MkdirAll(d, 0o700)
 	os.WriteFile(filepath.Join(d, "up"), []byte("up 2026-12-23T00:00:00Z by shell:t\n"), 0o600)
-	var pids []int
+	// the fake ends when the test process is gone; every agent started is killed with its session
+	// at the end, and one still there fails the test
+	os.WriteFile(filepath.Join(f.Ctl, "testpid"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	t.Cleanup(func() {
+		b, _ := os.ReadFile(filepath.Join(ctl, "agm-starts"))
+		var pids []int
+		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			var p int
+			if fmt.Sscan(l, &p); p > 1 {
+				pids = append(pids, p)
+				syscall.Kill(-p, syscall.SIGKILL)
+			}
+		}
+		deadline := time.Now().Add(3 * time.Second)
 		for _, p := range pids {
-			syscall.Kill(-p, syscall.SIGKILL)
+			for syscall.Kill(-p, 0) == nil && time.Now().Before(deadline) {
+				time.Sleep(20 * time.Millisecond)
+			}
+			if syscall.Kill(-p, 0) == nil {
+				t.Errorf("the agent's session %d still runs after the test", p)
+			}
 		}
 	})
 	state := func() string { b, _ := os.ReadFile(filepath.Join(d, "state.json")); return string(b) }
@@ -373,7 +390,6 @@ exit 64
 	var pid int
 	var spec, actor string
 	fmt.Sscan(string(b), &pid, &spec, &actor)
-	pids = append(pids, pid)
 	if spec != "anfs/coordinator" || actor != "agent:coordinator" || syscall.Kill(pid, 0) != nil {
 		t.Fatalf("started %q", b)
 	}
@@ -397,7 +413,6 @@ exit 64
 	b = starts(2)
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	fmt.Sscan(lines[len(lines)-1], &pid)
-	pids = append(pids, pid)
 	cmd.Process.Signal(syscall.SIGTERM)
 	cmd.Wait()
 	if syscall.Kill(pid, 0) != nil {

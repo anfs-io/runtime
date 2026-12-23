@@ -327,6 +327,7 @@ func (m *Manager) step() {
 	// adopted processes of agents no longer listed are still watched until they end
 	for k, p := range m.procs {
 		if _, ok := m.agents[k]; !ok && m.ended(p) {
+			reap(p)
 			delete(m.procs, k)
 		}
 	}
@@ -360,6 +361,7 @@ func (m *Manager) stepOne(k string, a Agent) {
 	if p := m.procs[k]; p != nil && m.ended(p) {
 		delete(m.procs, k)
 		if !p.stopping {
+			reap(p)
 			m.ends(k, a, st, p, now)
 		}
 	}
@@ -649,14 +651,27 @@ func (m *Manager) stop(k string) bool {
 		defer t.Stop()
 		select {
 		case <-p.done:
+			// its session's other processes (a child that outlived TERM) end with it
+			reap(p)
 		case <-t.C:
 			if p.adopted && !alive(p) {
+				reap(p)
 				return
 			}
 			_ = syscall.Kill(-p.pid, syscall.SIGKILL)
 		}
 	}()
 	return true
+}
+
+// reap kills what is left of an ended agent's session (its process group, the agent's pid: setsid
+// made it the leader): a child that outlived it would otherwise run on, reparented to init. While
+// a process is in that group the kernel gives its id to no new process, so the group is the
+// agent's own
+func reap(p *proc) {
+	if syscall.Kill(-p.pid, 0) == nil {
+		_ = syscall.Kill(-p.pid, syscall.SIGKILL)
+	}
 }
 
 // ended says whether p has ended (its Wait returned; adopted: its pid gone or another's)
