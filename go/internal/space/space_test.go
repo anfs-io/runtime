@@ -198,27 +198,27 @@ func TestMissingPrograms(t *testing.T) {
 	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "agy is not on") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
-	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
-	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs anfs work") || !strings.Contains(r.Reason, "ppm install anfs/anfs") {
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "agm"))
+	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs agm work") || !strings.Contains(r.Reason, "ppm install anfs/agm") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// both missing: both said
-	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "anfs-work", "claude"))
-	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "anfs work") {
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: {name: j, repos: [core]}}`, env(t, "agm", "claude"))
+	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "agm work") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// wrong in itself: invalid, whatever this machine has
-	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, job: {name: j, repos: [core]}}`, env(t, "agm"))
 	if r.Status != StatusInvalid || !strings.Contains(r.Reason, "prompt") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// disabled: disabled, the missing program a warning
-	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, enabled: false, job: {name: j, repos: [core]}}`, env(t, "anfs-work"))
-	if r.Status != StatusDisabled || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "unavailable here: job: needs anfs work") {
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, enabled: false, job: {name: j, repos: [core]}}`, env(t, "agm"))
+	if r.Status != StatusDisabled || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "unavailable here: job: needs agm work") {
 		t.Errorf("%s %v", r.Status, r.Warnings)
 	}
-	// job: none needs no anfs work
-	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: none}`, env(t, "anfs-work"))
+	// job: none needs no agm work
+	r = rule(t, "", `{name: r, on: {type: report.created}, as: m, prompt: x, job: none}`, env(t, "agm"))
 	if r.Status != StatusOK || r.Job != nil {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}

@@ -407,7 +407,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		job := "none (the space's directory, read-only)"
 		if row.Job != "" {
-			job = "anfs work new " + row.Job + " " + strings.Join(row.Repos, " ")
+			job = "agm work new " + row.Job + " " + strings.Join(row.Repos, " ")
 		}
 		fmt.Fprintf(stdout, "  job:     %s\n  cwd:     %s\n  env:     %s\n  passes:  %s (of anfsd's environment; nothing else)\n  command: %s\n",
 			job, row.Cwd, strings.Join(row.Env, " "), strings.Join(row.Passed, " "), shellJoin(row.Argv))
@@ -431,7 +431,7 @@ var planWrites = sync.OnceValue(func() []string {
 })
 
 // fillPlan: the job, the cwd, the harness's command line as the supervisor would build it (the
-// job's directory as anfs work names it; the prompt cut)
+// job's directory as agm work names it; the prompt cut)
 func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string) {
 	r := dec.Record
 	row.Job, row.Repos, row.Prompt = r.Job, append([]string{}, r.Repos...), dec.Prompt

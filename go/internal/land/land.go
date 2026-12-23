@@ -60,6 +60,8 @@ type Lander struct {
 	// Summary is the inbox's summary.json (agents/06b), poked after each Process (a dismissal
 	// renames a file and saves no record); nil: none
 	Summary *Summary
+	// Agm is the agm program (agm work path: a job a session worked in by hand); "" is agm on PATH
+	Agm string
 
 	mu   sync.Mutex
 	wake chan struct{}
@@ -524,7 +526,11 @@ func (l *Lander) next(a *Approval) {
 func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath string) (*Approval, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	o, err := l.out(time.Minute, "", "anfs", "work", "path", job)
+	agm := l.Agm
+	if agm == "" {
+		agm = "agm"
+	}
+	o, err := l.out(time.Minute, "", agm, "work", "path", job)
 	if err != nil {
 		return nil, fmt.Errorf("no job %s: %v", job, err)
 	}

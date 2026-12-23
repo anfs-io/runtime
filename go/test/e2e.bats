@@ -3,7 +3,7 @@
 # dir, with the users anfs/nats renders, anfsd built from this tree, and a temp HOME holding a
 # spool of fixture lines. Every line is in the stream ANFS once; kill -9 anfsd, append, restart:
 # still once each. A dispatch rule (02b) with the fake harness (internal/testfake: never a real
-# one) and a fake wsm and anfs on PATH: one report.created line in the spool is a run, its
+# one) and a fake wsm, anfs and agm on PATH: one report.created line in the spool is a run, its
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.machine.anfs.container.started. A run's own events (02d): the fake harness emits into
@@ -210,9 +210,9 @@ ids() {
   mkdir -p "$bin" "$sp/prompts" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
-  printf '#!/bin/sh\nexec anfs work "$@"\n' > "$bin/anfs-work"
+  ln -s "$fakes/fake-agm" "$bin/agm"
   printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
-  chmod +x "$bin/anfs-work" "$bin/wsm"
+  chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
 id: abcde23456
 agents:
@@ -249,7 +249,7 @@ YML
   [[ "$output" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]]
   # the fake harness ran in the job with its actor; the commit counted
   grep -q '^ANFS_AS=anfs-dev/maintainer$' "$BATS_TEST_TMPDIR"/log/claude.*/env
-  grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/anfs.log"
+  grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/agm.log"
   run nats stream get ANFS --last-for anfs.abcde23456.anfs.run.completed --json
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
   # the trigger's trace context reached the run (anfs-f03d)

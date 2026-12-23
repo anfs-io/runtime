@@ -164,7 +164,7 @@ func TestInboxRequest(t *testing.T) {
 	g(src, "init", "-q", "-b", "main")
 	g(src, "commit", "-q", "--allow-empty", "-m", "first")
 	f.Origin("kernel", src)
-	if out, err := exec.Command(f.Anfs, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
+	if out, err := exec.Command(f.Agm, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	g(filepath.Join(f.Work, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")

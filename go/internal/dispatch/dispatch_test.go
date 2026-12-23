@@ -321,11 +321,11 @@ func TestDecideDry(t *testing.T) {
 	}
 }
 
-// a rule this machine lacks a program for (anfs work here) is unavailable: not loaded, counted and
+// a rule this machine lacks a program for (agm, for a job:, here) is unavailable: not loaded, counted and
 // logged apart from invalid ones, and anfsd match still says what it would do (anfs-f03d)
 func TestUnavailableRule(t *testing.T) {
 	f := testfake.New(t)
-	os.Remove(filepath.Join(f.Bin, "anfs-work"))
+	os.Remove(filepath.Join(f.Bin, "agm"))
 	dir := t.TempDir()
 	sp := space.Parse([]byte(spaceYML), "anfs-dev", dir, space.Env{Home: f.Home, LookPath: f.LookPath})
 	sup := &supervise.Supervisor{Store: supervise.Store{Dir: filepath.Join(dir, "runs")}, MaxRuns: 2}
@@ -337,7 +337,7 @@ func TestUnavailableRule(t *testing.T) {
 		Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
 	d.Reload(context.Background())
 	all := strings.Join(logs, "\n")
-	if !strings.Contains(all, "rule anfs-dev/fix-core-report unavailable here, not loaded: job: needs anfs work") || !strings.Contains(all, " unavailable, ") {
+	if !strings.Contains(all, "rule anfs-dev/fix-core-report unavailable here, not loaded: job: needs agm work") || !strings.Contains(all, " unavailable, ") {
 		t.Errorf("%s", all)
 	}
 	for _, ru := range d.Rules() {

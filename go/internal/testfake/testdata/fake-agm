@@ -1,0 +1,40 @@
+#!/bin/sh
+# A fake agm for anfsd's tests: agm work path|new|env over $FAKE_WORK/<job> (new makes each repo a
+# git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
+# holds an origin's path, a worktree of that origin on a new branch <job> from main, and the job's
+# .job.yml as agm work writes it). Every call is a line in $FAKE_LOG/agm.log, its environment
+# $FAKE_LOG/agm.env; anything else is 64.
+# FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
+export FAKE_LOG FAKE_CTL FAKE_WORK
+printf '%s\n' "$*" >> "$FAKE_LOG/agm.log"
+env > "$FAKE_LOG/agm.env"
+case "$1 $2" in
+  "work path")
+    [ -d "$FAKE_WORK/$3" ] || { echo "agm work: no job $3" >&2; exit 1; }
+    echo "$FAKE_WORK/$3" ;;
+  "work new")
+    j=$3; shift 3
+    [ ! -e "$FAKE_WORK/$j" ] || { echo "agm work: job '$j' exists" >&2; exit 73; }
+    for r in "$@"; do
+      if [ -f "$FAKE_CTL/origins/$r" ]; then
+        o=$(cat "$FAKE_CTL/origins/$r")
+        mkdir -p "$FAKE_WORK/$j"
+        [ -f "$FAKE_WORK/$j/.job.yml" ] || printf 'branch: %s\nnumber: 7\nrepos:\n' "$j" > "$FAKE_WORK/$j/.job.yml"
+        git -C "$o" worktree add -q -b "$j" "$FAKE_WORK/$j/$r" main || exit 1
+        printf '  - {name: %s, origin: "%s", base: %s, main: main}\n' "$r" "$o" "$(git -C "$o" rev-parse main)" >> "$FAKE_WORK/$j/.job.yml"
+        continue
+      fi
+      git init -q -b main "$FAKE_WORK/$j/$r" &&
+        git -C "$FAKE_WORK/$j/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first &&
+        git -C "$FAKE_WORK/$j/$r" checkout -q -b "$j" || exit 1
+    done ;;
+  "work env")
+    [ -d "$FAKE_WORK/$3" ] || { echo "agm work: no job $3" >&2; exit 1; }
+    echo "unset ANFS_WORK ANFS_WORK_SAID"
+    echo "export ANFS_WORK_JOB=$3"
+    echo "export ANFS_WORK_NUMBER=7"
+    echo "export TMPDIR=$FAKE_WORK/$3/.tmp"
+    echo 'export ROUNDTRIP_SRC_ROOT=/a\ path' ;;
+  *) echo "agm: unknown command '$*' (the fake)" >&2; exit 64 ;;
+esac

@@ -42,7 +42,7 @@ type Param struct {
 type Method struct {
 	Name    string
 	Bin     string   // the executable of the tool's first word
-	Tool    string   // that word (anfs for anfs work's methods): the command's first word in an error
+	Tool    string   // that word (agm for agm work's methods): the command's first word in an error
 	Prefix  []string // the tool's other words (work), before the command's
 	Command []string // the command's words as declared (test-notify)
 	Grant   string   // read, write or terminal
@@ -66,7 +66,7 @@ type Table struct {
 
 // Command is one method as a command line says it, and the grant it needs.
 type Command struct {
-	Line    string // ppm install, anfs work new
+	Line    string // ppm install, agm work new
 	Grant   string // read, write or terminal
 	WriteIf string // the option that makes a read a write (logs follow)
 }

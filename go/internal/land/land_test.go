@@ -93,7 +93,7 @@ func newRig(t *testing.T) *rig {
 	r := &rig{t: t, f: f, root: root, events: filepath.Join(root, "events"), sources: filepath.Join(root, "sources"), logs: &logbuf{}, job: "fix-r-1"}
 	env := append(f.Env(), "GIT_CONFIG_GLOBAL=/dev/null")
 	r.sup = &supervise.Supervisor{Store: supervise.Store{Dir: filepath.Join(root, "runs")}, Events: r.events, MaxRuns: 2,
-		Anfs: f.Anfs, Grace: 300 * time.Millisecond, Check: 100 * time.Millisecond, Env: env, Logf: r.logs.logf}
+		Anfs: f.Anfs, Agm: f.Agm, Grace: 300 * time.Millisecond, Check: 100 * time.Millisecond, Env: env, Logf: r.logs.logf}
 	r.l = &Lander{Store: Store{Dir: filepath.Join(root, "approvals")}, PolicyDir: filepath.Join(root, "policy"), Events: r.events,
 		Runs: r.sup, RunStore: r.sup.Store, Env: env, Sources: r.sources, PpmInstalled: filepath.Join(root, "ppm", "installed"), Logf: r.logs.logf}
 	r.sup.Lander = r.l
@@ -614,7 +614,7 @@ func TestRestartMidStep(t *testing.T) {
 			}
 			// a new anfsd
 			r2 := &rig{t: t, f: r.f, root: r.root, events: r.events, sources: r.sources, logs: r.logs, job: r.job}
-			r2.sup = &supervise.Supervisor{Store: r.sup.Store, Events: r.events, MaxRuns: 2, Anfs: r.f.Anfs, Env: r.sup.Env, Logf: r.logs.logf}
+			r2.sup = &supervise.Supervisor{Store: r.sup.Store, Events: r.events, MaxRuns: 2, Anfs: r.f.Anfs, Agm: r.f.Agm, Env: r.sup.Env, Logf: r.logs.logf}
 			l := r.l
 			r2.l = &Lander{Store: l.Store, PolicyDir: l.PolicyDir, Events: l.Events, Runs: r2.sup, RunStore: l.RunStore, Env: l.Env,
 				Sources: l.Sources, PpmInstalled: l.PpmInstalled, Logf: l.Logf}
@@ -776,7 +776,7 @@ func TestRequestManual(t *testing.T) {
 	}
 	// a job with a commit, made by the fake anfs
 	r.f.Setenv(t)
-	if out, err := exec.Command(r.f.Anfs, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
+	if out, err := exec.Command(r.f.Agm, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
 	wt := filepath.Join(r.f.Work, "hand-1", "kernel")

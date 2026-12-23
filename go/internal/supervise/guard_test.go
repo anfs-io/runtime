@@ -277,14 +277,14 @@ func TestSpendFileAndTools(t *testing.T) {
 		t.Errorf("at start %+v", s)
 	}
 	rc := rec("r", "m", "claude", "")
-	rc.BudgetUSD, rc.Tools = 1, []string{"Read", "Bash(anfs work run:*)"}
+	rc.BudgetUSD, rc.Tools = 1, []string{"Read", "Bash(agm work run:*)"}
 	r.submit(rc)
 	r.waitState(rc.ID, Completed, 10*time.Second)
 	if s := read(); s.DayUSD != 0.25 || s.ReservedUSD != 0 || s.CeilingUSD != 5 {
 		t.Errorf("after the run %+v", s)
 	}
 	a := strings.Join(r.f.Starts()[0].Argv, " ")
-	if !strings.Contains(a, " --tools Read,Bash --allowedTools Bash(anfs work run:*) ") || strings.Contains(a, "dontAsk") {
+	if !strings.Contains(a, " --tools Read,Bash --allowedTools Bash(agm work run:*) ") || strings.Contains(a, "dontAsk") {
 		t.Errorf("argv %s", a)
 	}
 }

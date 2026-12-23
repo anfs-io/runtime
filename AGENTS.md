@@ -34,7 +34,7 @@ go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events m
                              (a note appended to the prompt; RedispatchNow: anfsd's own, at once);
                              a space's dispatcher: none
 go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per role and host,
-                             start (anfs work new/env, setsid, a wrapper that keeps the exit status),
+                             start (agm work new/env, setsid, a wrapper that keeps the exit status),
                              timeout, cancel marker, adoption after a restart, run.* events; the
                              run's environment (env.go: the allow-list); its spool (ingest.go); held
                              runs and their rate timers (hold.go); verify: and the hand-over to the
@@ -81,8 +81,8 @@ go/internal/podman           podman events -> container.*, pod.* in the machine 
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
                              config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
-                             pi, agy), anfs (work, with origins as worktrees; report __sink, close,
-                             new, note, status),
+                             pi, agy), anfs (report __sink, close, new, note, status), agm (work:
+                             path, new, env, with origins as worktrees),
                              wsm, podman (away, or recorded lines), ppm (install recorded)
 go/test/e2e.bats             the real nats-server and the built anfsd in a temp HOME
 .github/workflows            ci.yml (push, PR), release.yml (v* tags)
@@ -122,9 +122,9 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   the spec's schema over its examples).
 - **An answer is never an event.** The lander acts on `answer.json` only (made by `anfsd inbox
   answer`, outside any run), never on an `approval.*` line it reads; every `approval.*` event is
-  written by anfsd. Tests land in temp git repositories with the fake `ppm` and `anfs`; never a
+  written by anfsd. Tests land in temp git repositories with the fake `ppm`, `anfs` and `agm`; never a
   real source, remote or install.
-- **Never a real harness in a test.** Every agent CLI, `anfs` and `wsm` a test runs is
+- **Never a real harness in a test.** Every agent CLI, `anfs`, `agm` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does
   the same. A harness's flags are checked against `--help` only, by hand.
 - **Never a real notification in a test**: the notify sink runs `anfs notify`, and the `anfs` a

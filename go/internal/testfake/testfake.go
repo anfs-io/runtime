@@ -1,6 +1,7 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
-// anfs work, anfs report __sink, close, new, note and status), a fake wsm that prints a fixed
+// anfs report __sink, close, new, note and status), a fake agm (testdata/fake-agm: agm work
+// path, new and env, a rule's job:), a fake wsm that prints a fixed
 // `wsm ls --json`, and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
 // fake ppm (testdata/fake-ppm: install recorded, failing when told), a fake systemd-run and
@@ -23,8 +24,9 @@ import (
 
 // Fakes is one test's set.
 type Fakes struct {
-	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, anfs-work, wsm, podman, ppm, notify, systemd-run, systemctl
+	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, agm, wsm, podman, ppm, notify, systemd-run, systemctl
 	Anfs string // the fake anfs
+	Agm  string // the fake agm (a script of its own in Bin: a test may write another over it)
 	Log  string // what the fakes record ($FAKE_LOG)
 	Ctl  string // what they are told ($FAKE_CTL)
 	Work string // the jobs ($FAKE_WORK)
@@ -60,7 +62,8 @@ func New(t testing.TB) *Fakes {
 	os.Symlink(filepath.Join(Dir(), "fake-systemctl"), filepath.Join(f.Bin, "systemctl"))
 	f.Anfs = filepath.Join(f.Bin, "anfs")
 	os.Symlink(filepath.Join(Dir(), "fake-anfs"), f.Anfs)
-	os.WriteFile(filepath.Join(f.Bin, "anfs-work"), []byte("#!/bin/sh\nexec anfs work \"$@\"\n"), 0o755)
+	f.Agm = filepath.Join(f.Bin, "agm")
+	os.WriteFile(f.Agm, []byte("#!/bin/sh\nexec '"+filepath.Join(Dir(), "fake-agm")+"' \"$@\"\n"), 0o755)
 	f.Wsm("[]")
 	return f
 }
@@ -172,6 +175,9 @@ func (f *Fakes) Starts() []Started {
 	}
 	return out
 }
+
+// AgmCalls are the fake agm's calls, one per line.
+func (f *Fakes) AgmCalls() []string { return f.Calls("agm") }
 
 // AnfsCalls are the fake anfs's calls, one per line.
 func (f *Fakes) AnfsCalls() []string {

@@ -370,7 +370,7 @@ func (p *Runner) execute(ctx context.Context, c Conf, req request, dir string, r
 		return fail("scratch: " + err.Error())
 	}
 	defer os.RemoveAll(scratch)
-	tree := filepath.Join(scratch, filepath.Base(c.Source)) // named for its label, as anfs work names a worktree
+	tree := filepath.Join(scratch, filepath.Base(c.Source)) // named for its label, as agm work names a worktree
 	origin := filepath.Join(p.Sources, c.Source)
 	for _, argv := range [][]string{
 		{"git", "clone", "-q", "--shared", "--no-checkout", origin, tree},

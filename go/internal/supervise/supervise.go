@@ -38,7 +38,8 @@ type Supervisor struct {
 	Store   Store
 	Events  string // the spool: run.* go there like every event
 	MaxRuns int    // host-wide (ANFSD_MAX_RUNS)
-	Anfs    string // the anfs program (anfs work new|path|env)
+	Anfs    string // the anfs program (anfs __rpctable: the write methods)
+	Agm     string // the agm program (agm work new|path|env: a rule's job:)
 	Grace   time.Duration
 	Check   time.Duration // the adopted runs' check
 	// RetryDelay is the wait before a retry (attempt 1, 2): 30 s, then 2 min
@@ -146,6 +147,9 @@ func (s *Supervisor) Open() error {
 	}
 	if s.Anfs == "" {
 		s.Anfs = "anfs"
+	}
+	if s.Agm == "" {
+		s.Agm = "agm"
 	}
 	if s.RetryDelay == nil {
 		s.RetryDelay = func(a int) time.Duration {
@@ -753,7 +757,7 @@ func (s *Supervisor) killLater(pgid int) {
 	time.AfterFunc(s.Grace, func() { syscall.Kill(-pgid, syscall.SIGKILL) })
 }
 
-// prepare: the job (made by anfs work new, or this run's own from an earlier try), its variables
+// prepare: the job (made by agm work new, or this run's own from an earlier try), its variables
 // and directory; with job: none the space's directory and a TMPDIR in the run's directory. The
 // environment starts from the allow-list (runEnv), and git is told to ask nobody.
 func (s *Supervisor) prepare(r *Record) (env []string, cwd, tmp, reason string, err error) {
@@ -765,29 +769,29 @@ func (s *Supervisor) prepare(r *Record) (env []string, cwd, tmp, reason string, 
 		}
 		return gitNoCredentials(append(env, "TMPDIR="+tmp)), r.SpaceDir, tmp, "", nil
 	}
-	path, rc, _ := s.anfs("work", "path", r.Job)
+	path, rc, _ := s.agm("work", "path", r.Job)
 	if rc == 0 && !r.JobMade {
-		return nil, "", "", "job", fmt.Errorf("a job %s exists that this run did not make (anfs work list)", r.Job)
+		return nil, "", "", "job", fmt.Errorf("a job %s exists that this run did not make (agm work list)", r.Job)
 	}
 	if rc != 0 {
-		_, rc, msg := s.anfs(append([]string{"work", "new", r.Job}, r.Repos...)...)
+		_, rc, msg := s.agm(append([]string{"work", "new", r.Job}, r.Repos...)...)
 		if rc != 0 {
-			return nil, "", "", "job", fmt.Errorf("anfs work new %s %s: %s", r.Job, strings.Join(r.Repos, " "), msg)
+			return nil, "", "", "job", fmt.Errorf("agm work new %s %s: %s", r.Job, strings.Join(r.Repos, " "), msg)
 		}
 		r.JobMade = true
 		s.save(r)
-		if path, rc, msg = s.anfs("work", "path", r.Job); rc != 0 {
-			return nil, "", "", "job", fmt.Errorf("anfs work path %s: %s", r.Job, msg)
+		if path, rc, msg = s.agm("work", "path", r.Job); rc != 0 {
+			return nil, "", "", "job", fmt.Errorf("agm work path %s: %s", r.Job, msg)
 		}
 	}
 	cwd = strings.TrimSpace(path)
-	out, rc, msg := s.anfs("work", "env", r.Job)
+	out, rc, msg := s.agm("work", "env", r.Job)
 	if rc != 0 {
-		return nil, "", "", "job", fmt.Errorf("anfs work env %s: %s", r.Job, msg)
+		return nil, "", "", "job", fmt.Errorf("agm work env %s: %s", r.Job, msg)
 	}
 	vars, err := ParseEnv(out)
 	if err != nil {
-		return nil, "", "", "job", fmt.Errorf("anfs work env %s: %v", r.Job, err)
+		return nil, "", "", "job", fmt.Errorf("agm work env %s: %v", r.Job, err)
 	}
 	for k, v := range vars {
 		env = setEnv(env, k, v)
@@ -805,11 +809,11 @@ func (s *Supervisor) prepare(r *Record) (env []string, cwd, tmp, reason string, 
 	return gitNoCredentials(env), cwd, tmp, "", nil
 }
 
-// anfs runs the anfs program: its stdout, exit status, and stderr's last line
-func (s *Supervisor) anfs(args ...string) (string, int, string) {
+// agm runs the agm program: its stdout, exit status, and stderr's last line
+func (s *Supervisor) agm(args ...string) (string, int, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	c := exec.CommandContext(ctx, s.Anfs, args...)
+	c := exec.CommandContext(ctx, s.Agm, args...)
 	c.Env = append(gitNoCredentials(runEnv(s.Env, "")), "ANFS_EVENT_LOG=off")
 	c.Stdin = nil
 	var out, errb bytes.Buffer
@@ -833,7 +837,7 @@ func (s *Supervisor) anfs(args ...string) (string, int, string) {
 	return out.String(), rc, msg
 }
 
-// ParseEnv reads `anfs work env`'s lines: `unset ...` and `export NAME=VALUE`, the value as bash's
+// ParseEnv reads `agm work env`'s lines: `unset ...` and `export NAME=VALUE`, the value as bash's
 // printf %q writes it (backslash escapes, or $'...').
 func ParseEnv(out string) (map[string]string, error) {
 	vars := map[string]string{}
@@ -1179,7 +1183,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	fmt.Fprintf(&b, "You are %s, started by anfsd's dispatch (rule %s in space %s, run %s), with nobody watching.\n\n", r.Address, r.Rule, r.Space, r.ID)
 	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT):\n\n%s\n\n", eventLine)
 	if r.Job != "" {
-		fmt.Fprintf(&b, "Your job is %s (anfs work job %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))
+		fmt.Fprintf(&b, "Your job is %s (agm work job %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))
 	} else {
 		fmt.Fprintf(&b, "You have no job: you work in the space's directory %s, read-only.\n\n", cwd)
 	}

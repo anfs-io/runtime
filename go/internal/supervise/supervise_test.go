@@ -60,7 +60,7 @@ func newRig(t *testing.T, maxRuns int) *rig {
 
 func (r *rig) newSup(dir string, maxRuns int) *Supervisor {
 	return &Supervisor{
-		Store: Store{Dir: dir}, Events: r.events, MaxRuns: maxRuns, Anfs: r.f.Anfs,
+		Store: Store{Dir: dir}, Events: r.events, MaxRuns: maxRuns, Anfs: r.f.Anfs, Agm: r.f.Agm,
 		Grace: 500 * time.Millisecond, Check: 100 * time.Millisecond,
 		RetryDelay: func(int) time.Duration { return 50 * time.Millisecond },
 		Env:        r.f.Env(), Logf: r.logs.logf,
@@ -148,10 +148,10 @@ func TestLifecycleWithJob(t *testing.T) {
 	rc := rec("fix-core-report", "maintainer", "claude", "fix-r-1", "core", "stack")
 	r.submit(rc)
 	done := r.waitState(rc.ID, Completed, 10*time.Second)
-	// anfs work new with the rendered name and the repos; path and env read
-	calls := strings.Join(r.f.AnfsCalls(), "\n")
+	// agm work new with the rendered name and the repos; path and env read
+	calls := strings.Join(r.f.AgmCalls(), "\n")
 	if !strings.Contains(calls, "work new fix-r-1 core stack") || !strings.Contains(calls, "work env fix-r-1") {
-		t.Errorf("anfs calls:\n%s", calls)
+		t.Errorf("agm calls:\n%s", calls)
 	}
 	starts := r.f.Starts()
 	if len(starts) != 1 || starts[0].Name != "claude" {
@@ -236,8 +236,8 @@ func TestJobNoneAndHarnesses(t *testing.T) {
 			t.Errorf("%s TMPDIR %s", s.Name, s.Env["TMPDIR"])
 		}
 	}
-	if calls := r.f.AnfsCalls(); len(calls) != 0 {
-		t.Errorf("job: none called anfs: %v", calls)
+	if calls := r.f.AgmCalls(); len(calls) != 0 {
+		t.Errorf("job: none called agm: %v", calls)
 	}
 	// the denials are the method table's writes (the fake's), the forwarders' too; its reads are not
 	cfg := names["opencode"].Env["OPENCODE_CONFIG_CONTENT"]
@@ -283,13 +283,13 @@ func TestRetryReusesTheJob(t *testing.T) {
 		t.Errorf("attempt %d", done.Attempt)
 	}
 	n := 0
-	for _, c := range r.f.AnfsCalls() {
+	for _, c := range r.f.AgmCalls() {
 		if strings.HasPrefix(c, "work new") {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Errorf("work new %d times: %v", n, r.f.AnfsCalls())
+		t.Errorf("work new %d times: %v", n, r.f.AgmCalls())
 	}
 	got := strings.Join(r.events_("reason", "retry"), "\n")
 	if got != "run.submitted\nrun.working\nrun.failed reason=exit retry=1 of 1\nrun.working\nrun.completed" {
@@ -308,7 +308,7 @@ func TestForeignJobFails(t *testing.T) {
 	if done.Reason != "job" || !strings.Contains(done.Detail, "exists that this run did not make") || len(r.f.Starts()) != 0 {
 		t.Errorf("%+v", done)
 	}
-	// anfs work new failing is a job failure too
+	// agm work new failing is a job failure too
 	r.f.Touch("x", "")
 	rc2 := rec("fix", "maintainer", "claude", "bad", "core")
 	os.WriteFile(filepath.Join(r.f.Work, "bad"), []byte("a file in the way"), 0o644)
@@ -606,7 +606,7 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_AS": true, "ANFS_RUN": true, "ANFS_EVENT": true,
 		"ANFS_EVENT_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
 		"GIT_CONFIG_VALUE_0": true, "GIT_CONFIG_KEY_1": true, "GIT_CONFIG_VALUE_1": true,
-		// set by the shell the wrapper and the fake run in, or by the job (anfs work env)
+		// set by the shell the wrapper and the fake run in, or by the job (agm work env)
 		"PWD": true, "SHLVL": true, "OLDPWD": true, "_": true,
 		"ANFS_WORK_JOB": true, "ANFS_WORK_NUMBER": true, "ROUNDTRIP_SRC_ROOT": true,
 		// the harness's own
@@ -648,8 +648,8 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 			t.Errorf("a credential came back: %s", b)
 		}
 	}
-	// anfsd's own anfs calls get the same list
-	if b, err := os.ReadFile(filepath.Join(r.f.Log, "anfs.env")); err == nil {
+	// anfsd's own agm calls (the job's) get the same list
+	if b, err := os.ReadFile(filepath.Join(r.f.Log, "agm.env")); err == nil {
 		for _, bad := range []string{"SSH_AUTH_SOCK", "GH_TOKEN", "ANFSD_MAX_RUNS", "ANTHROPIC_API_KEY"} {
 			if strings.Contains(string(b), bad+"=") {
 				t.Errorf("anfs got %s", bad)

@@ -40,7 +40,7 @@ dispatch:
     prompt_file: prompts/report-created.md
     timeout: 2h
     land: [merge, install]
-    verify: [anfs, work, run, "{{job}}", core, --, packages/anfs/tests/all]
+    verify: [agm, work, run, "{{job}}", core, --, packages/anfs/tests/all]
   - name: off
     enabled: false
     on: {type: report.created}
@@ -88,7 +88,7 @@ func TestRulesCommand(t *testing.T) {
 		t.Errorf("%+v", rows)
 	}
 	// 04: land:, verify: as written, the file's approvals: (all person: it has none)
-	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "anfs work run {{job}} core -- packages/anfs/tests/all" ||
+	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "agm work run {{job}} core -- packages/anfs/tests/all" ||
 		rows[0].Approvals != "merge=person,install=person,push=person" || rows[0].ApprovalsError != "" || len(rows[1].Land) != 0 {
 		t.Errorf("%+v", rows[0])
 	}
@@ -132,10 +132,10 @@ func TestMatchCommand(t *testing.T) {
 	for _, want := range []string{
 		"event: report.created r-20261023-9 in anfs-dev by shell",
 		"anfs-dev/fix-core-report (ok): submit",
-		"job:     anfs work new fix-r-20261023-9 core",
+		"job:     agm work new fix-r-20261023-9 core",
 		"command: claude -p --output-format stream-json --verbose --permission-mode manual --permission-prompts none --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config --tools Read,Grep,Glob --add-dir ",
 		"--max-budget-usd 2",
-		"  verify:  anfs work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
+		"  verify:  agm work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
 		"  land:    merge, install (each an approval: anfs inbox)",
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",

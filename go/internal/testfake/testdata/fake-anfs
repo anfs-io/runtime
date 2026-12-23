@@ -1,9 +1,6 @@
 #!/bin/sh
-# A fake anfs for anfsd's tests: anfs work path|new|env over $FAKE_WORK/<job> (new makes each repo
-# a git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
-# holds an origin's path, a worktree of that origin on a new branch <job> from main, and the
-# job's .job.yml as anfs work writes it), anfs report __sink (the event on stdin kept in
-# $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
+# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs report __sink (the event
+# on stdin kept in $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
 # and anfs report close (failing while $FAKE_CTL/close-fail exists); anfs report new (the body on
 # stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
 # body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
@@ -21,7 +18,7 @@ if [ "$1" = __rpctable ]; then
  {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
  {"name":"anfs.report.close","x-anfs-tool":"anfs","x-anfs-command":"report close","x-anfs-grant":"write","params":[]},
  {"name":"anfs.report.show","x-anfs-tool":"anfs","x-anfs-command":"report show","x-anfs-grant":"read","params":[]},
- {"name":"anfs.work.run","x-anfs-tool":"anfs work","x-anfs-command":"run","x-anfs-grant":"write","params":[]},
+ {"name":"agm.work.run","x-anfs-tool":"agm","x-anfs-command":"work run","x-anfs-grant":"write","params":[]},
  {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]}]},
  "bins":{},"aliases":{"package":"ppm"},"watch":[]}
 JSON
@@ -30,32 +27,6 @@ fi
 printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
 env > "$FAKE_LOG/anfs.env"
 case "$1 $2" in
-  "work path")
-    [ -d "$FAKE_WORK/$3" ] || { echo "anfs work: no job $3" >&2; exit 1; }
-    echo "$FAKE_WORK/$3" ;;
-  "work new")
-    j=$3; shift 3
-    [ ! -e "$FAKE_WORK/$j" ] || { echo "anfs work: job '$j' exists" >&2; exit 73; }
-    for r in "$@"; do
-      if [ -f "$FAKE_CTL/origins/$r" ]; then
-        o=$(cat "$FAKE_CTL/origins/$r")
-        mkdir -p "$FAKE_WORK/$j"
-        [ -f "$FAKE_WORK/$j/.job.yml" ] || printf 'branch: %s\nnumber: 7\nrepos:\n' "$j" > "$FAKE_WORK/$j/.job.yml"
-        git -C "$o" worktree add -q -b "$j" "$FAKE_WORK/$j/$r" main || exit 1
-        printf '  - {name: %s, origin: "%s", base: %s, main: main}\n' "$r" "$o" "$(git -C "$o" rev-parse main)" >> "$FAKE_WORK/$j/.job.yml"
-        continue
-      fi
-      git init -q -b main "$FAKE_WORK/$j/$r" &&
-        git -C "$FAKE_WORK/$j/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first &&
-        git -C "$FAKE_WORK/$j/$r" checkout -q -b "$j" || exit 1
-    done ;;
-  "work env")
-    [ -d "$FAKE_WORK/$3" ] || { echo "anfs work: no job $3" >&2; exit 1; }
-    echo "unset ANFS_WORK ANFS_WORK_SAID"
-    echo "export ANFS_WORK_JOB=$3"
-    echo "export ANFS_WORK_NUMBER=7"
-    echo "export TMPDIR=$FAKE_WORK/$3/.tmp"
-    echo 'export ROUNDTRIP_SRC_ROOT=/a\ path' ;;
   "report __sink")
     cat > "$FAKE_LOG/sink.$$"
     if [ -f "$FAKE_CTL/sink-fail" ]; then

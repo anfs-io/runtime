@@ -127,7 +127,7 @@ type On struct {
 	Space   string            `json:"space,omitempty"` // a space spec; empty: the rule's own space
 }
 
-// Job is the anfs work job a run gets; nil is job: none (the space's directory, read-only).
+// Job is the agm work job a run gets; nil is job: none (the space's directory, read-only).
 type Job struct {
 	Name  string   `json:"name"`
 	Repos []string `json:"repos"`
@@ -765,8 +765,8 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 		if err := checkTemplate(j.Name, "job.name", false); err != nil {
 			return err
 		}
-		if err := env.lookPath("anfs-work"); err != nil {
-			r.missing = append(r.missing, "job: needs anfs work (anfs-work, from the package anfs/anfs), not on anfsd's PATH: ppm install anfs/anfs, or job: none")
+		if err := env.lookPath("agm"); err != nil {
+			r.missing = append(r.missing, "job: needs agm work (agm, from the package anfs/agm), not on anfsd's PATH: ppm install anfs/agm, or job: none")
 		}
 		r.Job = &j
 	}

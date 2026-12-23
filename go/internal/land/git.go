@@ -98,7 +98,7 @@ func (l *Lander) isAncestor(origin, a, b string) bool {
 	return err == nil
 }
 
-// jobRepo is one repo of a job's .job.yml (anfs work)
+// jobRepo is one repo of a job's .job.yml (agm work)
 type jobRepo struct {
 	Name   string `yaml:"name"`
 	Origin string `yaml:"origin"`
@@ -106,7 +106,7 @@ type jobRepo struct {
 	Main   string `yaml:"main"`
 }
 
-// readJob: the job directory's .job.yml (anfs work writes it: each repo's origin and main)
+// readJob: the job directory's .job.yml (agm work writes it: each repo's origin and main)
 func readJob(dir string) (map[string]jobRepo, error) {
 	b, err := os.ReadFile(filepath.Join(dir, ".job.yml"))
 	if err != nil {

@@ -19,10 +19,10 @@ func spec(h string) Spec {
 		Write: []string{"/work/fix-r-1", "/tmp/anfs-work-501-3", "/notes/anfs"},
 		Read:  []string{"/spaces/anfs-dev", "/home/u/.local/share/anfs/sources"},
 		Spool: "/state/runs/r1/events", Home: "/home/u", Secrets: Secrets("/home/u", ""),
-		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(anfs work run:*)"},
+		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(agm work run:*)"},
 		DisallowedTools: []string{"WebFetch"},
 		Writes: []string{"anfs organization remove", "anfs package install", "anfs report close", "anfs source add",
-			"anfs source set", "anfs work run", "anfs work run x", "dsm new", "ppm install"},
+			"anfs source set", "agm work run", "agm work run x", "dsm new", "ppm install"},
 	}
 }
 
@@ -39,7 +39,7 @@ func TestDenied(t *testing.T) {
 	s.Tools = []string{"Bash", "Bash(dsm:*)", "Bash(anfs source)", "Bash(ppm ins:*)"}
 	got = strings.Join(Denied(s), "; ")
 	if strings.Contains(got, "dsm new") || strings.Contains(got, "anfs source add") || !strings.Contains(got, "ppm install") ||
-		!strings.Contains(got, "anfs work run") {
+		!strings.Contains(got, "agm work run") {
 		t.Errorf("opened: %s", got)
 	}
 	// no writes known: Never alone
@@ -165,7 +165,7 @@ func TestClaudeSettings(t *testing.T) {
 	}
 	if !has(p.Allow, "Read(//spaces/anfs-dev/**)") || !has(p.Allow, "Edit(//notes/anfs/**)") ||
 		!has(p.Allow, "Write(//work/fix-r-1/**)") || has(p.Allow, "Edit(//spaces/anfs-dev/**)") || has(p.Allow, "Bash") ||
-		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(anfs work run:*)") {
+		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(agm work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
 	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs rpc:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)", "Bash(anfs package install:*)"} {
@@ -173,8 +173,8 @@ func TestClaudeSettings(t *testing.T) {
 			t.Errorf("deny lacks %s", d)
 		}
 	}
-	// what the rule opens by name is not denied (Bash(anfs work run:*))
-	if has(p.Deny, "Bash(anfs work run:*)") {
+	// what the rule opens by name is not denied (Bash(agm work run:*))
+	if has(p.Deny, "Bash(agm work run:*)") {
 		t.Errorf("deny has what the rule opens: %v", p.Deny)
 	}
 	if !cfg.Sandbox.Enabled || !cfg.Sandbox.FailIfUnavailable || cfg.Sandbox.AllowUnsandboxedCommands ||
@@ -230,7 +230,7 @@ func TestClaudeTools(t *testing.T) {
 	for _, want := range []string{
 		" --permission-mode manual --permission-prompts none ",
 		" --tools Read,Grep,Glob,Edit,Write,Bash ",
-		" --allowedTools Bash(git commit:*) Bash(anfs work run:*) --disallowedTools WebFetch ",
+		" --allowedTools Bash(git commit:*) Bash(agm work run:*) --disallowedTools WebFetch ",
 	} {
 		if !strings.Contains(a, want) {
 			t.Errorf("no %q in %s", want, a)

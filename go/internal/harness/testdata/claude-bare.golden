@@ -16,7 +16,7 @@ none
 Read,Grep,Glob,Edit,Write,Bash
 --allowedTools
 Bash(git commit:*)
-Bash(anfs work run:*)
+Bash(agm work run:*)
 --disallowedTools
 WebFetch
 --bare
@@ -58,7 +58,7 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Edit(//work/fix-r-1/**)",
       "Write(//work/fix-r-1/**)",
       "Bash(git commit:*)",
-      "Bash(anfs work run:*)"
+      "Bash(agm work run:*)"
     ],
     "deny": [
       "Bash(git push)",

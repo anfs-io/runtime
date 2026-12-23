@@ -82,7 +82,7 @@ type Settings struct {
 	RunUnits   string
 	// The long-running agents (agm up; internal/resident): ANFSD_AGENTS (on; off: none starts, and
 	// those running stop), the supervision's tick (ANFSD_AGENTS_TICK, 10s) and the agm program
-	// (ANFSD_AGM, agm)
+	// (ANFSD_AGM, agm), which a rule's job: runs too (agm work new|path|env)
 	Agents     bool
 	AgentsTick time.Duration
 	Agm        string

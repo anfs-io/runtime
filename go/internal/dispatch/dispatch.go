@@ -366,7 +366,7 @@ func whyNot(r *space.Rule, ev cloudevent.Event, spacePath string) string {
 	return ""
 }
 
-// a job name anfs work takes: a branch name with no /, not main
+// a job name agm work takes: a branch name with no /, not main
 func validJob(n string) bool {
 	if n == "" || n == "main" || n == "master" || strings.HasPrefix(n, "-") || strings.HasSuffix(n, "-") && strings.Trim(n, "-") == "" {
 		return false

@@ -33,7 +33,7 @@ an event, a map or a bare type, and `wake: <role>`; the old `dispatch:` and its 
 a warning, while a space has no `rules:`; a rule with `notify: person` and no `wake:` is a
 notification, below) are read
 by one parser here, matched against the stream through the durable consumer `anfsd-dispatch`, and
-each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `anfs work`
+each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
@@ -100,7 +100,7 @@ its role's `budget_usd` is rejected `budget`, a run that starts gets the rest as
 working runs' allowances plus the next run's stays under it, else runs wait; anfsd writes the
 count to `~/.local/state/anfsd/dispatch.json` (`day_usd`, `reserved_usd`, `ceiling_usd`, `at`) for
 `anfs bus status`. A rule this machine lacks
-a program for (its harness, `anfs work`) is `unavailable`, not `invalid`. The trigger's
+a program for (its harness, `agm` for a `job:`) is `unavailable`, not `invalid`. The trigger's
 `traceparent`/`tracestate` reach the run as `TRACEPARENT`/`TRACESTATE`. With
 `ANFSD_RUN_UNITS=systemd` (Linux) each run is a transient unit, `systemd-run --user --wait
 --unit=anfs-run-<run id>.service` (`supervise/units.go`): one cgroup killed as a whole by a timeout
@@ -267,7 +267,7 @@ anfsd version
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `anfs work new|path|env`, `anfs report __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs report new|status|note` for it, and to
+--json`, `agm work new|path|env` (`ANFSD_AGM`), `anfs report __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs report new|status|note` for it, and to
 land `git`, `ppm install` and `anfs report close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

@@ -7,6 +7,15 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **A rule's `job:` runs agm** (anfs-x11ls: `anfs work` is `agm work`, jobs being agents' work):
+  the supervisor runs `agm work path|new|env` (`Supervisor.Agm`, `ANFSD_AGM`, default `agm`), as
+  does `anfsd inbox ask` (`agm work path`; `Lander.Agm`); a rule with a `job:` is `unavailable`
+  when `agm` is not on anfsd's PATH (`job: needs agm work ... ppm install anfs/agm`), no longer
+  when `anfs-work` is not. The run's footer says `agm work job <job>`; `anfsd match` says `job:
+  agm work new ...`. Needs the kernel's anfs/agm with `agm work` (anfs/anfsd depends on it); the
+  kernel's `anfs work` is gone. Tests: `internal/testfake`'s `fake-agm` (the jobs; `fake-anfs`
+  no longer has them).
+
 - **A run's denials are derived from the commands' grants** (anfs-x11ls): `harness.Denied` was a
   hand list (`anfs install`, `ppm install`, `agm`, ...) that a rename could slip past. It is now
   `harness.Never` (`git push`, `gh`, `sudo`, `launchctl`, `systemctl`, `anfs rpc`) and every
