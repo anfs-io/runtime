@@ -231,6 +231,15 @@ is one event, at most 20 a second. Podman away (not installed, the podman machin
 child is started again after 5, 10, 30, then every 60 s, with `podman.connected` and
 `podman.disconnected` around each connection; nothing polls. `ANFSD_PODMAN=off` turns it off.
 
+And **the session watch** (anfs-k61py): one child, `agm session watch` (`ANFSD_AGM`), the
+lifecycle of agm's sessions on herdr-core's `anfs` core: a queued `agm send` goes in at the
+recipient's idle, the idle, waiting and stop hooks run, and what a session left running is ended
+when it ends (a bare `hc kill` too). Started with anfsd, again at once after a run of a minute or
+more, else after 5, 10, 30, then every 60 s; one a machine (agm refuses a second watch, 75, and
+anfsd tries later); a stopped core is waited for, never started. Its process group ends with
+anfsd. `session-watch.json` is its state for `anfs bus status`, `session-watch.log` its output.
+`ANFSD_WATCH=off` turns it off.
+
 And, when `ANFSD_HOOKS_PORT` is set (off by default), **the webhook receiver** (anfs-mszto):
 this machine's own services post their alerts to `http://127.0.0.1:<port>/hooks/<source>/<token>`
 (a container reaches it at `host.containers.internal`), and each becomes an event in the machine
@@ -266,8 +275,8 @@ anfsd version
 
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `agm work new|path|env` (`ANFSD_AGM`), `anfs bug __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs bug new|status|note` for it, and to
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
+--json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), `anfs bug __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs bug new|status|note` for it, and to
 land `git`, `ppm install` and `anfs bug close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

@@ -78,6 +78,9 @@ go/internal/podman           podman events -> container.*, pod.* in the machine 
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
                              (testdata/events.jsonl: recorded on a Mac, podman 6.1.1)
+go/internal/sessionwatch     agm session watch kept running (ANFSD_WATCH): restarted at once after a
+                             minute's run, else after 5, 10, 30, 60 s; 75 (another watch) is a backoff;
+                             its group ends with anfsd; session-watch.json, session-watch.log
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
                              config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,

@@ -3,10 +3,16 @@
 # git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
 # holds an origin's path, a worktree of that origin on a new branch <job> from main, and the job's
 # .job.yml as agm work writes it). Every call is a line in $FAKE_LOG/agm.log, its environment
-# $FAKE_LOG/agm.env; anything else is 64.
+# $FAKE_LOG/agm.env; agm session watch sleeps; anything else is 64.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
+# agm session watch (anfsd keeps one running, ANFSD_WATCH): runs until anfsd ends it; not logged,
+# so the other calls' lines and environment are the tests' own
+if [ "$1 $2" = "session watch" ]; then
+  [ -z "${FAKE_LOG:-}" ] || : >> "$FAKE_LOG/watch.started"
+  exec sleep 3600
+fi
 printf '%s\n' "$*" >> "$FAKE_LOG/agm.log"
 env > "$FAKE_LOG/agm.env"
 case "$1 $2" in

@@ -89,6 +89,9 @@ type Settings struct {
 	// Schedule is ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
 	// meta.schedule, internal/schedule (anfs-qn379)
 	Schedule bool
+	// Watch is ANFSD_WATCH (on; off: anfsd runs no agm session watch): internal/sessionwatch,
+	// agm's sessions' lifecycle on this machine (anfs-k61py)
+	Watch bool
 }
 
 // Nats is how anfsd connects: the URL from anfs/nats's port file, the anfsd user and its password.
@@ -193,6 +196,7 @@ func Defaults() Settings {
 		RPC:            true,
 		RPCMax:         16,
 		Schedule:       true,
+		Watch:          true,
 	}
 }
 
@@ -462,6 +466,13 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		s.Schedule = false
 	default:
 		return s, fmt.Errorf("ANFSD_SCHEDULE=%s: on or off", v)
+	}
+	switch v := vals["ANFSD_WATCH"]; v {
+	case "", "on":
+	case "off":
+		s.Watch = false
+	default:
+		return s, fmt.Errorf("ANFSD_WATCH=%s: on or off", v)
 	}
 	switch v := vals["ANFSD_PODMAN"]; v {
 	case "", "on":

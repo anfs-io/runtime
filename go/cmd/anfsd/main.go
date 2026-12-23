@@ -57,6 +57,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/resident"
 	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/anfs-io/runtime/go/internal/schedule"
+	"github.com/anfs-io/runtime/go/internal/sessionwatch"
 	"github.com/anfs-io/runtime/go/internal/shipper"
 	"github.com/anfs-io/runtime/go/internal/sink"
 	"github.com/anfs-io/runtime/go/internal/space"
@@ -371,6 +372,16 @@ func daemon(logf func(string, ...any)) int {
 		}
 	} else {
 		logf("rpc: off (ANFSD_RPC=off)")
+	}
+	// agm's sessions' lifecycle (anfs-k61py; ANFSD_WATCH): agm session watch, kept running
+	sw := &sessionwatch.Watcher{Agm: cfg.Settings.Agm, StateFile: filepath.Join(cfg.Paths.State, "session-watch.json"),
+		Log: filepath.Join(cfg.Paths.State, "session-watch.log"), Logf: logf}
+	if cfg.Settings.Watch {
+		wg.Add(1)
+		go func() { defer wg.Done(); sw.Run(ctx) }()
+	} else {
+		logf("session watch: off (ANFSD_WATCH=off)")
+		sw.Off("ANFSD_WATCH=off")
 	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {

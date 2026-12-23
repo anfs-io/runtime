@@ -7,6 +7,14 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **anfsd keeps `agm session watch` running** (anfs-k61py; `internal/sessionwatch`): started with
+  anfsd, restarted when it ends (at once after a minute's run, else 5, 10, 30, 60 s), its process
+  group ended with anfsd; `session-watch.json` for `anfs bus status`'s `session watch` row,
+  `session-watch.log` its output; `ANFSD_WATCH=off` turns it off. So queued `agm send` messages,
+  the lifecycle hooks and the cleanup after a bare `hc kill` happen with no watch run by hand.
+  Needs anfs/agm 0.51.0-dev.11 (one watch a machine) and anfs/herdr 0.6.1 (a watch never starts
+  the core).
+
 - **`anfs report` is `anfs bug`** (anfs-x11ls): the report sink runs `anfs bug __sink`, the
   post-merge suite `anfs bug new|status|note`, landing `anfs bug close`; the agents' brief says
   `anfs bug close` is the person's. The events keep their type (`report.*`) and the reports their
