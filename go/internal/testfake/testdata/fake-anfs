@@ -1,6 +1,6 @@
 #!/bin/sh
 # A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs bug __sink (the event
-# on stdin kept in $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
+# on stdin kept in $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so)
 # and anfs bug close (failing while $FAKE_CTL/close-fail exists); anfs bug new (the body on
 # stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
 # body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
@@ -33,7 +33,7 @@ case "$1 $2" in
       n=$(ls "$FAKE_LOG" | grep -c '^sink\.')
       [ "$n" -gt "$(cat "$FAKE_CTL/sink-fail")" ] || { echo "render failed (as told)" >&2; exit 1; }
     fi
-    [ ! -f "$FAKE_CTL/sink-out" ] || cat "$FAKE_CTL/sink-out" ;;
+    ;;
   "bug close")
     [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs bug: close failed (as told)" >&2; exit 1; }
     echo "$3: fixed" ;;

@@ -7,6 +7,12 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The report sink only delivers** (anfs-zf3vi): it runs `anfs bug __sink --commit`, and the
+  kernel commits what it rendered through core's `commit.sh`, as cxm and rsm commit (its hooks
+  run; the message and trailers unchanged). `internal/sink/commit.go` is gone, with its pending
+  changes in memory: a refused commit is the command's exit 1, delivered again like a failed
+  render. Needs the kernel's `__sink --commit` (anfs/kernel, the same release).
+
 - **A hub takes 64 devices at the defaults, not one** (anfs-ytxbm): a staging stream
   (`ANFS_SRC_<device>`) is made at `ANFSD_STAGING_MAX_BYTES` (16MiB; never more than
   `ANFSD_STREAM_MAX_BYTES`), no longer at ANFS's 1GiB. JetStream reserves a stream's size when it

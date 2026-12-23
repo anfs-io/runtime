@@ -109,6 +109,10 @@ func TestRendersEachReportEvent(t *testing.T) {
 	if len(calls) != 2 || !strings.Contains(strings.Join(calls, "\n"), strings.TrimSpace(string(l1))) || !strings.Contains(strings.Join(calls, "\n"), strings.TrimSpace(string(l2))) {
 		t.Errorf("calls %v", calls)
 	}
+	// the kernel commits what it renders (anfs-zf3vi): anfsd asks it to, and commits nothing itself
+	if l, _ := os.ReadFile(filepath.Join(f.Log, "anfs.log")); strings.Count(string(l), "bug __sink --commit\n") != 2 {
+		t.Errorf("anfs calls:\n%s", l)
+	}
 	c, _ := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 	ci, _ := c.Info(ctx)
 	if ci.Config.FilterSubject != Filter || ci.Config.MaxAckPending != 1 || ci.Config.MaxDeliver != MaxDeliver {

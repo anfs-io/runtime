@@ -37,13 +37,12 @@ each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
-`anfs bug __sink`, which renders the report records into the report file, or, when that file is
+`anfs bug __sink --commit`, which renders the report records into the report file, or, when that file is
 in a docs store (anfs/dsm's format 2), each report as the store's item (`items/<id>-<slug>.md`, the kernel's
-`lib/anfs/report.sh`); when the render wrote it and it is tracked in a git work tree (an item
-__sink made is added first), anfsd commits that one path (`git commit --only --no-verify --
-<file>`, the repo's identity, a `Generated-By: anfsd report sink` trailer and, for an item,
-`Dsm-Item: <id>`, never pushed; skipped with one log line mid-rebase/merge/cherry-pick, on a
-detached HEAD or an `index.lock`, and then named in the next write's commit). A rule's `on.type` is
+`lib/anfs/report.sh`), and commits that one path itself through core's `commit.sh` (`Dsm-Item:`
+for an item, `Generated-By: anfsd report sink`, never pushed; anfs-zf3vi). anfsd only delivers:
+a failure, a render's or a refused commit's (mid-rebase or -merge, a detached HEAD), is delivered
+again, 5 tries in all, then logged and dropped. A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,

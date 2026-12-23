@@ -1,11 +1,12 @@
-// Package sink renders the report records where ANFS_REPORT_TO says: anfsd's durable consumer
-// anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs bug
-// __sink` (the kernel's plumbing) on stdin. The render is the kernel's, idempotent, under its own lock: into
-// a person's own file, the file as a view of the records; into a docs store (dsm's format 2), the
-// report as its item (items/<id>-<slug>.md). When it wrote something it says so on stdout, and
-// anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,
-// then logged and dropped (the record is still there; the next report.* of it renders it, and so
-// does `anfs bug new` or `close` while anfsd is down).
+// Package sink delivers the report events to the kernel: anfsd's durable consumer
+// anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs bug __sink
+// --commit` (the kernel's plumbing) on stdin. The render and its commit are the kernel's (anfsd
+// is the bus: it moves the event, the tool does the work; anfs-zf3vi): idempotent, under its own
+// lock, into a person's own file, the file as a view of the records, or into a docs store (dsm's
+// format 2), the report as its item (items/<id>-<slug>.md); what it wrote committed through
+// core's commit.sh. A failure (a render, or a commit refused) is delivered again, at most 5 times
+// in all, then logged and dropped (the record is still there; the next report.* of it renders it
+// and commits what is not committed, and so does `anfs bug new` or `close` while anfsd is down).
 //
 // Another host's events (spec 0.50.0's host extension) are acked, not rendered, but on a hub: there
 // they go to __sink too, which writes them into a docs store only (one host per bus writes into
@@ -19,7 +20,6 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
@@ -35,15 +35,13 @@ const Filter = "anfs.*.anfs.report.>"
 // MaxDeliver is how often an event is tried in all.
 const MaxDeliver = 5
 
-// Sink runs the render.
+// Sink delivers each event to the render.
 type Sink struct {
 	Anfs    string        // the anfs program
 	Timeout time.Duration // per event (1 min)
 	Logf    func(string, ...any)
 	// Delay is the wait before delivery n+1 after n failed (5 s, 30 s, 2 min, 5 min)
-	Delay      func(n int) time.Duration
-	Git        string        // the git program (commit.go)
-	GitTimeout time.Duration // per git call (30 s)
+	Delay func(n int) time.Duration
 	// Host is this host's name (config.Host): a report.* another host wrote (spec 0.50.0's host
 	// extension) is acked and not rendered: its record is on that host, and a report id is
 	// unique only per host and space. __sink is told it (ANFS_HOST), so both agree on what is
@@ -52,9 +50,6 @@ type Sink struct {
 	// Role is this host's part on the bus (link.env: alone, hub, leaf): on a hub another host's
 	// report.* goes to __sink too, which renders it into a docs store only
 	Role string
-
-	mu      sync.Mutex
-	pending map[string][]Change // per file: changes whose commit was skipped
 }
 
 // Config is the consumer's.
@@ -78,8 +73,9 @@ func (s *Sink) delay(n int) time.Duration {
 	return []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 5 * time.Minute, 5 * time.Minute}[min(max(n-1, 0), 4)]
 }
 
-// Render runs `anfs bug __sink` with the event's line on stdin: what it wrote, if anything.
-func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
+// Render runs `anfs bug __sink --commit` with the event's line on stdin: it renders the event and
+// commits what it wrote (its stdout, the line saying what, is the kernel's and not read here).
+func (s *Sink) Render(ctx context.Context, line []byte) error {
 	anfs := s.Anfs
 	if anfs == "" {
 		anfs = "anfs"
@@ -90,14 +86,14 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, to)
 	defer cancel()
-	c := exec.CommandContext(ctx, anfs, "bug", "__sink")
+	c := exec.CommandContext(ctx, anfs, "bug", "__sink", "--commit")
 	c.Stdin = bytes.NewReader(line)
 	c.Env = append(c.Environ(), "ANFS_EVENT_LOG=off")
 	if s.Host != "" {
 		c.Env = append(c.Env, "ANFS_HOST="+s.Host)
 	}
-	var out, errb bytes.Buffer
-	c.Stdout, c.Stderr = &out, &errb
+	var errb bytes.Buffer
+	c.Stderr = &errb
 	if err := c.Run(); err != nil {
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
@@ -105,26 +101,23 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return nil, fmt.Errorf("anfs bug __sink: exit %d: %s", ee.ExitCode(), msg)
+			return fmt.Errorf("anfs bug __sink: exit %d: %s", ee.ExitCode(), strings.ReplaceAll(msg, "\n", "; "))
 		}
-		return nil, fmt.Errorf("anfs bug __sink: %s", msg)
+		return fmt.Errorf("anfs bug __sink: %s", msg)
 	}
-	return ParseRendered(out.Bytes()), nil
+	return nil
 }
 
-// Handle is one message: rendered, acked, and what the render wrote committed (commit.go); a
-// failure delivered again after a delay, or after the last try logged and dropped.
+// Handle is one message: delivered to the render (which commits what it wrote), acked; a failure
+// delivered again after a delay, or after the last try logged and dropped.
 func (s *Sink) Handle(ctx context.Context, m jetstream.Msg) {
 	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) && s.Role != "hub" {
 		m.Ack()
 		return
 	}
-	cs, err := s.Render(ctx, m.Data())
+	err := s.Render(ctx, m.Data())
 	if err == nil {
 		m.Ack()
-		if len(cs) > 0 {
-			s.commitAll(ctx, cs)
-		}
 		return
 	}
 	n := uint64(1)
