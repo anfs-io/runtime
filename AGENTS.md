@@ -27,7 +27,8 @@ go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
 go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while; notify: person rules: notify.go), approvals: (top level only), post_merge: and a rule's land:,
                              verify: (the one parser: validation, templates, matching, filter
-                             subjects); Discover: the installed spaces (wsm ls --json)
+                             subjects); Discover: the installed spaces (wsm ls --json), their
+                             approvals: down the spaces (wsm policy ls --json: policies.go)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
                              loop, then rate and queue: held under overflow: delay, up to hold:), one
                              record per rule and event id; Decide (anfsd match); redispatch requests

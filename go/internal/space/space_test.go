@@ -1,6 +1,7 @@
 package space
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -454,6 +455,89 @@ EOF
 	}
 	if _, err := Discover(t.Context(), filepath.Join(bin, "nope"), env(t)); err == nil {
 		t.Error("no wsm: no error")
+	}
+}
+
+// anfs-30w1u: approvals: down the spaces, tightened only, from wsm policy ls (the kernel's one
+// cascade): a subspace under a root's person cannot loosen merge, inherits a step it leaves out,
+// keeps a step wsm names no row for; no space stating a step is person; an invalid own approvals:
+// stays all person; wsm failing leaves each space's own, said
+func TestApplyPolicies(t *testing.T) {
+	e := env(t)
+	root := Parse([]byte("id: rootroot22\napprovals: {merge: person, install: auto}\n"), "acme", "/acme", e)
+	sub := Parse([]byte("id: subsub2222\napprovals: {merge: auto, push: auto}\n"), "acme/team", "/acme/team", e)
+	deep := Parse([]byte("id: deepdeep22\n"), "acme/team/deep", "/acme/team/deep", e)
+	bad := Parse([]byte("id: badbad2222\napprovals: {merge: maybe}\n"), "acme/bad", "/acme/bad", e)
+	row := func(sp, step, v, from, declared string) PolicyRow {
+		return PolicyRow{Space: sp, Field: "approvals." + step, Value: v, From: from, Declared: declared}
+	}
+	rows := []PolicyRow{
+		row("acme", "merge", "person", "acme", "person"), row("acme", "install", "auto", "acme", "auto"), row("acme", "push", "", "", ""),
+		{Space: "acme", Field: "agents.hooks.before-edit.guard.level", Value: "block", From: "acme", Declared: "block"},
+		row("acme/team", "merge", "person", "acme", "auto"), row("acme/team", "install", "auto", "acme", ""), row("acme/team", "push", "auto", "acme/team", "auto"),
+		// deep: no row for push (not a policy there): its own (person, the default)
+		row("acme/team/deep", "merge", "person", "acme", ""), row("acme/team/deep", "install", "auto", "acme", ""),
+		row("acme/bad", "merge", "maybe", "acme/bad", "maybe"), row("acme/bad", "install", "auto", "acme", ""),
+	}
+	ApplyPolicies([]*Space{root, sub, deep, bad}, rows, nil)
+	for _, c := range []struct {
+		s    *Space
+		want string
+	}{
+		{root, "merge=person,install=auto,push=person"},
+		{sub, "merge=person,install=auto,push=auto"},
+		{deep, "merge=person,install=auto,push=person"},
+		{bad, "merge=person,install=person,push=person"},
+	} {
+		if got := c.s.Approvals.String(); got != c.want {
+			t.Errorf("%s: %s, wanted %s", c.s.Path, got, c.want)
+		}
+	}
+	if len(sub.Warnings) != 1 || sub.Warnings[0] != "approvals.merge: auto is looser than acme's person: not applied, person stands (a policy is tightened only; wsm policy ls)" {
+		t.Errorf("sub warnings %q", sub.Warnings)
+	}
+	if len(root.Warnings)+len(deep.Warnings) != 0 || bad.ApprovalsErr == nil {
+		t.Errorf("%q %q %v", root.Warnings, deep.Warnings, bad.ApprovalsErr)
+	}
+	// wsm could not say: each space's own, said
+	sub = Parse([]byte("id: subsub2222\napprovals: {merge: auto}\n"), "acme/team", "/acme/team", e)
+	ApplyPolicies([]*Space{sub}, nil, errors.New("wsm policy ls --json: unknown command"))
+	if sub.Approvals.String() != "merge=auto,install=person,push=person" || len(sub.Warnings) != 1 || !strings.Contains(sub.Warnings[0], "its own approvals: is read") {
+		t.Errorf("%s %q", sub.Approvals, sub.Warnings)
+	}
+}
+
+// Discover reads the steps in force from wsm policy ls: a subspace that states none inherits
+// the root's auto, and its own looser merge under the root's person is not applied
+func TestDiscoverPolicies(t *testing.T) {
+	dir := t.TempDir()
+	for p, y := range map[string]string{"acme": "id: rootroot22\napprovals: {merge: person, push: auto}\n",
+		"acme/team": "id: subsub2222\napprovals: {merge: auto}\n"} {
+		os.MkdirAll(filepath.Join(dir, p), 0o755)
+		os.WriteFile(filepath.Join(dir, p, "space.yml"), []byte(y), 0o644)
+	}
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "wsm"), []byte(`#!/bin/sh
+if [ "$1 $2" = "policy ls" ]; then cat <<EOF
+[{"space":"acme","field":"approvals.merge","value":"person","from":"acme","declared":"person","by":"anfsd","id":"rootroot22"},
+ {"space":"acme","field":"approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"rootroot22"},
+ {"space":"acme","field":"approvals.push","value":"auto","from":"acme","declared":"auto","by":"anfsd","id":"rootroot22"},
+ {"space":"acme/team","field":"approvals.merge","value":"person","from":"acme","declared":"auto","by":"anfsd","id":"subsub2222"},
+ {"space":"acme/team","field":"approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"subsub2222"},
+ {"space":"acme/team","field":"approvals.push","value":"auto","from":"acme","declared":"","by":"anfsd","id":"subsub2222"}]
+EOF
+exit 0; fi
+cat <<EOF
+[{"space":"acme","status":"ok","dir":"`+filepath.Join(dir, "acme")+`","id":"rootroot22"},
+ {"space":"acme/team","status":"ok","dir":"`+filepath.Join(dir, "acme/team")+`","id":"subsub2222"}]
+EOF
+`), 0o755)
+	spaces, err := Discover(t.Context(), filepath.Join(bin, "wsm"), env(t))
+	if err != nil || len(spaces) != 2 {
+		t.Fatalf("%v %+v", err, spaces)
+	}
+	if got := spaces[1].Approvals.String(); spaces[1].Path != "acme/team" || got != "merge=person,install=person,push=auto" || len(spaces[1].Warnings) != 1 {
+		t.Errorf("%s %s %q", spaces[1].Path, got, spaces[1].Warnings)
 	}
 }
 

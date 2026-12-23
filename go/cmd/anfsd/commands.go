@@ -120,7 +120,8 @@ type ruleRow struct {
 	Tools           []string `json:"tools"`
 	ToolsFrom       string   `json:"tools_from"`
 	DisallowedTools []string `json:"disallowed_tools"`
-	// the space's approvals: as the file says (not what is in force: anfs inbox, the policy)
+	// the space's approvals: as the files say, its own merged down the spaces above it (wsm policy
+	// ls; not what is in force: anfs inbox, the policy)
 	Approvals      string `json:"approvals"`
 	ApprovalsError string `json:"approvals_error"`
 	// the space's post_merge: (a source's suite after its main moves), and why it is invalid

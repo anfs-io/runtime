@@ -19,7 +19,8 @@ type Installed struct {
 }
 
 // Discover lists the installed spaces with an id (`wsm ls --json`: a tool reads another's list
-// with --json) and loads each one's space.yml. wsm is the program (wsm on PATH by default).
+// with --json) and loads each one's space.yml, its approvals: as the spaces above it merge them
+// (`wsm policy ls --json`, policies.go). wsm is the program (wsm on PATH by default).
 func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 	if wsm == "" {
 		wsm = "wsm"
@@ -54,6 +55,9 @@ func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 		}
 		spaces = append(spaces, s)
 	}
+	// approvals: down the spaces, tightened only (policies.go)
+	pol, perr := ReadPolicies(ctx, wsm)
+	ApplyPolicies(spaces, pol, perr)
 	return spaces, nil
 }
 

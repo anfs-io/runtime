@@ -216,7 +216,9 @@ type Space struct {
 	// Dispatcher is who acts on the space's rules: anfsd, or none (its rules are shown, off)
 	Dispatcher string
 	// Approvals is what approvals: says (04), every step set; ApprovalsErr why it is invalid, and
-	// then Approvals is all person. Not in force until the person accepts it (internal/land).
+	// then Approvals is all person. Discover merges it down the spaces above it, tightened only
+	// (policies.go: a step the space leaves out is its parent's). Not in force until the person
+	// accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
 	// NotifyRules are rules:'s notify: person entries, enabled and valid (notify.go): none by

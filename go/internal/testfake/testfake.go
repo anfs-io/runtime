@@ -71,7 +71,14 @@ func New(t testing.TB) *Fakes {
 // Wsm sets what the fake wsm prints for `wsm ls --json`.
 func (f *Fakes) Wsm(json string) {
 	os.WriteFile(filepath.Join(f.Ctl, "wsm.json"), []byte(json+"\n"), 0o644)
-	os.WriteFile(filepath.Join(f.Bin, "wsm"), []byte("#!/bin/sh\ncat \""+filepath.Join(f.Ctl, "wsm.json")+"\"\n"), 0o755)
+	// wsm policy ls: wsm-policy.json (WsmPolicies), else none
+	pol := filepath.Join(f.Ctl, "wsm-policy.json")
+	os.WriteFile(filepath.Join(f.Bin, "wsm"), []byte("#!/bin/sh\nif [ \"$1\" = policy ]; then cat \""+pol+"\" 2>/dev/null || echo '[]'; exit 0; fi\ncat \""+filepath.Join(f.Ctl, "wsm.json")+"\"\n"), 0o755)
+}
+
+// WsmPolicies is what the fake wsm's policy ls --json prints (none by default: each space's own).
+func (f *Fakes) WsmPolicies(json string) {
+	os.WriteFile(filepath.Join(f.Ctl, "wsm-policy.json"), []byte(json+"\n"), 0o644)
 }
 
 // Mode tells the fake harness what to do next (ok, exit N, sleep N, child, fail-once).
