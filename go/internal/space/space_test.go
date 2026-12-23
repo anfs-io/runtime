@@ -107,6 +107,22 @@ dispatch:
 	}
 }
 
+func TestHooksIsNoRole(t *testing.T) {
+	s := Parse([]byte(`id: abcde23456
+agents:
+  m: {harness: claude}
+  hooks: {start: {read: [CONTEXT.md]}, before-edit: {guard: block}}
+dispatch:
+  - {name: r, on: {type: report.created}, as: m, prompt: hi}
+`), "x", "/x", env(t))
+	if _, ok := s.Roles["hooks"]; ok || len(s.Roles) != 1 {
+		t.Errorf("roles: %v", s.Roles)
+	}
+	if s.Rules[0].Status != StatusOK {
+		t.Errorf("%s %s", s.Rules[0].Status, s.Rules[0].Reason)
+	}
+}
+
 func rule(t *testing.T, extraTop, ruleYAML string, e Env) *Rule {
 	t.Helper()
 	dir := t.TempDir()

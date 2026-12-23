@@ -437,6 +437,9 @@ func (s *Space) parseAccess(n *yaml.Node, env Env) error {
 	return nil
 }
 
+// HooksKey is the key of agents: that names no role: the space's lifecycle hooks (agm's)
+const HooksKey = "hooks"
+
 func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 	if n == nil {
 		return nil
@@ -446,6 +449,10 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		name := n.Content[i].Value
+		// agents.hooks is no role: the space's lifecycle hooks, agm's (anfs-1msga; agm help hooks)
+		if name == HooksKey {
+			continue
+		}
 		var raw struct {
 			Harness     string    `yaml:"harness"`
 			Model       string    `yaml:"model"`
