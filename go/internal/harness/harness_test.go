@@ -21,6 +21,31 @@ func spec(h string) Spec {
 		Spool: "/state/runs/r1/events", Home: "/home/u", Secrets: Secrets("/home/u", ""),
 		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(anfs work run:*)"},
 		DisallowedTools: []string{"WebFetch"},
+		Writes: []string{"anfs organization remove", "anfs package install", "anfs report close", "anfs source add",
+			"anfs source set", "anfs work run", "anfs work run x", "dsm new", "ppm install"},
+	}
+}
+
+// Denied: Never, then the writes the rule's tools: do not name (anfs-x11ls)
+func TestDenied(t *testing.T) {
+	s := spec("claude")
+	got := strings.Join(Denied(s), "; ")
+	want := "git push; gh; sudo; launchctl; systemctl; anfs rpc; anfs organization remove; anfs package install; " +
+		"anfs report close; anfs source add; anfs source set; dsm new; ppm install"
+	if got != want {
+		t.Errorf("denied:\n%s\nwant:\n%s", got, want)
+	}
+	// a prefix opens the words after it; a bare Bash opens nothing; another word is no prefix
+	s.Tools = []string{"Bash", "Bash(dsm:*)", "Bash(anfs source)", "Bash(ppm ins:*)"}
+	got = strings.Join(Denied(s), "; ")
+	if strings.Contains(got, "dsm new") || strings.Contains(got, "anfs source add") || !strings.Contains(got, "ppm install") ||
+		!strings.Contains(got, "anfs work run") {
+		t.Errorf("opened: %s", got)
+	}
+	// no writes known: Never alone
+	s.Writes = nil
+	if strings.Join(Denied(s), "; ") != strings.Join(Never, "; ") {
+		t.Errorf("none: %v", Denied(s))
 	}
 }
 
@@ -143,10 +168,14 @@ func TestClaudeSettings(t *testing.T) {
 		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(anfs work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
-	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(agm:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)"} {
+	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs rpc:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)", "Bash(anfs package install:*)"} {
 		if !has(p.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}
+	}
+	// what the rule opens by name is not denied (Bash(anfs work run:*))
+	if has(p.Deny, "Bash(anfs work run:*)") {
+		t.Errorf("deny has what the rule opens: %v", p.Deny)
 	}
 	if !cfg.Sandbox.Enabled || !cfg.Sandbox.FailIfUnavailable || cfg.Sandbox.AllowUnsandboxedCommands ||
 		strings.Join(cfg.Sandbox.Filesystem.AllowWrite, " ") != "/notes/anfs /state/runs/r1/events /tmp/anfs-work-501-3 /work/fix-r-1" {

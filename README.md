@@ -64,7 +64,15 @@ credential files (`sandbox.filesystem.denyRead`) or its own key, and with no net
 `ANFSD_CLAUDE_BARE=on` adds `--bare` for a host that authenticates with an API key. pi gets
 `--no-extensions --no-mcp --no-skills --no-prompt-templates --no-approve`; opencode its
 `OPENCODE_DISABLE_*` and `OPENCODE_PURE` (its global config has no switch).
-**Known gap**: `~/.config/anfs` (the machine's settings: `machine.yml`, the sources and organizations lists) is unwritable for a claude run (`sandbox.filesystem.denyWrite` and Edit/Write/NotebookEdit deny rules; `anfs source|organization add|remove|set` are in `Denied`). Antigravity and pi cannot deny a write path, so a run of either could write there; recorded, not fixed.
+**Known gap**: `~/.config/anfs` (the machine's settings: `machine.yml`, the sources and organizations lists) is unwritable for a claude run (`sandbox.filesystem.denyWrite` and Edit/Write/NotebookEdit deny rules; `anfs source|organization add|remove|set` are write-grant commands, denied). Antigravity and pi cannot deny a write path, so a run of either could write there; recorded, not fixed.
+**What a run may not run is derived from the commands' grants** (anfs-x11ls): every command of
+the toolkit whose grant is not read (the method table, `anfs __rpctable`'s rpc.discover document:
+`x-anfs-grant`; through anfs's forwarders too, `anfs package install`; every tool's `implode`) is
+denied unless the rule's `tools:` name it (`Bash(dsm new:*)`; a bare `Bash` names none), and
+`harness.Never` (`git push`, `gh`, `sudo`, `launchctl`, `systemctl`, `anfs rpc`) always is. A
+command renamed or added is denied until a rule names it, never opened by a list falling behind.
+The table is read on the first run and again when it is stale; a run whose denials cannot be read
+does not start. The footer says the rule's opened ones.
 **A run's action level is its tool set, never its prompt** (anfs-f03d): a role or a rule declares
 `tools:` (and `disallowed_tools:`), Claude Code's permission rules (`Read`, `Edit`, `Bash(git
 commit:*)`; the file tools bare: access: and the job give their paths; the rule's replace the

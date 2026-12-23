@@ -7,10 +7,26 @@
 # and anfs report close (failing while $FAKE_CTL/close-fail exists); anfs report new (the body on
 # stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
 # body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
-# --json does); anfs notify (below). Every call is a line in $FAKE_LOG/anfs.log.
+# --json does); anfs notify (below); anfs __rpctable (a small method table: the denials). Every
+# other call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
+# the method table (anfs __rpctable, the denials: a read, not logged): a few of each grant, and
+# the forwarders
+if [ "$1" = __rpctable ]; then
+    cat <<'JSON'
+{"discover":{"info":{"version":"0.0.0-fake"},"methods":[
+ {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
+ {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
+ {"name":"anfs.report.close","x-anfs-tool":"anfs","x-anfs-command":"report close","x-anfs-grant":"write","params":[]},
+ {"name":"anfs.report.show","x-anfs-tool":"anfs","x-anfs-command":"report show","x-anfs-grant":"read","params":[]},
+ {"name":"anfs.work.run","x-anfs-tool":"anfs work","x-anfs-command":"run","x-anfs-grant":"write","params":[]},
+ {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]}]},
+ "bins":{},"aliases":{"package":"ppm"},"watch":[]}
+JSON
+  exit 0
+fi
 printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
 env > "$FAKE_LOG/anfs.env"
 case "$1 $2" in

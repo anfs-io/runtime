@@ -18,6 +18,7 @@ import (
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/harness"
+	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/google/uuid"
 )
 
@@ -72,6 +73,13 @@ type Supervisor struct {
 	Units      string
 	SystemdRun string
 	Systemctl  string
+	// Writes are the toolkit's commands a run is denied unless its rule names them
+	// (harness.Denied, anfs-x11ls); nil: the method table's (`anfs __rpctable`, rpc.Table.Writes),
+	// loaded on the first run and again when it is stale. A run whose denials cannot be derived
+	// does not start
+	Writes  func(ctx context.Context) ([]string, error)
+	writesT *rpc.Table
+	writesM sync.Mutex
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -617,14 +625,19 @@ func (s *Supervisor) execute(r *Record) {
 		s.end(r, Failed, "spawn", err.Error(), nil, "")
 		return
 	}
+	writes, err := s.writes(context.Background())
+	if err != nil {
+		s.end(r, Failed, "spawn", "its denials cannot be derived from the toolkit's grants: "+err.Error(), nil, "")
+		return
+	}
 	spec := harness.Spec{
 		Harness: r.Harness, Model: r.Model, BudgetUSD: budgetFor(r), Args: r.Args,
-		Tools: r.Tools, DisallowedTools: r.DisallowedTools,
+		Tools: r.Tools, DisallowedTools: r.DisallowedTools, Writes: writes,
 		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: dir, Timeout: r.TimeoutDur(),
 		Write: write, Read: read, Spool: spoolDir, Bare: s.ClaudeBare,
 		Home: getEnv(env, "HOME"), Secrets: harness.Secrets(getEnv(env, "HOME"), getEnv(env, "XDG_STATE_HOME")),
-		Prompt: string(body) + Footer(r, cwd, bytes.TrimSpace(eventLine), write, read),
 	}
+	spec.Prompt = string(body) + Footer(r, cwd, bytes.TrimSpace(eventLine), write, read, spec)
 	cmd, err := harness.Build(spec)
 	if err != nil {
 		s.end(r, Failed, "spawn", err.Error(), nil, "")
@@ -1160,7 +1173,7 @@ func (s *Supervisor) watchAdopted() {
 
 // Footer is what anfsd adds to every prompt: who the agent is, the rule, the event, the job,
 // what it may not do, and how to end.
-func Footer(r *Record, cwd string, eventLine []byte, write, read []string) string {
+func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec harness.Spec) string {
 	var b strings.Builder
 	b.WriteString("\n\n---\n\n")
 	fmt.Fprintf(&b, "You are %s, started by anfsd's dispatch (rule %s in space %s, run %s), with nobody watching.\n\n", r.Address, r.Rule, r.Space, r.ID)
@@ -1171,7 +1184,11 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string) strin
 		fmt.Fprintf(&b, "You have no job: you work in the space's directory %s, read-only.\n\n", cwd)
 	}
 	fmt.Fprintf(&b, "You may write only in: %s. You may read: %s.\n\n", strings.Join(uniqSorted(write), ", "), strings.Join(uniqSorted(append(append([]string{}, read...), write...)), ", "))
-	b.WriteString("You may not: " + strings.Join(harness.Denied, "; ") + "; or write anywhere else. Merge, install, push and `anfs report close` are the person's.\n\n")
+	b.WriteString("You may not: " + strings.Join(harness.Never, "; ") + "; run a command of the toolkit (anfs, ppm, wsm, dsm, ...) that changes things, one whose grant is not read (`anfs rpc`'s rpc.discover says each)")
+	if opened := Opened(spec); len(opened) > 0 {
+		b.WriteString(", but those your rule opens: " + strings.Join(opened, "; "))
+	}
+	b.WriteString("; or write anywhere else. Merge, install, push and `anfs report close` are the person's.\n\n")
 	if len(r.Land) > 0 {
 		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge, install or close yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}
@@ -1194,4 +1211,42 @@ func uniqSorted(ps []string) []string {
 		}
 	}
 	return out
+}
+
+// Opened are the toolkit's write commands the run's rule opens by name (harness.Denied leaves
+// them out): its footer says them
+func Opened(spec harness.Spec) []string {
+	denied := map[string]bool{}
+	for _, d := range harness.Denied(spec) {
+		denied[d] = true
+	}
+	var out []string
+	for _, w := range spec.Writes {
+		if !denied[w] {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// writes is s.Writes, else the method table's, loaded once and again when a file it was made
+// from changed (rpc.Table.Stale)
+func (s *Supervisor) writes(ctx context.Context) ([]string, error) {
+	if s.Writes != nil {
+		return s.Writes(ctx)
+	}
+	s.writesM.Lock()
+	defer s.writesM.Unlock()
+	if s.writesT == nil || s.writesT.Stale() {
+		t, err := rpc.LoadTable(ctx, s.Anfs, s.Env, 2*time.Minute)
+		if err != nil {
+			if s.writesT == nil {
+				return nil, err
+			}
+			s.Logf("dispatch: the method table could not be read again, the last one kept: %v", err)
+		} else {
+			s.writesT = t
+		}
+	}
+	return s.writesT.Writes(), nil
 }

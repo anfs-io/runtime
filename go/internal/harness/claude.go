@@ -78,7 +78,7 @@ func claude(s Spec) (Cmd, error) {
 		}
 	}
 	allow = append(allow, rules...)
-	for _, d := range Denied {
+	for _, d := range Denied(s) {
 		deny = append(deny, "Bash("+d+")", "Bash("+d+":*)")
 	}
 	protected := ProtectedWrite(s.Home)

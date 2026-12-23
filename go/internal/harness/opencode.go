@@ -18,7 +18,7 @@ func opencode(s Spec) (Cmd, error) {
 		ext[strings.TrimSuffix(p, "/")+"/**"] = "allow"
 	}
 	bash := map[string]string{"*": "allow"}
-	for _, d := range Denied {
+	for _, d := range Denied(s) {
 		bash[d] = "deny"
 		bash[d+" *"] = "deny"
 	}

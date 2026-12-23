@@ -3,6 +3,7 @@ package supervise
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
+	"github.com/anfs-io/runtime/go/internal/harness"
 	"github.com/anfs-io/runtime/go/internal/testfake"
 )
 
@@ -236,6 +238,36 @@ func TestJobNoneAndHarnesses(t *testing.T) {
 	}
 	if calls := r.f.AnfsCalls(); len(calls) != 0 {
 		t.Errorf("job: none called anfs: %v", calls)
+	}
+	// the denials are the method table's writes (the fake's), the forwarders' too; its reads are not
+	cfg := names["opencode"].Env["OPENCODE_CONFIG_CONTENT"]
+	for _, d := range []string{`"ppm install":"deny"`, `"anfs package install":"deny"`, `"anfs report close":"deny"`, `"anfs setup":"deny"`, `"ppm implode":"deny"`, `"git push":"deny"`} {
+		if !strings.Contains(cfg, d) {
+			t.Errorf("opencode's bash lacks %s: %s", d, cfg)
+		}
+	}
+	if strings.Contains(cfg, `"ppm list"`) || strings.Contains(cfg, `"anfs report show"`) {
+		t.Errorf("a read denied: %s", cfg)
+	}
+}
+
+// A run whose denials cannot be derived (no method table) does not start; the footer says what
+// the rule opens
+func TestDenialsFromTheGrants(t *testing.T) {
+	r := newRig(t, 2)
+	r.sup.Writes = func(context.Context) ([]string, error) { return nil, errors.New("no table") }
+	r.start()
+	rc := rec("r-x", "pi", "pi", "")
+	rc.SpaceDir = r.f.Home
+	r.submit(rc)
+	r.waitState(rc.ID, Failed, 10*time.Second)
+	if len(r.f.Starts()) != 0 {
+		t.Errorf("started without its denials: %v", r.f.Starts())
+	}
+	spec := harness.Spec{Tools: []string{"Bash(dsm new:*)"}, Writes: []string{"dsm new", "ppm install"}}
+	f := Footer(rc, "/tmp", []byte("{}"), nil, nil, spec)
+	if !strings.Contains(f, "but those your rule opens: dsm new;") || !strings.Contains(f, "You may not: git push; gh;") {
+		t.Errorf("%s", f)
 	}
 }
 

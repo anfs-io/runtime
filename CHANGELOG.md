@@ -7,6 +7,16 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **A run's denials are derived from the commands' grants** (anfs-x11ls): `harness.Denied` was a
+  hand list (`anfs install`, `ppm install`, `agm`, ...) that a rename could slip past. It is now
+  `harness.Never` (`git push`, `gh`, `sudo`, `launchctl`, `systemctl`, `anfs rpc`) and every
+  toolkit command whose grant is not read (`rpc.Table.Writes`: the method table's, every method,
+  through anfs's forwarders, every tool's `implode`), less what the rule's `tools:` name. A read
+  (`agm ls`, `anfs inbox ls`) is no longer denied; a write a rule does not name now is (`dsm new`
+  needs `Bash(dsm new:*)`). Needs the kernel's `__rpctable` with `aliases` (the Tools section's
+  forwarders); without it, the forwarders' forms are not denied. A run whose table cannot be read
+  fails (`spawn`).
+
 - **Agent lifecycle events; agents outside anfsd's unit** (anfs-1msga): `internal/resident` writes
   `agent.started`, `agent.restarted`, `agent.adopted`, `agent.stopped`, `agent.budget-exceeded`,
   `agent.failed` (crashed) and `agent.waiting` (from `session.json`, the session host's status that

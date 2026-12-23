@@ -18,19 +18,43 @@ import (
 	"time"
 )
 
-// Denied are the commands a dispatched agent may not run (merge, install, push and close are
-// the person's, or anfsd's on an approval: 04): denied to every harness that can deny, and said in
-// every footer. anfs inbox answers approvals: a run never does (it also refuses with ANFS_RUN set).
-var Denied = []string{
-	"git push",
-	"ppm install", "ppm remove",
-	"anfs install", "anfs remove", "anfs implode", "anfs source update",
-	"wsm install", "wsm remove",
-	"anfs report close", "anfs report reopen",
-	"gh", "sudo", "launchctl", "systemctl",
-	"anfs bus", "agm", "anfs inbox",
-	"anfs source add", "anfs source remove", "anfs source set",
-	"anfs organization add", "anfs organization remove", "anfs organization set",
+// Never are the commands no rule opens: outside the toolkit, so no grant says them (push is the
+// person's, or anfsd's on an approval: 04). Denied to every harness that can deny, and said in
+// every footer.
+// `anfs rpc` is the toolkit API itself: a run that piped a request to it would run any method.
+var Never = []string{"git push", "gh", "sudo", "launchctl", "systemctl", "anfs rpc"}
+
+// Denied are the commands a dispatched agent may not run (anfs-x11ls): Never, then every command
+// of the toolkit that needs more than the read grant (Spec.Writes, from the toolkit's method
+// table: rpc.discover's x-anfs-grant), less those the rule's tools: open by name
+// (Bash(dsm new:*) opens `dsm new`; a bare Bash opens none). So what an agent may run is derived
+// from the commands' own declarations: a command renamed or added is denied until a rule names
+// it, never opened by a list here falling behind. anfs inbox answers approvals: a run never does
+// (it also refuses with ANFS_RUN set).
+func Denied(s Spec) []string {
+	out := append([]string{}, Never...)
+	for _, w := range s.Writes {
+		if !opens(s.Tools, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// opens says whether a tools: entry names the command: Bash(<cmd>) or Bash(<cmd>:*) for it or a
+// prefix of its words (Bash(dsm notice:*) opens dsm notice post)
+func opens(tools []string, cmd string) bool {
+	for _, t := range tools {
+		if !strings.HasPrefix(t, "Bash(") || !strings.HasSuffix(t, ")") {
+			continue
+		}
+		p := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(t, "Bash("), ")"), ":*")
+		p = strings.TrimSpace(p)
+		if p != "" && (cmd == p || strings.HasPrefix(cmd, p+" ")) {
+			return true
+		}
+	}
+	return false
 }
 
 // DefaultTools are what a run of a rule that declares no tools: gets (anfs-f03d): reading and
@@ -77,6 +101,9 @@ type Spec struct {
 	// it may not besides Denied (anfs-f03d)
 	Tools           []string
 	DisallowedTools []string
+	// Writes are the toolkit's commands the read grant does not run, as a command line says them
+	// (ppm install, anfs package install): the method table's (rpc.Table.Writes). Denied(s)
+	Writes []string
 }
 
 // ProtectedWrite are the person's files a run may never write (the machine's anfs settings:

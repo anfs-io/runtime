@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 )
@@ -55,7 +56,60 @@ type Method struct {
 type Table struct {
 	Methods map[string]*Method
 	Version string // info.version
+	// Commands are every method of the document, the ones the server leaves to the CLI too: the
+	// command line each is (its tool's words, then the command's) and its grant
+	Commands []Command
+	// Aliases are anfs's forwarders, `anfs <noun>` for a tool (anfs package: ppm)
+	Aliases map[string]string
 	watch   map[string]stamp
+}
+
+// Command is one method as a command line says it, and the grant it needs.
+type Command struct {
+	Line    string // ppm install, anfs work new
+	Grant   string // read, write or terminal
+	WriteIf string // the option that makes a read a write (logs follow)
+}
+
+// Writes are the command lines the read grant does not run (write, terminal, or any grant the
+// table does not know), each also as anfs's forwarders say it (anfs package install), sorted:
+// what a dispatched run is denied unless its rule names it (harness.Denied). A read that is a
+// write only with an option (logs -f) is a read: it follows, it changes nothing. Every tool's
+// implode too, which the document never lists.
+func (t *Table) Writes() []string {
+	tools := map[string]bool{}
+	var base []string
+	for _, c := range t.Commands {
+		if w := strings.Fields(c.Line); len(w) > 0 {
+			tools[w[0]] = true
+		}
+		if c.Grant != "read" {
+			base = append(base, c.Line)
+		}
+	}
+	// implode is never in the document (the API refuses it), and is every tool's
+	for tool := range tools {
+		base = append(base, tool+" implode")
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(l string) {
+		if !seen[l] {
+			seen[l] = true
+			out = append(out, l)
+		}
+	}
+	for _, l := range base {
+		add(l)
+		w := strings.Fields(l)
+		for noun, tool := range t.Aliases {
+			if len(w) > 1 && w[0] == tool && tool != "anfs" {
+				add("anfs " + noun + " " + strings.Join(w[1:], " "))
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 type stamp struct {
@@ -89,8 +143,9 @@ type rawTable struct {
 		} `json:"info"`
 		Methods []rawMethod `json:"methods"`
 	} `json:"discover"`
-	Bins  map[string]string `json:"bins"`
-	Watch []string          `json:"watch"`
+	Bins    map[string]string `json:"bins"`
+	Aliases map[string]string `json:"aliases"`
+	Watch   []string          `json:"watch"`
 }
 
 type rawMethod struct {
@@ -125,13 +180,16 @@ func ParseTable(data []byte) (*Table, error) {
 	if len(raw.Discover.Methods) == 0 {
 		return nil, errors.New("the method table has no methods")
 	}
-	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, watch: map[string]stamp{}}
+	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases, watch: map[string]stamp{}}
 	for _, p := range raw.Watch {
 		t.watch[p] = stampOf(p)
 	}
 	for _, rm := range raw.Discover.Methods {
 		if m := method(rm, raw.Bins); m != nil {
 			t.Methods[m.Name] = m
+		}
+		if line := strings.Join(append(strings.Fields(rm.Tool), strings.Fields(rm.Command)...), " "); rm.Tool != "" && rm.Command != "" {
+			t.Commands = append(t.Commands, Command{Line: line, Grant: rm.Grant, WriteIf: rm.WriteIf})
 		}
 	}
 	return t, nil

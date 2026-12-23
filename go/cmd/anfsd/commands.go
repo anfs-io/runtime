@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
 	"github.com/anfs-io/runtime/go/internal/harness"
+	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
@@ -383,7 +385,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				}
 			}
 			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "unavailable" || row.Result == "reject") {
-				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare)
+				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare, planWrites())
 			}
 			rows = append(rows, row)
 		}
@@ -417,9 +419,20 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// planWrites are the toolkit's write commands for a plan's denials (rpc.Table.Writes), read once
+// a run of anfsd match; none when the method table cannot be read (the plan's footer then says
+// only harness.Never)
+var planWrites = sync.OnceValue(func() []string {
+	t, err := rpc.LoadTable(context.Background(), "anfs", os.Environ(), 2*time.Minute)
+	if err != nil {
+		return nil
+	}
+	return t.Writes()
+})
+
 // fillPlan: the job, the cwd, the harness's command line as the supervisor would build it (the
 // job's directory as anfs work names it; the prompt cut)
-func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool) {
+func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string) {
 	r := dec.Record
 	row.Job, row.Repos, row.Prompt = r.Job, append([]string{}, r.Repos...), dec.Prompt
 	row.Verify = append([]string{}, r.Verify...)
@@ -443,8 +456,8 @@ func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool) {
 		Tools: r.Tools, DisallowedTools: r.DisallowedTools,
 		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: "<run dir>", Timeout: r.TimeoutDur(), Write: write, Read: read,
 		Spool: "<run dir>/events", Bare: bare, Home: os.Getenv("HOME"),
-		Secrets: harness.Secrets(os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME")),
-		Prompt:  dec.Prompt + supervise.Footer(r, cwd, line, write, read)}
+		Secrets: harness.Secrets(os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME")), Writes: writes}
+	spec.Prompt = dec.Prompt + supervise.Footer(r, cwd, line, write, read, spec)
 	cmd, err := harness.Build(spec)
 	if err != nil {
 		row.Why = err.Error()

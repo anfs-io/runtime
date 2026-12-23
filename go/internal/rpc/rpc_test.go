@@ -681,3 +681,23 @@ func TestStr(t *testing.T) {
 }
 
 var syscallZero = syscall.Signal(0)
+
+// Writes: every method the read grant does not run, mapped or not, through the forwarders too,
+// and every tool's implode (anfs-x11ls: a dispatched run's denials)
+func TestWrites(t *testing.T) {
+	tb, err := ParseTable([]byte(`{"discover":{"methods":[
+	 {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
+	 {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[{"name":"x"}]},
+	 {"name":"anfs.bus.logs","x-anfs-tool":"anfs bus","x-anfs-command":"logs","x-anfs-grant":"read","x-anfs-write-if":"follow","params":[]},
+	 {"name":"anfs.bus.stop","x-anfs-tool":"anfs bus","x-anfs-command":"stop","x-anfs-grant":"write","params":[]},
+	 {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]},
+	 {"name":"rpc.discover","x-anfs-tool":"anfs","x-anfs-grant":"read","params":[]}]},
+	 "bins":{},"aliases":{"package":"ppm"},"watch":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(tb.Writes(), "; ")
+	if want := "anfs bus stop; anfs implode; anfs package implode; anfs package install; anfs setup; ppm implode; ppm install"; got != want {
+		t.Errorf("writes:\n%s\nwant:\n%s", got, want)
+	}
+}
