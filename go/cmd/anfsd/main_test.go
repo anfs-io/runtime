@@ -357,9 +357,19 @@ exit 64
 		}
 		return cmd, stderr
 	}
+	// state.json says running as the process starts: its line in agm-starts may come after
+	starts := func(n int) []byte {
+		deadline := time.Now().Add(5 * time.Second)
+		b, _ := os.ReadFile(filepath.Join(ctl, "agm-starts"))
+		for strings.Count(string(b), "\n") < n && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+			b, _ = os.ReadFile(filepath.Join(ctl, "agm-starts"))
+		}
+		return b
+	}
 	cmd, stderr := daemon()
 	wait(cmd, stderr, `"state": "running"`)
-	b, _ := os.ReadFile(filepath.Join(ctl, "agm-starts"))
+	b := starts(1)
 	var pid int
 	var spec, actor string
 	fmt.Sscan(string(b), &pid, &spec, &actor)
@@ -384,7 +394,7 @@ exit 64
 	os.WriteFile(filepath.Join(d, "up"), []byte("up 2026-12-23T00:00:02Z by shell:t\n"), 0o600)
 	cmd.Process.Signal(syscall.SIGHUP)
 	wait(cmd, stderr, `"state": "running"`)
-	b, _ = os.ReadFile(filepath.Join(ctl, "agm-starts"))
+	b = starts(2)
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	fmt.Sscan(lines[len(lines)-1], &pid)
 	pids = append(pids, pid)
