@@ -142,8 +142,8 @@ func TestOutcomeClosed(t *testing.T) {
 		answer, outcome, detail, call string
 	}{
 		{"VERDICT: already-fixed: kernel " + head[:7] + " fixed it", "closed", "closed r-1 (anfs/kernel " + head[:7] + ")",
-			"report close r-1 --reason already-fixed: kernel " + head[:7] + " fixed it --commit " + head + " --source anfs/kernel"},
-		{"VERDICT: not-a-bug: as designed", "closed", "closed r-1", "report close r-1 --reason not-a-bug: as designed"},
+			"bug close r-1 --reason already-fixed: kernel " + head[:7] + " fixed it --commit " + head + " --source anfs/kernel"},
+		{"VERDICT: not-a-bug: as designed", "closed", "closed r-1", "bug close r-1 --reason not-a-bug: as designed"},
 		{"VERDICT: already-fixed: by deadbee0", "inbox", "already-fixed, but closing r-1 failed: commit deadbee0 is not on the main of a source of the job (kernel)", ""},
 	} {
 		r.f.Result(c.answer)

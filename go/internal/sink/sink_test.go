@@ -85,7 +85,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// each io.anfs report.* event on anfs report __sink's stdin, in order; other events never
+// each io.anfs report.* event on anfs bug __sink's stdin, in order; other events never
 func TestRendersEachReportEvent(t *testing.T) {
 	f, b, ctx := setup(t)
 	g := &logs{}
@@ -97,7 +97,7 @@ func TestRendersEachReportEvent(t *testing.T) {
 	})
 	l1 := publish(t, ctx, b, "report.created", "r-1")
 	publish(t, ctx, b, "source.updated", "core")
-	// another namespace's report, and an anfs report on the old shape's subject: not the sink's
+	// another namespace's report, and an anfs report event on the old shape's subject: not the sink's
 	publish(t, ctx, b, "cnfs.partitia.report.filed", "4182")
 	if _, err := b.JetStream().Publish(ctx, "anfs.abcde23456.report.created", l1); err != nil {
 		t.Fatal(err)

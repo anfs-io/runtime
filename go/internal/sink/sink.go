@@ -1,11 +1,11 @@
 // Package sink renders the report records where ANFS_REPORT_TO says: anfsd's durable consumer
-// anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs report
+// anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs bug
 // __sink` (the kernel's plumbing) on stdin. The render is the kernel's, idempotent, under its own lock: into
 // a person's own file, the file as a view of the records; into a docs store (dsm's format 2), the
 // report as its item (items/<id>-<slug>.md). When it wrote something it says so on stdout, and
 // anfsd commits that one path (commit.go). A failure is delivered again, at most 5 times in all,
 // then logged and dropped (the record is still there; the next report.* of it renders it, and so
-// does `anfs report new` or `close` while anfsd is down).
+// does `anfs bug new` or `close` while anfsd is down).
 //
 // Another host's events (spec 0.50.0's host extension) are acked, not rendered, but on a hub: there
 // they go to __sink too, which writes them into a docs store only (one host per bus writes into
@@ -61,7 +61,7 @@ type Sink struct {
 func Config() jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
 		Durable:       Consumer,
-		Description:   "anfsd's report sink: anfs report __sink renders each report.* into the report file or a docs store's item",
+		Description:   "anfsd's report sink: anfs bug __sink renders each report.* into the report file or a docs store's item",
 		FilterSubject: Filter,
 		DeliverPolicy: jetstream.DeliverNewPolicy,
 		AckPolicy:     jetstream.AckExplicitPolicy,
@@ -78,7 +78,7 @@ func (s *Sink) delay(n int) time.Duration {
 	return []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 5 * time.Minute, 5 * time.Minute}[min(max(n-1, 0), 4)]
 }
 
-// Render runs `anfs report __sink` with the event's line on stdin: what it wrote, if anything.
+// Render runs `anfs bug __sink` with the event's line on stdin: what it wrote, if anything.
 func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	anfs := s.Anfs
 	if anfs == "" {
@@ -90,7 +90,7 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, to)
 	defer cancel()
-	c := exec.CommandContext(ctx, anfs, "report", "__sink")
+	c := exec.CommandContext(ctx, anfs, "bug", "__sink")
 	c.Stdin = bytes.NewReader(line)
 	c.Env = append(c.Environ(), "ANFS_EVENT_LOG=off")
 	if s.Host != "" {
@@ -105,9 +105,9 @@ func (s *Sink) Render(ctx context.Context, line []byte) ([]Change, error) {
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return nil, fmt.Errorf("anfs report __sink: exit %d: %s", ee.ExitCode(), msg)
+			return nil, fmt.Errorf("anfs bug __sink: exit %d: %s", ee.ExitCode(), msg)
 		}
-		return nil, fmt.Errorf("anfs report __sink: %s", msg)
+		return nil, fmt.Errorf("anfs bug __sink: %s", msg)
 	}
 	return ParseRendered(out.Bytes()), nil
 }

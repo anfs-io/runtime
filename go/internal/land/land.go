@@ -50,7 +50,7 @@ type Lander struct {
 	RunStore  supervise.Store
 	Env       []string // what the steps' commands run with (anfsd's own; nil: the process's)
 	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
-	// (source.updated, ppm install, anfs report close --source)
+	// (source.updated, ppm install, anfs bug close --source)
 	Sources string
 	// PpmInstalled is ppm's trackers' directory: <dir>/<source>/<name>.yml per installed package
 	PpmInstalled string
@@ -406,22 +406,22 @@ func containsStep(l []string, s string) bool {
 	return false
 }
 
-// closeCmd: anfs report close for the run's report, with the first merged source's head
+// closeCmd: anfs bug close for the run's report, with the first merged source's head
 func (l *Lander) closeCmd(a *Approval, byHand []string) ([]string, []string) {
 	for _, r := range a.Repos {
 		if r.Source != "" {
-			return []string{"anfs", "report", "close", a.Report, "--commit", r.Head, "--source", r.Source}, byHand
+			return []string{"anfs", "bug", "close", a.Report, "--commit", r.Head, "--source", r.Source}, byHand
 		}
 	}
-	return nil, append(byHand, "anfs report close "+a.Report+" --commit <sha> --source <source>: no merged repo is a source")
+	return nil, append(byHand, "anfs bug close "+a.Report+" --commit <sha> --source <source>: no merged repo is a source")
 }
 
 // CloseReport closes a run's report for its verdict (supervise's outcomes: already-fixed,
-// not-a-bug): anfs report close <id> --reason R as anfsd, with --commit and --source when the
+// not-a-bug): anfs bug close <id> --reason R as anfsd, with --commit and --source when the
 // reason names a commit on the main of a source among the job's repos (a commit named that is
 // not: an error, the person's). What it did, or why not.
 func (l *Lander) CloseReport(r *supervise.Record, reason, commit string) (string, error) {
-	argv := []string{"anfs", "report", "close", r.Subject, "--reason", reason}
+	argv := []string{"anfs", "bug", "close", r.Subject, "--reason", reason}
 	said := "closed " + r.Subject
 	if commit != "" {
 		src, full, err := l.commitSource(r, commit)

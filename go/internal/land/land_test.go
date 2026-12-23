@@ -267,7 +267,7 @@ func TestMergeThenInstall(t *testing.T) {
 	if got := strings.Join(m.Commands[0], " "); got != "git -C "+kernel+" merge --ff-only "+head {
 		t.Errorf("commands %q", got)
 	}
-	if m.Close != nil || strings.Join(m.Then, "|") != "install: ppm install anfs/pcm -y|install: then anfs report close r-1 --commit "+head+" --source anfs/kernel" {
+	if m.Close != nil || strings.Join(m.Then, "|") != "install: ppm install anfs/pcm -y|install: then anfs bug close r-1 --commit "+head+" --source anfs/kernel" {
 		t.Errorf("close %v then %q", m.Close, m.Then)
 	}
 	for _, f := range []string{"commits.txt", "diffstat.txt", "verify.log"} {
@@ -288,10 +288,10 @@ func TestMergeThenInstall(t *testing.T) {
 		t.Fatal("not merged")
 	}
 	i := r.approval(rc.ID, "install")
-	if strings.Join(i.Packages, ",") != "anfs/pcm" || len(i.Commands) != 1 || strings.Join(i.Close, " ") != "anfs report close r-1 --commit "+head+" --source anfs/kernel" {
+	if strings.Join(i.Packages, ",") != "anfs/pcm" || len(i.Commands) != 1 || strings.Join(i.Close, " ") != "anfs bug close r-1 --commit "+head+" --source anfs/kernel" {
 		t.Errorf("install %+v", i)
 	}
-	if calls := r.f.Calls("anfs"); strings.Contains(strings.Join(calls, "\n"), "report close") {
+	if calls := r.f.Calls("anfs"); strings.Contains(strings.Join(calls, "\n"), "bug close") {
 		t.Errorf("closed after the merge: %v", calls)
 	}
 	if mm, _ := r.l.Store.Load(m.ID); mm.NextID != i.ID || mm.Settled == "" || mm.Repos[0].Result != base[:7]+".."+head[:7] {
@@ -308,7 +308,7 @@ func TestMergeThenInstall(t *testing.T) {
 	if calls := r.f.Calls("ppm"); strings.Join(calls, "|") != "install anfs/pcm -y actor=anfsd" {
 		t.Errorf("ppm %v", calls)
 	}
-	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "report close r-1 --commit "+head+" --source anfs/kernel") {
+	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
 		t.Errorf("anfs %v", calls)
 	}
 	ev := r.evs("step", "via", "actor", "policy", "landed", "scope", "result")
@@ -348,7 +348,7 @@ func TestAutoAndSkippedInstall(t *testing.T) {
 		t.Errorf("skipped %q settled %q closed %q", m.Skipped, m.Settled, m.Closed)
 	}
 	hasNo(t, ev, "run.auth-required")
-	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "report close r-1 --commit "+head+" --source anfs/kernel") {
+	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
 		t.Errorf("not closed after the merge: %v", calls)
 	}
 	if len(r.f.Calls("ppm")) != 0 {
@@ -552,7 +552,7 @@ func TestPush(t *testing.T) {
 	if !p.Terminal || p.Repos[0].Head != head || p.Repos[0].Remote != "origin main" || strings.Join(p.Commands[0], " ") != "git -C "+kernel+" push origin main:main" {
 		t.Fatalf("%+v", p)
 	}
-	closes := func() int { return strings.Count(strings.Join(r.f.Calls("anfs"), "\n"), "report close") }
+	closes := func() int { return strings.Count(strings.Join(r.f.Calls("anfs"), "\n"), "bug close") }
 	if closes() != 1 {
 		t.Errorf("closes after the merge: %d", closes())
 	}

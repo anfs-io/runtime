@@ -1,7 +1,7 @@
 #!/bin/sh
-# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs report __sink (the event
+# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs bug __sink (the event
 # on stdin kept in $FAKE_LOG/sink.<pid>; failing while $FAKE_CTL/sink-fail says so; printing $FAKE_CTL/sink-out)
-# and anfs report close (failing while $FAKE_CTL/close-fail exists); anfs report new (the body on
+# and anfs bug close (failing while $FAKE_CTL/close-fail exists); anfs bug new (the body on
 # stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
 # body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
 # --json does); anfs notify (below); anfs __rpctable (a small method table: the denials). Every
@@ -16,8 +16,8 @@ if [ "$1" = __rpctable ]; then
 {"discover":{"info":{"version":"0.0.0-fake"},"methods":[
  {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
  {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
- {"name":"anfs.report.close","x-anfs-tool":"anfs","x-anfs-command":"report close","x-anfs-grant":"write","params":[]},
- {"name":"anfs.report.show","x-anfs-tool":"anfs","x-anfs-command":"report show","x-anfs-grant":"read","params":[]},
+ {"name":"anfs.bug.close","x-anfs-tool":"anfs","x-anfs-command":"bug close","x-anfs-grant":"write","params":[]},
+ {"name":"anfs.bug.show","x-anfs-tool":"anfs","x-anfs-command":"bug show","x-anfs-grant":"read","params":[]},
  {"name":"agm.work.run","x-anfs-tool":"agm","x-anfs-command":"work run","x-anfs-grant":"write","params":[]},
  {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]}]},
  "bins":{},"aliases":{"package":"ppm"},"watch":[]}
@@ -27,25 +27,25 @@ fi
 printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
 env > "$FAKE_LOG/anfs.env"
 case "$1 $2" in
-  "report __sink")
+  "bug __sink")
     cat > "$FAKE_LOG/sink.$$"
     if [ -f "$FAKE_CTL/sink-fail" ]; then
       n=$(ls "$FAKE_LOG" | grep -c '^sink\.')
       [ "$n" -gt "$(cat "$FAKE_CTL/sink-fail")" ] || { echo "render failed (as told)" >&2; exit 1; }
     fi
     [ ! -f "$FAKE_CTL/sink-out" ] || cat "$FAKE_CTL/sink-out" ;;
-  "report close")
-    [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs report: close failed (as told)" >&2; exit 1; }
+  "bug close")
+    [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs bug: close failed (as told)" >&2; exit 1; }
     echo "$3: fixed" ;;
-  "report new")
+  "bug new")
     n=$(( $(ls "$FAKE_LOG" | grep -c '^report-new\.') + 1 ))
     cat > "$FAKE_LOG/report-new.$n"
     printf '{"id":"r-20261024-%s","to":"file","created":true}\n' "$n" ;;
-  "report note")
+  "bug note")
     n=$(( $(ls "$FAKE_LOG" | grep -c '^report-note\.') + 1 ))
     cat > "$FAKE_LOG/report-note.$n"
     echo "$3: noted" ;;
-  "report status")
+  "bug status")
     st=open
     [ ! -f "$FAKE_CTL/status-$3" ] || st=$(cat "$FAKE_CTL/status-$3")
     printf '{"id":"%s","status":"%s"}\n' "$3" "$st"

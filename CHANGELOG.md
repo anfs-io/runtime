@@ -7,6 +7,11 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **`anfs report` is `anfs bug`** (anfs-x11ls): the report sink runs `anfs bug __sink`, the
+  post-merge suite `anfs bug new|status|note`, landing `anfs bug close`; the agents' brief says
+  `anfs bug close` is the person's. The events keep their type (`report.*`) and the reports their
+  ids. Needs the kernel's `anfs bug`: an anfsd before this one gets 64 from each of those calls.
+
 - **A rule's `job:` runs agm** (anfs-x11ls: `anfs work` is `agm work`, jobs being agents' work):
   the supervisor runs `agm work path|new|env` (`Supervisor.Agm`, `ANFSD_AGM`, default `agm`), as
   does `anfsd inbox ask` (`agm work path`; `Lander.Agm`); a rule with a `job:` is `unavailable`

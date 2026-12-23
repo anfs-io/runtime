@@ -18,7 +18,7 @@ import (
 //	verify: failed         the first time: redispatched once by anfsd itself, the failing output's
 //	                       tail in the new run's prompt (the job and its commits reused); again
 //	                       (the report had its automatic one): the inbox
-//	already-fixed          anfs report close <id> --reason (with --commit when the reason names
+//	already-fixed          anfs bug close <id> --reason (with --commit when the reason names
 //	not-a-bug              one in a source of the job); a close that fails: the inbox
 //	needs-decision         the inbox, with the agent's reason
 //

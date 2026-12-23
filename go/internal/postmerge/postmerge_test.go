@@ -300,7 +300,7 @@ func TestFailedFilesThenNotes(t *testing.T) {
 		t.Errorf("%+v", res)
 	}
 	calls := r.f.AnfsCalls()
-	if len(calls) != 1 || calls[0] != "report new --json -y --title anfs/kernel main fails at "+short(c1)+": packages/pcm/tests/up.bats (2 tests) --body-file - --package anfs/pcm" {
+	if len(calls) != 1 || calls[0] != "bug new --json -y --title anfs/kernel main fails at "+short(c1)+": packages/pcm/tests/up.bats (2 tests) --body-file - --package anfs/pcm" {
 		t.Errorf("calls: %q", calls)
 	}
 	body, _ := os.ReadFile(filepath.Join(r.f.Log, "report-new.1"))
@@ -334,7 +334,7 @@ func TestFailedFilesThenNotes(t *testing.T) {
 		t.Errorf("%+v", res)
 	}
 	calls = r.f.AnfsCalls()
-	if len(calls) != 3 || calls[1] != "report status r-20261024-1 --json" || calls[2] != "report note r-20261024-1 --body-file -" {
+	if len(calls) != 3 || calls[1] != "bug status r-20261024-1 --json" || calls[2] != "bug note r-20261024-1 --body-file -" {
 		t.Errorf("calls: %q", calls)
 	}
 	note, _ := os.ReadFile(filepath.Join(r.f.Log, "report-note.1"))

@@ -21,7 +21,7 @@ func spec(h string) Spec {
 		Spool: "/state/runs/r1/events", Home: "/home/u", Secrets: Secrets("/home/u", ""),
 		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(agm work run:*)"},
 		DisallowedTools: []string{"WebFetch"},
-		Writes: []string{"anfs organization remove", "anfs package install", "anfs report close", "anfs source add",
+		Writes: []string{"anfs organization remove", "anfs package install", "anfs bug close", "anfs source add",
 			"anfs source set", "agm work run", "agm work run x", "dsm new", "ppm install"},
 	}
 }
@@ -31,7 +31,7 @@ func TestDenied(t *testing.T) {
 	s := spec("claude")
 	got := strings.Join(Denied(s), "; ")
 	want := "git push; gh; sudo; launchctl; systemctl; anfs rpc; anfs organization remove; anfs package install; " +
-		"anfs report close; anfs source add; anfs source set; dsm new; ppm install"
+		"anfs bug close; anfs source add; anfs source set; dsm new; ppm install"
 	if got != want {
 		t.Errorf("denied:\n%s\nwant:\n%s", got, want)
 	}
@@ -168,7 +168,7 @@ func TestClaudeSettings(t *testing.T) {
 		!has(p.Allow, "Bash(git commit:*)") || !has(p.Allow, "Bash(agm work run:*)") {
 		t.Errorf("allow %v", p.Allow)
 	}
-	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs report close:*)", "Bash(sudo:*)", "Bash(anfs rpc:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)", "Bash(anfs package install:*)"} {
+	for _, d := range []string{"Bash(git push:*)", "Bash(gh:*)", "Bash(gh)", "Bash(anfs bug close:*)", "Bash(sudo:*)", "Bash(anfs rpc:*)", "Bash(anfs source add:*)", "Bash(anfs source set)", "Bash(anfs organization remove:*)", "Bash(anfs package install:*)"} {
 		if !has(p.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}

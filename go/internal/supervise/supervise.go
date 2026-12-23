@@ -1192,7 +1192,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	if opened := Opened(spec); len(opened) > 0 {
 		b.WriteString(", but those your rule opens: " + strings.Join(opened, "; "))
 	}
-	b.WriteString("; or write anywhere else. Merge, install, push and `anfs report close` are the person's.\n\n")
+	b.WriteString("; or write anywhere else. Merge, install, push and `anfs bug close` are the person's.\n\n")
 	if len(r.Land) > 0 {
 		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge, install or close yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}

@@ -3,7 +3,7 @@
 // dispatcher (the dispatch rules in the installed spaces' space.yml, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
-// anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the report sink (anfsd-sink-report: anfs report __sink renders
+// anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the report sink (anfsd-sink-report: anfs bug __sink renders
 // the report records into the report file), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;

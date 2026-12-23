@@ -1,6 +1,6 @@
 package sink
 
-// The commit of the sink's own write. `anfs report __sink` prints one line on stdout when its
+// The commit of the sink's own write. `anfs bug __sink` prints one line on stdout when its
 // render wrote the file (rendered<TAB><file><TAB><id><TAB>created|closed<TAB><title or status>), or
 // a docs store's item (item<TAB><item file><TAB><id><TAB><kind><TAB><text><TAB><item id>: a
 // new item is added first, and the message carries Dsm-Item: <item id>); anfsd then commits
@@ -44,7 +44,7 @@ const ItemTrailer = "Dsm-Item: "
 
 var itemID = regexp.MustCompile(`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`)
 
-// ParseRendered reads `anfs report __sink`'s stdout: its rendered and item lines, anything else
+// ParseRendered reads `anfs bug __sink`'s stdout: its rendered and item lines, anything else
 // ignored.
 func ParseRendered(out []byte) []Change {
 	var cs []Change
