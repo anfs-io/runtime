@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,6 +120,17 @@ anfsd:
 	if _, err := os.Stat(filepath.Join(h, ".local/state/anfsd/paused")); !os.IsNotExist(err) {
 		t.Errorf("a pause flag file: %v", err)
 	}
+	// dispatch.json says it (anfs bus status's pause row)
+	dj := filepath.Join(h, ".local/state/anfsd/dispatch.json")
+	paused := func() string {
+		var st supervise.SpendState
+		b, _ := os.ReadFile(dj)
+		json.Unmarshal(b, &st)
+		return st.Paused
+	}
+	if p := paused(); p != "since "+since+" by shell:person: held across a restart" {
+		t.Errorf("dispatch.json's paused: %q", p)
+	}
 
 	// agm resume (newer): the run starts
 	setPause(t, srv, "pw", "agm", kv.Pause{Paused: false, Since: time.Now().UTC().Add(time.Second).Format(time.RFC3339), By: "shell:person"})
@@ -133,6 +145,9 @@ anfsd:
 		t.Errorf("starts %d", len(f.Starts()))
 	}
 	d.waitLog("dispatch resumed", time.Second)
+	if p := paused(); p != "" {
+		t.Errorf("resumed, dispatch.json's paused: %q", p)
+	}
 	d.stop()
 }
 

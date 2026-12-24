@@ -19,7 +19,8 @@ tagged together with one version, runtime too when it did not change.
   the bus then holds (exit 1 when a newer resume wins); the file stays for the person.
   `TestPauseWhileStoppedHoldsAfterStart` proves a pause written while anfsd is stopped holds
   after its start. The stream's limits are as decided (90 days, 1 GiB, discard old: unchanged).
-  `bus.Generation`.
+  `bus.Generation`. dispatch.json gains `paused` (why no run may start; omitted when they may),
+  written again at each change, for anfs bus status.
 
 - **No role on the wire** (anfs-5biq8, the person's decision on its leftovers; events 0.52.0
   retires `actorrole`): a run gets no `ANFS_AS`, `run.json` has no `role` or `address`,

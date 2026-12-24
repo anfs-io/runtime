@@ -192,22 +192,28 @@ func (s *Supervisor) charge(r *Record) {
 }
 
 // SpendState is dispatch.json: this machine's spend in the last 24 h, what the working runs may still
-// spend, and the ceiling (0: none), as anfsd last counted them (anfs bus status's dispatch row)
+// spend, and the ceiling (0: none), as anfsd last counted them (anfs bus status's dispatch row);
+// and why no run may start, when none may (the pause's line, or why the bus's state cannot be
+// read: its pause row)
 type SpendState struct {
 	DayUSD      float64 `json:"day_usd"`
 	ReservedUSD float64 `json:"reserved_usd"`
 	CeilingUSD  float64 `json:"ceiling_usd"`
+	Paused      string  `json:"paused,omitempty"`
 	At          string  `json:"at"`
 }
 
-// writeSpend writes SpendFile (temp file and rename), at start, when a run starts and when one
-// is charged
+// WriteState writes dispatch.json again (the pause changed)
+func (s *Supervisor) WriteState() { s.writeSpend() }
+
+// writeSpend writes SpendFile (temp file and rename), at start, when a run starts, when one is
+// charged and when the pause changes
 func (s *Supervisor) writeSpend() {
 	if s.SpendFile == "" {
 		return
 	}
 	day, reserved, ceiling := s.Spend()
-	b, _ := json.Marshal(SpendState{DayUSD: round4(day), ReservedUSD: round4(reserved), CeilingUSD: ceiling, At: now()})
+	b, _ := json.Marshal(SpendState{DayUSD: round4(day), ReservedUSD: round4(reserved), CeilingUSD: ceiling, Paused: s.Paused(), At: now()})
 	tmp := s.SpendFile + ".tmp"
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err == nil {
 		err = os.Rename(tmp, s.SpendFile)

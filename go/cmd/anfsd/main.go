@@ -305,6 +305,7 @@ func daemon(logf func(string, ...any)) int {
 			return
 		}
 		said = p
+		sup.WriteState()
 		if p == "" {
 			logf("dispatch: not paused (the bus's %s)", kv.PauseKey)
 		} else {
