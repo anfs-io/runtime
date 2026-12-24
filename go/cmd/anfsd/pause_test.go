@@ -214,3 +214,49 @@ func TestMigrateMovesThePauseFlag(t *testing.T) {
 		t.Errorf("a newer resume: %d %q", code, errs)
 	}
 }
+
+// The packages' handlers come from the bus (anfs-1e99h, anfs-l0jgc Q3): a declaration in ppm's
+// bucket is a job on anfsd's clock, run at once (no tool asked: the fake ppm is never called); its key gone, no job
+func TestHandlersFromTheBus(t *testing.T) {
+	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+	h := home(t, srv, "pw")
+	f, e := env(t, h)
+	tool := filepath.Join(f.Bin, "ticktool")
+	calls := filepath.Join(filepath.Dir(h), "tick-calls")
+	os.WriteFile(tool, []byte("#!/bin/sh\necho \"$*\" >> '"+calls+"'\n"), 0o755)
+	b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: "pw"}, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	b.WaitConnected(ctx)
+	st, err := b.JetStream().CreateOrUpdateKeyValue(ctx, kv.Config("ppm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(ctx, "handler.anfs.tick", []byte(`{"package":"anfs/tick","schedule":{"name":"tick","every":"15m","run":["ticktool","--due"]}}`)); err != nil {
+		t.Fatal(err)
+	}
+	d := startDaemon(t, build(t), e)
+	d.waitLog("schedule: jobs: anfs/tick/tick every 15m0s", 20*time.Second)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if b, _ := os.ReadFile(calls); strings.TrimSpace(string(b)) == "--due" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ticktool not run:\n%s", d.stderr.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err := st.Delete(ctx, "handler.anfs.tick"); err != nil {
+		t.Fatal(err)
+	}
+	d.waitLog("schedule: jobs: none", 10*time.Second)
+	d.stop()
+	if c := f.Calls("ppm"); len(c) != 0 {
+		t.Errorf("ppm asked: %v", c)
+	}
+}

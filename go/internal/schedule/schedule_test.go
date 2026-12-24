@@ -11,18 +11,31 @@ import (
 	"time"
 )
 
+// decls reads declarations as the bus holds them (key, value), as internal/kv's view gives them
+func decls(t *testing.T, kv map[string]string) []Declaration {
+	t.Helper()
+	var ds []Declaration
+	for k, v := range kv {
+		d, err := ParseEntry(k, []byte(v))
+		if err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		ds = append(ds, d)
+	}
+	return ds
+}
+
 func TestParseDeclared(t *testing.T) {
-	in := `[
-	 {"package":"anfs/cxm","status":"installed","value":"{\"name\":\"context\",\"every\":\"15m\",\"run\":[\"cxm\",\"gather\",\"--due\",\"-a\",\"--commit\"],\"timeout\":\"10m\"}"},
-	 {"package":"anfs/rsm","status":"outdated","value":"[{\"every\":\"1h\",\"run\":[\"rsm\",\"run\",\"--due\"]},{\"name\":\"x\",\"every\":\"1d\",\"run\":[\"rsm\"]}]"},
-	 {"package":"anfs/gone","status":"available","value":"{\"every\":\"1m\",\"run\":[\"gone\"]}"},
-	 {"package":"anfs/bad","status":"installed","value":"{\"every\":\"30s\",\"run\":[\"bad\"]}"},
-	 {"package":"anfs/path","status":"installed","value":"{\"every\":\"5m\",\"run\":[\"/bin/sh\",\"-c\",\"x\"]}"},
-	 {"package":"anfs/long","status":"installed","value":"{\"every\":\"5m\",\"run\":[\"long\"],\"timeout\":\"3h\"}"},
-	 {"package":"anfs/twice","status":"installed","value":"[{\"every\":\"5m\",\"run\":[\"a\"]},{\"every\":\"5m\",\"run\":[\"b\"]}]"},
-	 {"package":"anfs/none","status":"installed","value":""}
-	]`
-	jobs, errs := ParseDeclared([]byte(in))
+	ds := decls(t, map[string]string{
+		"handler.anfs.cxm":   `{"package":"anfs/cxm","schedule":{"name":"context","every":"15m","run":["cxm","gather","--due","-a","--commit"],"timeout":"10m"}}`,
+		"handler.anfs.rsm":   `{"package":"anfs/rsm","schedule":[{"every":"1h","run":["rsm","run","--due"]},{"name":"x","every":"1d","run":["rsm"]}]}`,
+		"handler.anfs.bad":   `{"package":"anfs/bad","schedule":{"every":"30s","run":["bad"]}}`,
+		"handler.anfs.path":  `{"package":"anfs/path","schedule":{"every":"5m","run":["/bin/sh","-c","x"]}}`,
+		"handler.anfs.long":  `{"package":"anfs/long","schedule":{"every":"5m","run":["long"],"timeout":"3h"}}`,
+		"handler.anfs.twice": `{"package":"anfs/twice","schedule":[{"every":"5m","run":["a"]},{"every":"5m","run":["b"]}]}`,
+		"handler.anfs.none":  `{"package":"anfs/none"}`,
+	})
+	jobs, errs := ParseDeclared(ds)
 	var keys []string
 	for _, j := range jobs {
 		keys = append(keys, j.Key()+" "+j.Every.String()+" "+j.Timeout.String())
@@ -43,20 +56,27 @@ func TestParseDeclared(t *testing.T) {
 			t.Errorf("no error %q in %s", w, joined)
 		}
 	}
-	if _, errs := ParseDeclared([]byte("nope")); len(errs) != 1 {
-		t.Fatalf("not JSON: %v", errs)
+	// a value that is not one, or a key that is not its package's
+	if _, err := ParseEntry("handler.anfs.x", []byte("nope")); err == nil {
+		t.Error("not JSON: no error")
+	}
+	if _, err := ParseEntry("handler.anfs.x", []byte(`{"package":"anfs/y"}`)); err == nil || !strings.Contains(err.Error(), "its key would be handler.anfs.y") {
+		t.Errorf("another's key: %v", err)
+	}
+	if Key("acme-ops/web-app") != "handler.acme-ops.web-app" {
+		t.Error(Key("acme-ops/web-app"))
 	}
 }
 
-// a fake ppm and a fake tool in <dir>/bin; the tool appends its args and ANFS_ACTOR to calls,
-// and exits with the code in <dir>/exit (0 when none)
+// a fake tool in <dir>/bin, and the declarations from <dir>/decl.json (a key: value map, as the
+// bus holds them): the tool appends its args and ANFS_ACTOR to calls, and exits with the code in
+// <dir>/exit (0 when none)
 func fakes(t *testing.T, decl string) (string, []string) {
 	t.Helper()
 	d := t.TempDir()
 	bin := filepath.Join(d, "bin")
 	os.MkdirAll(bin, 0o755)
 	os.WriteFile(filepath.Join(d, "decl.json"), []byte(decl), 0o644)
-	os.WriteFile(filepath.Join(bin, "ppm"), []byte("#!/bin/sh\ncat \""+d+"/decl.json\"\n"), 0o755)
 	os.WriteFile(filepath.Join(bin, "faketool"), []byte("#!/bin/sh\necho \"$* actor=$ANFS_ACTOR pwd=$(pwd -P) secret=${GH_TOKEN:-none}\" >> \""+d+"/calls\"\necho out-line\n"+
 		"[ -f \""+d+"/sleep\" ] && sleep 30\nexit $(cat \""+d+"/exit\" 2>/dev/null || echo 0)\n"), 0o755)
 	home := filepath.Join(d, "home")
@@ -65,14 +85,39 @@ func fakes(t *testing.T, decl string) (string, []string) {
 	return d, env
 }
 
-const oneDecl = `[{"package":"anfs/fake","status":"installed","value":"{\"name\":\"tick\",\"every\":\"15m\",\"run\":[\"faketool\",\"gather\",\"--due\"],\"timeout\":\"2s\"}"}]`
+const oneDecl = `{"handler.anfs.fake":{"package":"anfs/fake","schedule":{"name":"tick","every":"15m","run":["faketool","gather","--due"],"timeout":"2s"}}}`
+
+// declared: Runner.Declared from <d>/decl.json (unreadable: not ok, as the bus away)
+func declared(d string) func() ([]Declaration, []error, bool) {
+	return func() ([]Declaration, []error, bool) {
+		b, err := os.ReadFile(filepath.Join(d, "decl.json"))
+		if err != nil {
+			return nil, nil, false
+		}
+		var m map[string]json.RawMessage
+		if json.Unmarshal(b, &m) != nil {
+			return nil, nil, false
+		}
+		var ds []Declaration
+		var errs []error
+		for k, v := range m {
+			x, err := ParseEntry(k, v)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			ds = append(ds, x)
+		}
+		return ds, errs, true
+	}
+}
 
 func TestRunnerRunsWhenDueOnly(t *testing.T) {
 	d, env := fakes(t, oneDecl)
 	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
-	r := &Runner{Ppm: "ppm", Dir: filepath.Join(d, "state"), Events: filepath.Join(d, "events"), Env: env, Now: clock}
+	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Events: filepath.Join(d, "events"), Env: env, Now: clock}
 	ctx := context.Background()
 	r.Step(ctx)
 	r.Wait()
@@ -92,7 +137,7 @@ func TestRunnerRunsWhenDueOnly(t *testing.T) {
 	mu.Lock()
 	now = now.Add(14 * time.Minute)
 	mu.Unlock()
-	r2 := &Runner{Ppm: "ppm", Dir: r.Dir, Events: r.Events, Env: env, Now: clock}
+	r2 := &Runner{Declared: declared(d), Dir: r.Dir, Events: r.Events, Env: env, Now: clock}
 	r2.Step(ctx)
 	r2.Wait()
 	if calls, _ := os.ReadFile(filepath.Join(d, "calls")); strings.Count(string(calls), "\n") != 1 {
@@ -114,7 +159,7 @@ func TestRunnerRunsWhenDueOnly(t *testing.T) {
 func TestRunnerFailureIsAnEvent(t *testing.T) {
 	d, env := fakes(t, oneDecl)
 	os.WriteFile(filepath.Join(d, "exit"), []byte("3"), 0o644)
-	r := &Runner{Ppm: "ppm", Dir: filepath.Join(d, "state"), Events: filepath.Join(d, "events"), Env: env}
+	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Events: filepath.Join(d, "events"), Env: env}
 	r.Step(context.Background())
 	r.Wait()
 	st := r.ReadStatus(r.Jobs()[0])
@@ -142,7 +187,7 @@ func TestRunnerFailureIsAnEvent(t *testing.T) {
 func TestRunnerTimeoutKillsTheGroup(t *testing.T) {
 	d, env := fakes(t, oneDecl)
 	os.WriteFile(filepath.Join(d, "sleep"), nil, 0o644)
-	r := &Runner{Ppm: "ppm", Dir: filepath.Join(d, "state"), Env: env}
+	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Env: env}
 	began := time.Now()
 	r.Step(context.Background())
 	r.Wait()
@@ -155,8 +200,8 @@ func TestRunnerTimeoutKillsTheGroup(t *testing.T) {
 }
 
 func TestRunnerOffAndReload(t *testing.T) {
-	d, env := fakes(t, `[]`)
-	r := &Runner{Ppm: "ppm", Dir: filepath.Join(d, "state"), Env: env, Off: "ANFSD_SCHEDULE=off"}
+	d, env := fakes(t, `{}`)
+	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Env: env, Off: "ANFSD_SCHEDULE=off"}
 	r.Start(context.Background())
 	r.Wait()
 	if len(r.Jobs()) != 0 {
@@ -177,5 +222,13 @@ func TestRunnerOffAndReload(t *testing.T) {
 	r.Wait()
 	if len(r.Jobs()) != 1 {
 		t.Fatalf("after Reload: %v", r.Jobs())
+	}
+	// the bus away: the jobs known are kept
+	os.Remove(filepath.Join(d, "decl.json"))
+	r.Reload()
+	r.Step(context.Background())
+	r.Wait()
+	if len(r.Jobs()) != 1 {
+		t.Fatalf("the bus away: %v", r.Jobs())
 	}
 }

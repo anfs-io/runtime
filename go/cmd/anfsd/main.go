@@ -290,10 +290,30 @@ func daemon(logf func(string, ...any)) int {
 	// newest dispatch.pause of them, failing closed (internal/kv)
 	view := &kv.View{Bus: b, Logf: logf}
 	sup.Pause = view
+	// packages' scheduled commands (meta.schedule; anfs-qn379): cxm gather --due, on anfsd's clock
+	sched := &schedule.Runner{Dir: filepath.Join(cfg.Paths.State, "schedule"), Events: cfg.Paths.Events, Logf: logf}
 	said := "-"
 	var saidMu sync.Mutex
+	// the packages' handlers (meta.schedule) are declared on the bus too: handler.<org>.<name>
+	sched.Declared = func() ([]schedule.Declaration, []error, bool) {
+		if ok, _ := view.Ready(); !ok {
+			return nil, nil, false
+		}
+		var ds []schedule.Declaration
+		var errs []error
+		for _, e := range view.Prefix(schedule.KeyPrefix) {
+			d, err := schedule.ParseEntry(e.Key, e.Value)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("bucket %s: %w", e.Bucket, err))
+				continue
+			}
+			ds = append(ds, d)
+		}
+		return ds, errs, true
+	}
 	view.OnChange = func() {
 		sup.Wake()
+		sched.Reload()
 		// a bucket being read is said once it is (one that cannot be is kv's own line)
 		if ok, _ := view.Ready(); !ok && b.Connected() {
 			return
@@ -322,8 +342,6 @@ func daemon(logf func(string, ...any)) int {
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
 	// the full suite on a source's main after main moves (anfsd.post_merge, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
-	// packages' scheduled commands (meta.schedule; anfs-qn379): cxm gather --due, on anfsd's clock
-	sched := &schedule.Runner{Dir: filepath.Join(cfg.Paths.State, "schedule"), Events: cfg.Paths.Events, Logf: logf}
 	if !cfg.Settings.Schedule {
 		sched.Off = "ANFSD_SCHEDULE=off"
 	}

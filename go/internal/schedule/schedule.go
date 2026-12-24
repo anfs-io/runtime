@@ -11,8 +11,11 @@
 // path), timeout (default 10m, at most 2h). The command decides what is due itself (cxm gather
 // --due reads each space's context.schedule); anfsd only calls it, so every is how often it asks.
 //
-// Which packages declare one is ppm's answer, `ppm list --meta schedule --json` (installed or
-// outdated packages only), read at start, on Reload (SIGHUP) and every RediscoverEvery. A job runs
+// Which packages declare one is on the bus (anfs-1e99h: handlers' declarations reach anfsd as
+// current state, never by calling a tool): a key handler.<org>.<name> in an owner's KV bucket
+// (ppm's, published at each install and remove), {"package":"<org>/<name>","schedule":<its
+// meta.schedule>}. Declared gives them (internal/kv's view); read at start, on Reload (SIGHUP, a
+// key changed) and every RediscoverEvery; while they cannot be read the jobs known are kept. A job runs
 // when every has passed since its last start (status.json's, so a restart does not run it again
 // early); never twice at once. Its process: anfsd's allow-listed environment
 // (supervise.RunEnv(nil, "")) and ANFS_ACTOR=anfsd, in HOME, stdin /dev/null, a process group of
@@ -116,27 +119,42 @@ type rawJob struct {
 	Timeout string   `json:"timeout"`
 }
 
-type ppmRow struct {
-	Package string `json:"package"`
-	Status  string `json:"status"`
-	Value   string `json:"value"`
+// KeyPrefix is the declarations' keys' (handler.<org>.<name>).
+const KeyPrefix = "handler."
+
+// Declaration is one package's handlers as the bus holds them.
+type Declaration struct {
+	Package  string          `json:"package"`
+	Schedule json.RawMessage `json:"schedule,omitempty"`
 }
 
-// ParseDeclared reads `ppm list --meta schedule --json`: the jobs, sorted by key, and an error
-// for each declaration that is wrong (that one is left out, the others kept).
-func ParseDeclared(b []byte) ([]Job, []error) {
-	var rows []ppmRow
-	if err := json.Unmarshal(b, &rows); err != nil {
-		return nil, []error{fmt.Errorf("ppm list --meta schedule --json: %v", err)}
+// Key is a package's declaration's key: handler.<org>.<name>.
+func Key(pkg string) string { return KeyPrefix + strings.Replace(pkg, "/", ".", 1) }
+
+// ParseEntry reads a declaration's key and value; the key must be its package's.
+func ParseEntry(key string, value []byte) (Declaration, error) {
+	var d Declaration
+	if err := json.Unmarshal(value, &d); err != nil {
+		return d, fmt.Errorf("%s: %v", key, err)
 	}
+	if !pkgRE.MatchString(d.Package) {
+		return d, fmt.Errorf("%s: %q is not a package name", key, d.Package)
+	}
+	if Key(d.Package) != key {
+		return d, fmt.Errorf("%s: its package is %s (its key would be %s)", key, d.Package, Key(d.Package))
+	}
+	return d, nil
+}
+
+// ParseDeclared reads the declarations: the jobs, sorted by key, and an error for each one that
+// is wrong (that one is left out, the others kept).
+func ParseDeclared(ds []Declaration) ([]Job, []error) {
 	var jobs []Job
 	var errs []error
 	seen := map[string]bool{}
-	for _, r := range rows {
-		if r.Status != "installed" && r.Status != "outdated" {
-			continue
-		}
-		if strings.TrimSpace(r.Value) == "" || r.Value == "null" || r.Value == "false" {
+	for _, r := range ds {
+		v := bytes.TrimSpace(r.Schedule)
+		if len(v) == 0 || string(v) == "null" || string(v) == "false" {
 			continue
 		}
 		if !pkgRE.MatchString(r.Package) {
@@ -144,8 +162,7 @@ func ParseDeclared(b []byte) ([]Job, []error) {
 			continue
 		}
 		var list []rawJob
-		v := bytes.TrimSpace([]byte(r.Value))
-		if len(v) > 0 && v[0] == '[' {
+		if v[0] == '[' {
 			if err := json.Unmarshal(v, &list); err != nil {
 				errs = append(errs, fmt.Errorf("%s: meta.schedule: %v", r.Package, err))
 				continue
@@ -203,14 +220,16 @@ func (rj rawJob) job(pkg string) (Job, error) {
 
 // Runner is anfsd's clock for the declared jobs.
 type Runner struct {
-	Ppm    string // the ppm program (ppm)
-	Dir    string // $XDG_STATE_HOME/anfsd/schedule
-	Events string // the event log's directory (an outcome's event)
-	Tick   time.Duration
-	Off    string // why it runs nothing ("": on)
-	Logf   func(string, ...any)
-	Env    []string // anfsd's environment (nil: os.Environ)
-	Now    func() time.Time
+	// Declared is the packages' declarations on the bus, the ones that cannot be read as errors;
+	// ok false while the bus's state cannot be read (the jobs known are kept). nil: none
+	Declared func() (ds []Declaration, errs []error, ok bool)
+	Dir      string // $XDG_STATE_HOME/anfsd/schedule
+	Events   string // the event log's directory (an outcome's event)
+	Tick     time.Duration
+	Off      string // why it runs nothing ("": on)
+	Logf     func(string, ...any)
+	Env      []string // anfsd's environment (nil: os.Environ)
+	Now      func() time.Time
 
 	mu        sync.Mutex
 	jobs      []Job
@@ -219,6 +238,8 @@ type Runner struct {
 	running   map[string]bool
 	wg        sync.WaitGroup
 	discovers int
+	unread    bool
+	poke      chan struct{}
 }
 
 func (r *Runner) logf(f string, a ...any) {
@@ -234,11 +255,19 @@ func (r *Runner) now() time.Time {
 	return time.Now()
 }
 
-// Reload reads the declarations again at the next tick (SIGHUP).
+// Reload reads the declarations again now (SIGHUP; a declaration changed on the bus): a running
+// clock steps at once, else at its next Step.
 func (r *Runner) Reload() {
 	r.mu.Lock()
 	r.reload = true
+	poke := r.poke
 	r.mu.Unlock()
+	if poke != nil {
+		select {
+		case poke <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // Jobs is what was last discovered.
@@ -258,6 +287,10 @@ func (r *Runner) Start(ctx context.Context) {
 	if tick <= 0 {
 		tick = DefaultTick
 	}
+	poke := make(chan struct{}, 1)
+	r.mu.Lock()
+	r.poke = poke
+	r.mu.Unlock()
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
@@ -269,6 +302,8 @@ func (r *Runner) Start(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				r.Step(ctx)
+			case <-poke:
 				r.Step(ctx)
 			}
 		}
@@ -318,30 +353,30 @@ func (r *Runner) Step(ctx context.Context) {
 }
 
 func (r *Runner) discover(ctx context.Context, now time.Time) {
-	ppm := r.Ppm
-	if ppm == "" {
-		ppm = "ppm"
+	var ds []Declaration
+	var errs []error
+	ok := true
+	if r.Declared != nil {
+		ds, errs, ok = r.Declared()
 	}
-	c, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	env := supervise.RunEnv(r.Env, "")
-	var out []byte
-	path, err := lookPath(env, ppm)
-	if err == nil {
-		cmd := exec.CommandContext(c, path, "list", "--meta", "schedule", "--json")
-		cmd.Env = append(env, "ANFS_LOG=off")
-		out, err = cmd.Output()
-	}
-	r.mu.Lock()
-	r.found = now
-	r.discovers++
-	r.mu.Unlock()
-	if err != nil {
-		r.logf("ppm list --meta schedule: %v (keeping the %d jobs known)", err, len(r.Jobs()))
+	if !ok {
+		// read again at the next tick; said once while it lasts (a start's first ticks are before
+		// the bus is read: said only when jobs were known)
+		r.mu.Lock()
+		say := !r.unread && len(r.jobs) > 0
+		r.unread = true
+		r.mu.Unlock()
+		if say {
+			r.logf("the handlers' declarations on the bus cannot be read (keeping the %d jobs known)", len(r.Jobs()))
+		}
 		return
 	}
-	jobs, errs := ParseDeclared(out)
-	for _, e := range errs {
+	r.mu.Lock()
+	r.found, r.unread = now, false
+	r.discovers++
+	r.mu.Unlock()
+	jobs, perrs := ParseDeclared(ds)
+	for _, e := range append(errs, perrs...) {
 		r.logf("%v", e)
 	}
 	r.mu.Lock()

@@ -7,6 +7,13 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Handlers' declarations from the bus** (anfs-1e99h; anfs-l0jgc Q3): the clock's jobs
+  (`meta.schedule`) are a key `handler.<org>.<name>` in an owner's KV bucket (ppm's, published
+  at each install and remove), `{"package":"<org>/<name>","schedule":<meta.schedule>}`; anfsd
+  asks no tool (`ppm list --meta schedule` is gone, `schedule.Runner.Ppm` with it:
+  `Runner.Declared`, `schedule.Declaration`, `Key`, `ParseEntry`). A change on the bus, or
+  SIGHUP, steps the clock at once (`Runner.Reload`); while the bus cannot be read the jobs known
+  are kept. `TestHandlersFromTheBus`.
 - **The pause is the bus's** (anfs-1e99h Q2, Q3): dispatch's pause is a `dispatch.pause` key in
   an owner's KV bucket (one bucket per owner: agm's for `agm pause|resume`, anfsd's own for the
   breaker), never a file. `internal/kv` lists every bucket (again every 10 s and at each
