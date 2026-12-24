@@ -62,12 +62,8 @@ type Supervisor struct {
 	PauseFile string
 	// SpendFile is where the spend is written for anfs bus status (guard.go, writeSpend:
 	// $ANFSD_STATE_HOME/dispatch.json; "" none)
-	SpendFile string
-	DailyUSD  float64
-	// OtherSpend is what else this machine spent since a time, counted in the daily ceiling with
-	// the runs' (the long-running agents', internal/resident); nil: nothing. Called with s.mu held:
-	// it must not call back into the Supervisor
-	OtherSpend func(since time.Time) float64
+	SpendFile  string
+	DailyUSD   float64
 	BreakAfter int
 	// Units is how a run is started: "" (a process group, as on macOS) or UnitsSystemd (a
 	// transient systemd --user unit, units.go); SystemdRun and Systemctl are the programs
@@ -85,9 +81,9 @@ type Supervisor struct {
 	mu      sync.Mutex
 	ctx     context.Context
 	queue   []*Record
-	running map[string]int // per role (<space id>/<role>), adopted runs included
+	running map[string]int // per space (its coordinator's runs: PoolKey), adopted runs included
 	total   int
-	conc    map[string]int // a role's concurrency, as the rules last loaded say
+	conc    map[string]int // a space's concurrency (agm.coordinator's), as the rules last loaded say
 	adopted map[string]*adoptee
 	working []*Record              // at Open: the records that say working
 	byEvent map[string]string      // <rule key>|<event id> -> run id (any record: Seen)
@@ -95,7 +91,7 @@ type Supervisor struct {
 	unended map[string]bool        // <rule key>|<event id> with a run not ended
 	auto    map[string]bool        // <rule key>|<event id> with a run anfsd redispatched (outcome.go)
 	starts  map[string][]time.Time // rule key -> runs entering the queue (rate:)
-	held    map[string][]*Record   // rule key -> runs held for its rate or its role's queue, oldest first
+	held    map[string][]*Record   // rule key -> runs held for its rate or its space's queue, oldest first
 	timers  map[string]*time.Timer // rule key -> the rate timer while it holds runs
 	runsOf  map[string]map[string]bool
 	ingest  map[string]*ingester // per working run: its spool's cursors (ingest.go)
@@ -120,20 +116,21 @@ type adoptee struct {
 	termSent time.Time
 }
 
-// RoleKey is <space id>/<role>.
-func RoleKey(spaceID, role string) string { return spaceID + "/" + role }
+// PoolKey is the space's pool of slots and queue, its coordinator's runs: <space id>/coordinator
+// (roles are retired, anfs-5biq8: one pool per space).
+func PoolKey(spaceID string) string { return spaceID + "/coordinator" }
 
 // RuleKey is <space id>/<rule>.
 func RuleKey(spaceID, rule string) string { return spaceID + "/" + rule }
 
-func (r *Record) roleKey() string { return RoleKey(r.SpaceID, r.Role) }
+func (r *Record) poolKey() string { return PoolKey(r.SpaceID) }
 func (r *Record) ruleKey() string { return RuleKey(r.SpaceID, r.Rule) }
 
 // NewID is a run id (UUIDv7).
 func NewID() string { return uuid.Must(uuid.NewV7()).String() }
 
 // Open reads the records: the indexes (one run per rule and event, rate:, loop), the queue (runs
-// submitted and not started), and the working runs counted against their roles. Nothing starts:
+// submitted and not started), and the working runs counted against their spaces. Nothing starts:
 // `anfsd match` decides on this alone; Start goes on from it.
 func (s *Supervisor) Open() error {
 	if s.MaxRuns <= 0 {
@@ -200,7 +197,7 @@ func (s *Supervisor) Open() error {
 				continue
 			}
 			s.working = append(s.working, r)
-			s.running[r.roleKey()]++
+			s.running[r.poolKey()]++
 			s.total++
 		default:
 			if Ended(r.State) {
@@ -234,7 +231,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 			}
 			continue
 		}
-		s.running[r.roleKey()]--
+		s.running[r.poolKey()]--
 		s.total--
 		s.finishDead(r, false)
 	}
@@ -346,18 +343,18 @@ func (s *Supervisor) IsRunOf(spaceID, rule, actor string) bool {
 	return s.runsOf[RuleKey(spaceID, rule)][last8]
 }
 
-// Full says whether a run of the role would have to wait beyond its queue: no free slot (the
-// role's or this machine's), or others already waiting, and queue runs waiting.
-func (s *Supervisor) Full(spaceID, role string, concurrency, queue int) bool {
+// Full says whether a run of the space's coordinator would have to wait beyond its queue: no free
+// slot (the space's or this machine's), or others already waiting, and queue runs waiting.
+func (s *Supervisor) Full(spaceID string, concurrency, queue int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.full(RoleKey(spaceID, role), concurrency, queue)
+	return s.full(PoolKey(spaceID), concurrency, queue)
 }
 
 func (s *Supervisor) full(k string, concurrency, queue int) bool {
 	w := 0
 	for _, r := range s.queue {
-		if r.roleKey() == k {
+		if r.poolKey() == k {
 			w++
 		}
 	}
@@ -417,10 +414,10 @@ func (s *Supervisor) Counts() (working, queued, held int) {
 	return s.total, len(s.queue), held
 }
 
-// SetConcurrency records a role's concurrency from the rules just loaded.
-func (s *Supervisor) SetConcurrency(spaceID, role string, n int) {
+// SetConcurrency records a space's concurrency (agm.coordinator's) from the rules just loaded.
+func (s *Supervisor) SetConcurrency(spaceID string, n int) {
 	s.mu.Lock()
-	s.conc[RoleKey(spaceID, role)] = n
+	s.conc[PoolKey(spaceID)] = n
 	s.mu.Unlock()
 	s.signal()
 }
@@ -534,7 +531,7 @@ func (s *Supervisor) loop() {
 }
 
 func (s *Supervisor) concurrency(r *Record) int {
-	if n, ok := s.conc[r.roleKey()]; ok && n > 0 {
+	if n, ok := s.conc[r.poolKey()]; ok && n > 0 {
 		return n
 	}
 	if r.Concurrency > 0 {
@@ -543,8 +540,8 @@ func (s *Supervisor) concurrency(r *Record) int {
 	return 1
 }
 
-// schedule moves held runs into their queue when their rule's rate and their role's queue let
-// them, then starts what may start: oldest first, per role and host-wide
+// schedule moves held runs into their queue when their rule's rate and their space's queue let
+// them, then starts what may start: oldest first, per space and host-wide
 func (s *Supervisor) schedule() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -562,7 +559,7 @@ func (s *Supervisor) schedule() {
 		if s.total >= s.MaxRuns {
 			return
 		}
-		if s.running[r.roleKey()] >= s.concurrency(r) {
+		if s.running[r.poolKey()] >= s.concurrency(r) {
 			i++
 			continue
 		}
@@ -585,7 +582,7 @@ func (s *Supervisor) schedule() {
 		}
 		s.inflight[r.ID] = r.BudgetLeft
 		s.queue = append(s.queue[:i], s.queue[i+1:]...)
-		s.running[r.roleKey()]++
+		s.running[r.poolKey()]++
 		s.total++
 		s.wg.Add(1)
 		go s.execute(r)
@@ -595,7 +592,7 @@ func (s *Supervisor) schedule() {
 func (s *Supervisor) release(r *Record) {
 	s.mu.Lock()
 	delete(s.inflight, r.ID)
-	s.running[r.roleKey()]--
+	s.running[r.poolKey()]--
 	s.total--
 	s.mu.Unlock()
 	s.signal()
@@ -1180,7 +1177,7 @@ func (s *Supervisor) watchAdopted() {
 func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec harness.Spec) string {
 	var b strings.Builder
 	b.WriteString("\n\n---\n\n")
-	fmt.Fprintf(&b, "You are %s, started by anfsd's dispatch (rule %s in space %s, run %s), with nobody watching.\n\n", r.Address, r.Rule, r.Space, r.ID)
+	fmt.Fprintf(&b, "You are %s, the space's coordinator doing headless work started by anfsd's dispatch (rule %s in space %s, run %s), with nobody watching.\n\n", r.Address, r.Rule, r.Space, r.ID)
 	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT):\n\n%s\n\n", eventLine)
 	if r.Job != "" {
 		fmt.Fprintf(&b, "Your job is %s (agm work job %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))

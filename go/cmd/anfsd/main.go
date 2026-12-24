@@ -6,8 +6,7 @@
 // agm message, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's anfsd.rules turn on, notify: person;
-// on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
-// resident), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
+// on the hub or a host alone, every host's), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
 // moves, in the background), the toolkit API's server (anfs rpc's wire, one process for every
 // connection: internal/rpc, anfs-rgori), and the packages' scheduled commands (meta.schedule: cxm
 // gather --due on anfsd's clock; internal/schedule). It is not a broker: NATS is (anfs/nats).
@@ -53,7 +52,6 @@ import (
 	"github.com/anfs-io/runtime/go/internal/podman"
 	"github.com/anfs-io/runtime/go/internal/postmerge"
 	"github.com/anfs-io/runtime/go/internal/recorder"
-	"github.com/anfs-io/runtime/go/internal/resident"
 	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/anfs-io/runtime/go/internal/schedule"
 	"github.com/anfs-io/runtime/go/internal/sessionwatch"
@@ -70,14 +68,15 @@ const usage = `anfsd: the anfs daemon (the event log to NATS JetStream and what 
 directly back into it; dispatch rules; their runs; podman's container and pod events)
 
 Usage:
-  anfsd run          ship, record, dispatch, supervise (runs and the spaces' long-running
-                     agents), land, notify and follow podman events until SIGTERM (run by launchd or systemd: anfs bus start);
+  anfsd run          ship, record, dispatch, supervise runs, land, notify and follow
+                     podman events until SIGTERM (run by launchd or systemd: anfs bus start);
                      SIGHUP reads the rules (and the API's methods) again, SIGUSR1 the inbox's answers
   anfsd ship --once  ship what is pending, then exit
   anfsd rules [--json] [space.yml...]
                      every rule of the installed spaces (anfsd.rules, from wsm ls
-                     --json), or of the files named: RULE STATUS SPACE ON AS HARNESS (ok, invalid,
-                     disabled, unenforced, partial, off); the reason in --json
+                     --json), or of the files named: RULE STATUS SPACE ON HARNESS TOOLS (ok,
+                     invalid, disabled, unenforced, partial, off); the reason in --json. Each
+                     wakes the space's coordinator (agm.coordinator): its run is its headless work
   anfsd match [--json] (--event FILE|- | --type T [--subject S] [--data K=V]...
               [--space SPACE]) [space.yml...]
                      what each rule would do with the event: no match (and why),
@@ -123,8 +122,7 @@ Reads ~/.config/anfsd/anfsd.env and anfsd.local.env (the environment wins), NATS
 port and the anfsd user's password from ~/.local/state/nats; keeps its cursors in
 ~/.local/state/anfsd/cursors.json, its runs in ~/.local/state/anfsd/runs/ and
 podman's state in ~/.local/state/anfsd/podman.json, the notifier's in notify.json, the
-long-running agents' (agm up) in ~/.local/state/anfsd/agents/<space id>/<role>/, the approvals in
-~/.local/state/anfsd/approvals/, the policies in force in ~/.local/state/anfsd/policy/ and
+approvals in ~/.local/state/anfsd/approvals/, the policies in force in ~/.local/state/anfsd/policy/ and
 the post-merge suite's runs (anfsd.post_merge) in ~/.local/state/anfsd/post-merge/<source>/.
 Logs to stderr.
 `
@@ -292,28 +290,13 @@ func daemon(logf func(string, ...any)) int {
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
 	// the full suite on a source's main after main moves (anfsd.post_merge, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
-	// a space's long-running agents (agm up; anfs-1msga): started, kept running and held to their
-	// budgets here, their spend counted in the daily ceiling
-	res := &resident.Manager{Agm: cfg.Settings.Agm, Dir: cfg.Paths.Agents, Tick: cfg.Settings.AgentsTick, Logf: logf,
-		Events: cfg.Paths.Events, SystemdRun: resident.SystemdRun(),
-		Paused: sup.Paused, DayOver: func() string {
-			day, reserved, ceiling := sup.Spend()
-			if ceiling > 0 && day+reserved >= ceiling-0.005 {
-				return fmt.Sprintf("daily ceiling %.2f USD: %.2f spent in 24 h, %.2f held by working runs", ceiling, day, reserved)
-			}
-			return ""
-		}}
-	if !cfg.Settings.Agents {
-		res.Off = "ANFSD_AGENTS=off"
-	}
-	sup.OtherSpend = res.SpentSince
 	// packages' scheduled commands (meta.schedule; anfs-qn379): cxm gather --due, on anfsd's clock
 	sched := &schedule.Runner{Dir: filepath.Join(cfg.Paths.State, "schedule"), Events: cfg.Paths.Events, Logf: logf}
 	if !cfg.Settings.Schedule {
 		sched.Off = "ANFSD_SCHEDULE=off"
 	}
 	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
-		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s); res.Spaces(s) },
+		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
@@ -325,7 +308,6 @@ func daemon(logf func(string, ...any)) int {
 	}
 	d.Reload(ctx)
 	d.Redispatch()
-	res.Start(ctx)
 	pm.Start(ctx)
 	sched.Start(ctx)
 	lander.Start(ctx)
@@ -414,9 +396,8 @@ func daemon(logf func(string, ...any)) int {
 					lander.Wake()
 					continue
 				}
-				logf("reload: reading the rules and the long-running agents again")
+				logf("reload: reading the rules again")
 				d.AskReload()
-				res.Reload()
 				if rpcSrv != nil {
 					rpcSrv.Reload(ctx)
 				}
@@ -431,14 +412,12 @@ func daemon(logf func(string, ...any)) int {
 		stop()
 		wg.Wait()
 		sup.Wait()
-		res.Wait()
 		return 1
 	}
 	err = sh.Run(ctx, w.C)
 	stop()
 	wg.Wait()
 	sup.Wait()
-	res.Wait()
 	pm.Wait()
 	sched.Wait()
 	logf("stopped (%d shipped since start)", sh.Shipped())

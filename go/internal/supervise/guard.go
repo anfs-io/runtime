@@ -37,10 +37,6 @@ import (
 // Day is the daily ceiling's window.
 const Day = 24 * time.Hour
 
-// OtherSpendCheck is how often a scheduler held by the ceiling looks again when OtherSpend counts
-// (that spend's age is not the ledger's)
-var OtherSpendCheck = 10 * time.Minute
-
 type spend struct {
 	at    time.Time
 	event string
@@ -91,9 +87,6 @@ func (s *Supervisor) spent(event string) float64 {
 
 func (s *Supervisor) daySpent(t time.Time) float64 {
 	var sum float64
-	if s.OtherSpend != nil {
-		sum = s.OtherSpend(t)
-	}
 	for _, e := range s.ledger {
 		if !e.at.Before(t) {
 			sum += e.usd
@@ -167,18 +160,10 @@ func (s *Supervisor) wakeWhenSpendAges() {
 			oldest = e.at
 		}
 	}
-	if s.ceilingTimer != nil {
+	if s.ceilingTimer != nil || oldest.IsZero() {
 		return
 	}
 	wait := time.Until(oldest.Add(Day)) + time.Second
-	switch {
-	case !oldest.IsZero() && (s.OtherSpend == nil || wait < OtherSpendCheck):
-	case s.OtherSpend != nil:
-		// the long-running agents' spend ages out of the window too: look again in a while
-		wait = OtherSpendCheck
-	default:
-		return
-	}
 	s.ceilingTimer = time.AfterFunc(wait, func() {
 		s.mu.Lock()
 		s.ceilingTimer = nil

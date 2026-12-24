@@ -7,7 +7,7 @@ import (
 )
 
 func heldRec(rule, held string) *Record {
-	r := rec(rule, "m", "claude", "")
+	r := rec(rule, "claude", "")
 	r.Held, r.Queue = held, 0
 	return r
 }
@@ -22,7 +22,7 @@ func TestHeldForTheQueue(t *testing.T) {
 	r := newRig(t, 4)
 	r.f.Mode("sleep 0.3")
 	r.start()
-	a := rec("r", "m", "claude", "")
+	a := rec("r", "claude", "")
 	a.SpaceDir = r.f.Home
 	r.submit(a)
 	var held []*Record
@@ -56,7 +56,7 @@ func TestHeldForTheQueue(t *testing.T) {
 func TestHeldForTheRate(t *testing.T) {
 	r := newRig(t, 4)
 	r.start()
-	a := rec("r", "m", "claude", "")
+	a := rec("r", "claude", "")
 	a.SpaceDir, a.RateN, a.RateWindow, a.Queue = r.f.Home, 1, "1s", 10
 	r.submit(a)
 	b := heldRec("r", "rate")
@@ -102,7 +102,7 @@ func TestStaleAtStart(t *testing.T) {
 	if d.Reason != "stale" || !strings.Contains(d.Detail, "when the run would start (stale: 1h0m0s)") || d.Started != "" {
 		t.Errorf("%+v", d)
 	}
-	b := rec("r2", "m", "claude", "")
+	b := rec("r2", "claude", "")
 	b.SpaceDir, b.Stale, b.EventTime, b.RedispatchBy = r.f.Home, "1h0m0s", old, "shell:person"
 	r.submit(b)
 	r.waitState(b.ID, Completed, 5*time.Second)
@@ -150,7 +150,7 @@ func TestHeldCanceled(t *testing.T) {
 	r := newRig(t, 1)
 	r.f.Mode("sleep 1")
 	r.start()
-	a := rec("r", "m", "claude", "")
+	a := rec("r", "claude", "")
 	a.SpaceDir = r.f.Home
 	r.submit(a)
 	h := heldRec("r", "queue")
@@ -172,17 +172,17 @@ func TestCancelUnstarted(t *testing.T) {
 	r := newRig(t, 1)
 	r.f.Mode("sleep 1")
 	r.start()
-	w := rec("r", "m", "claude", "")
+	w := rec("r", "claude", "")
 	w.SpaceDir = r.f.Home
 	r.submit(w)
 	r.waitState(w.ID, Working, 5*time.Second)
-	q := rec("r", "m", "claude", "")
+	q := rec("r", "claude", "")
 	q.SpaceDir = r.f.Home
 	r.submit(q)
 	h := heldRec("r", "rate")
 	h.SpaceDir = r.f.Home
 	r.submit(h)
-	o := rec("r", "m", "claude", "")
+	o := rec("r", "claude", "")
 	o.SpaceID, o.SpaceDir = "zzzzz23456", r.f.Home
 	r.submit(o)
 	if n := r.sup.CancelUnstarted(sid, "dispatcher:none"); n != 2 {

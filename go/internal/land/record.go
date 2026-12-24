@@ -69,7 +69,7 @@ type Approval struct {
 	State   string `json:"state"`
 	Space   string `json:"space"`    // the space's path ("machine" for a request with none)
 	SpaceID string `json:"space_id"` // the scope of its events
-	To      string `json:"to"`       // person (later: a role address)
+	To      string `json:"to"`       // person: approvals go to the person only
 	// Policy is who answers: person, auto, person (forced: space.yml changed), person (a request)
 	Policy string `json:"policy"`
 	// Terminal: answered only by a person at a terminal (policy, a push under push: person)

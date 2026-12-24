@@ -96,12 +96,12 @@ func TestInboxAnswer(t *testing.T) {
 	defer stand.Process.Kill()
 	os.MkdirAll(state, 0o700)
 	os.WriteFile(filepath.Join(state, "anfsd.pid"), []byte(strconv.Itoa(stand.Process.Pid)+"\n"), 0o600)
-	c, out, e := inbox("answer", m.Last8(), "approve", "--actor", "claude:5a52abcd", "--as", "abcde23456/maintainer", "--through", "install", "--json")
+	c, out, e := inbox("answer", m.Last8(), "approve", "--actor", "claude:5a52abcd", "--as", "abcde23456/coordinator", "--through", "install", "--json")
 	if c != 0 || !strings.Contains(out, `"status":"sent"`) {
 		t.Fatalf("%d %s %s", c, out, e)
 	}
 	ans, err := land.ReadAnswer(store.AnswerFile(m.ID))
-	if err != nil || ans.Verb != "approve" || ans.Actor != "claude:5a52abcd" || ans.ActorSpace != "abcde23456" || ans.ActorRole != "maintainer" ||
+	if err != nil || ans.Verb != "approve" || ans.Actor != "claude:5a52abcd" || ans.ActorSpace != "abcde23456" || ans.ActorRole != "coordinator" ||
 		ans.Via != "cli" || ans.Through != "install" || ans.Terminal {
 		t.Errorf("%+v %v", ans, err)
 	}

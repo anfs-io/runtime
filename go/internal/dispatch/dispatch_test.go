@@ -23,13 +23,12 @@ const sid = "abcde23456"
 
 const spaceYML = `id: abcde23456
 agm:
-  agents:
-    maintainer: {harness: claude, concurrency: 1, queue: 1}
+  coordinator: {harness: claude, concurrency: 1, queue: 1}
 anfsd:
   rules:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
-      wake: maintainer
+      wake: coordinator
       job: {name: "fix-{{subject}}", repos: [core]}
       prompt: "Fix {{subject}}: {{data.title}} ({{job}})"
       rate: 2/h
@@ -37,11 +36,11 @@ anfsd:
     - name: off
       enabled: false
       on: {type: report.created}
-      wake: maintainer
+      wake: coordinator
       prompt: x
     - name: bad
       on: {type: run.failed}
-      wake: maintainer
+      wake: coordinator
       prompt: x
 `
 
@@ -155,7 +154,7 @@ func TestSubmitOncePerEvent(t *testing.T) {
 		t.Fatalf("%v %s", err, actions(ds))
 	}
 	rec := ds[0].Record
-	if rec.Job != "fix-r-20261023-4" || rec.Repos[0] != "core" || rec.Address != "anfs-dev/maintainer" || rec.Harness != "claude" {
+	if rec.Job != "fix-r-20261023-4" || rec.Repos[0] != "core" || rec.Address != "anfs-dev/coordinator" || rec.Harness != "claude" {
 		t.Errorf("%+v", rec)
 	}
 	if b, _ := os.ReadFile(filepath.Join(r.sup.Store.RunDir(rec.ID), "prompt.md")); string(b) != "Fix r-20261023-4: It broke (fix-r-20261023-4)" {
@@ -213,7 +212,7 @@ func TestGuards(t *testing.T) {
 	}
 	// loop through actorrun (02d): the run's line, stamped by anfsd, says another actor: still a loop
 	stamped, _, err := cloudevent.StampLine(filed(t, r, "r-5", "shell:person", 0),
-		cloudevent.Stamp{Actor: "shell:person", ActorSpace: sid, ActorRole: "maintainer", ActorRun: first.ID})
+		cloudevent.Stamp{Actor: "shell:person", ActorSpace: sid, ActorRole: "coordinator", ActorRun: first.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,9 +253,9 @@ func TestHold(t *testing.T) {
 		got = append(got, actions(ds)+" "+ds[0].Detail)
 	}
 	want := []string{
-		"fix-core-report:held(queue) anfs-dev/maintainer's queue is full (queue: 1)",
-		"fix-core-report:held(queue) anfs-dev/maintainer's queue is full (queue: 1)",
-		"fix-core-report:rejected(queue) hold: 2 full (anfs-dev/maintainer's queue is full (queue: 1))",
+		"fix-core-report:held(queue) anfs-dev/coordinator's queue is full (queue: 1)",
+		"fix-core-report:held(queue) anfs-dev/coordinator's queue is full (queue: 1)",
+		"fix-core-report:rejected(queue) hold: 2 full (anfs-dev/coordinator's queue is full (queue: 1))",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s", strings.Join(got, "\n"))
@@ -281,7 +280,7 @@ func TestHold(t *testing.T) {
 		t.Errorf("%d held records", h)
 	}
 	b, _ := os.ReadFile(filepath.Join(r.sup.Events, sid, time.Now().UTC().Format("2006-01")+".jsonl"))
-	if !strings.Contains(string(b), `"detail":"anfs-dev/maintainer's queue is full (queue: 1)","event":`) || !strings.Contains(string(b), `"held":"queue"`) {
+	if !strings.Contains(string(b), `"detail":"anfs-dev/coordinator's queue is full (queue: 1)","event":`) || !strings.Contains(string(b), `"held":"queue"`) {
 		t.Errorf("run.submitted:\n%s", b)
 	}
 	// rate: 2/h with a roomy queue: the third is held for the rate, the fourth behind it

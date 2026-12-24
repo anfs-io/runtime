@@ -7,6 +7,25 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Roles are retired** (anfs-5biq8, decision anfs-wro23): a space has one standing position, its
+  coordinator. anfsd reads `agm.coordinator` (one map: `harness`, default claude, `none` for no
+  coordinator; `model`, `budget_usd`, `concurrency` 1, `queue` 10, `tools`, `disallowed_tools`;
+  agm's `wake`, `window`, `arm` ignored) and refuses `agm.agents` (never read) and a top-level
+  `agents:`, both naming `agm.coordinator`; `agent:`, `run:` and `session:` are unknown keys. A
+  rule's `wake:` is `coordinator` only ("wake: names the coordinator, a space's one standing
+  position (roles are retired)"), invalid in a space with no coordinator; a rule gains `model:`
+  and `budget_usd:` over the coordinator's, as its `harness:`, `tools:` and `disallowed_tools:`
+  already were (`tools_from` is `rule`, `coordinator` or `default`). Concurrency and queue are the
+  coordinator's: one pool of slots per space (`supervise.PoolKey`). A run acts as the coordinator:
+  `run.json` `role: coordinator`, `address` and `ANFS_AS` `<space path>/coordinator`, actorrole
+  `coordinator`, its footer "You are <space>/coordinator, the space's coordinator doing headless
+  work". `anfsd rules` loses its AS column and `--json` its `as`. A merge's space.yml change names
+  `agm.coordinator`.
+- **The long-running agents are retired** (anfs-5biq8): `agm up`, `agm down`, `agm status` and
+  `agm __exec` are gone, and with them `internal/resident` (the supervision, `agent.*` events,
+  `~/.local/state/anfsd/agents/`), `ANFSD_AGENTS`, `ANFSD_AGENTS_TICK` and the daily ceiling's
+  count of their spend (`Supervisor.OtherSpend`). `ANFSD_AGM` stays (a rule's `job:`). Their
+  successor is anfs-t1eky: anfsd starting a headless coordinator on a message.
 - **`agm message`, not `anfs inbox`** (anfs-iwpr3): the kernel's inbox moved into agm, so what
   anfsd prints names it: `anfsd inbox`'s errors and hints, `anfsd dispatch`'s `land:` line, a
   run's prompt footer, the outcome lines (`agm message show <id>; agm message answer <id>

@@ -268,7 +268,7 @@ func (s *Sink) Handle(m jetstream.Msg) {
 		m.Ack()
 		return
 	}
-	// an approval to someone else (a reviewer role) is not the person's
+	// approvals go to the person only: an approval.requested to anyone else is not delivered
 	if !s.matches(ev) || (short == "approval.requested" && ev.Data["to"] != "person") {
 		m.Ack()
 		return

@@ -1,9 +1,11 @@
 // Package space reads what a space's space.yml says about its agents: anfsd's block, anfsd:
 // (anfs-98gdy: a block per package), with access (what a dispatched agent may reach beyond its
-// job), rules (which event wakes which role; a rule with notify: and no wake: is a notification,
-// NotifyRules: notify.go), approvals, post_merge and dispatcher; and agm's roles, agm.agents (each
-// the address <space path>/<role>). Nothing else of the file is read, and the shape before the
-// blocks (anfsd's and agm's keys at the top, dispatch:, notify:) is refused, naming wsm migrate.
+// job), rules (which event wakes the space's coordinator; a rule with notify: and no wake: is a
+// notification, NotifyRules: notify.go), approvals, post_merge and dispatcher; and agm's
+// coordinator, agm.coordinator (the space's one standing position, the address <space
+// path>/coordinator: roles are retired, anfs-5biq8). Nothing else of the file is read, and the
+// shape before the blocks (anfsd's and agm's keys at the top, dispatch:, notify:) and agm.agents
+// are refused.
 // One parser, used by anfsd's dispatcher (Discover: the blocks from wsm ls --json's sections) and
 // by `anfsd rules [space.yml...]` (the kernel's `agm rules` reads its --json), so what is refused is
 // refused the same way everywhere.
@@ -32,7 +34,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Harnesses are the agent CLIs a role may run, and the program each is.
+// Harnesses are the agent CLIs a rule's run may be, and the program each is.
 var Harnesses = map[string]string{
 	"claude":      "claude",
 	"opencode":    "opencode",
@@ -88,9 +90,10 @@ type Access struct {
 	Mode string `json:"mode"`
 }
 
-// Role is one of agm.agents (agm's block: the roles the space runs).
-type Role struct {
-	Name        string  `json:"name"`
+// Coordinator is agm.coordinator (agm's block), the space's one standing position (anfs-5biq8):
+// a rule's run is its headless work, with its harness, model, budget and tools unless the rule
+// gives its own, and its concurrency and queue (one pool per space).
+type Coordinator struct {
 	Harness     string  `json:"harness"`
 	Model       string  `json:"model,omitempty"`
 	Concurrency int     `json:"concurrency"`
@@ -99,27 +102,11 @@ type Role struct {
 	// Tools and DisallowedTools are tools: and disallowed_tools: (anfs-f03d): nil when not given
 	Tools           []string `json:"tools,omitempty"`
 	DisallowedTools []string `json:"disallowed_tools,omitempty"`
-	// Agent, Run and Session are agm's (anfs-1msga): the agent definition the role is (an agents/
-	// catalog entry, <org>/<name>), whether it is woken per event (event, the default: anfsd.rules'
-	// wake:) or runs always (a long-running agent, agm up; anfsd supervises it, internal/resident),
-	// and how it runs (interactive, in a session host's terminal, or headless). Run and Session are
-	// empty when the entry does not say: its definition's then (agm resolves it)
-	Agent   string `json:"agent,omitempty"`
-	Run     string `json:"run,omitempty"`
-	Session string `json:"session,omitempty"`
-	err     error
+	err             error
 }
 
-// Err is why the role is invalid (nil: valid).
-func (r *Role) Err() error { return r.err }
-
-// What a role's run: and session: may be (anfs-1msga).
-const (
-	RunEvent           = "event"
-	RunAlways          = "always"
-	SessionInteractive = "interactive"
-	SessionHeadless    = "headless"
-)
+// Err is why agm.coordinator is invalid (nil: valid).
+func (c *Coordinator) Err() error { return c.err }
 
 // On is what an event must be for a rule to act on it.
 type On struct {
@@ -153,14 +140,14 @@ func (r Rate) String() string {
 	return fmt.Sprintf("%d/h", r.N)
 }
 
-// Rule is one of anfsd.rules that wakes a role. As is the role it wakes (its wake:).
+// Rule is one of anfsd.rules that wakes the space's coordinator (wake: coordinator): its run is the
+// coordinator's headless work.
 type Rule struct {
 	Name       string
 	Enabled    bool
 	On         On
-	As         string
-	Harness    string // the role's, or the rule's override
-	Model      string
+	Harness    string // the rule's, else the coordinator's
+	Model      string // the rule's, else the coordinator's
 	BudgetUSD  float64
 	Job        *Job
 	Prompt     string // the template: prompt:, or prompt_file:'s text
@@ -173,9 +160,9 @@ type Rule struct {
 	Overflow   string // delay (default) or reject
 	Hold       int    // most runs of this rule held at once
 	// Tools is what a run may use (anfs-f03d; anfs-3cvx decision 3: a run's action level is its
-	// tool set, never its prompt): the rule's tools:, else its role's, else harness.DefaultTools
-	// (read-only). ToolsFrom says which: rule, role or default. DisallowedTools likewise, never
-	// defaulted (anfsd's own harness.Denied are always denied besides).
+	// tool set, never its prompt): the rule's tools:, else the coordinator's, else
+	// harness.DefaultTools (read-only). ToolsFrom says which: rule, coordinator or default.
+	// DisallowedTools likewise, never defaulted (anfsd's own harness.Denied are always denied besides).
 	Tools           []string
 	ToolsFrom       string
 	DisallowedTools []string
@@ -185,7 +172,6 @@ type Rule struct {
 	Verify []string
 
 	Space    *Space
-	Role     *Role
 	Status   string
 	Reason   string   // why it is invalid, or unavailable
 	Warnings []string // said at load, not fatal
@@ -202,19 +188,37 @@ func (r *Rule) Loaded() bool {
 	return r.Status == StatusOK || r.Status == StatusUnenforced || r.Status == StatusPartial
 }
 
-// Address is who a run of the rule is: <space path>/<role>.
-func (r *Rule) Address() string { return r.Space.Path + "/" + r.As }
+// Address is who a run of the rule is: <space path>/coordinator.
+func (r *Rule) Address() string { return r.Space.Path + "/" + CoordinatorName }
 
-// Space is one space.yml's agents: its anfsd: block and agm.agents.
+// Concurrency and Queue are the space's coordinator's (one pool per space): 1 and DefaultQueue
+// when the space has none (its rules are invalid then).
+func (r *Rule) Concurrency() int {
+	if c := r.Space.Coordinator; c != nil {
+		return c.Concurrency
+	}
+	return 1
+}
+
+// Queue: see Concurrency.
+func (r *Rule) Queue() int {
+	if c := r.Space.Coordinator; c != nil {
+		return c.Queue
+	}
+	return DefaultQueue
+}
+
+// Space is one space.yml's agents: its anfsd: block and agm.coordinator.
 type Space struct {
 	ID     string
 	Path   string // wsm's path (anfs, lgat/tech/web)
 	Dir    string // the space's directory (installed)
 	File   string
 	Access []Access
-	Roles  map[string]*Role
-	Rules  []*Rule
-	Err    error // the file could not be read or parsed: no rule loads
+	// Coordinator is agm.coordinator; nil when the space has none (no entry, or harness: none)
+	Coordinator *Coordinator
+	Rules       []*Rule
+	Err         error // the file could not be read or parsed: no rule loads
 	// Dispatcher is anfsd.dispatcher, who acts on the space's rules: anfsd, or none (its rules are
 	// shown, off)
 	Dispatcher string
@@ -260,8 +264,6 @@ func (e Env) lookPath(p string) error {
 var (
 	idRE       = regexp.MustCompile(`^[a-z0-9]{10}$`)
 	ruleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	roleNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
-	agentRE    = regexp.MustCompile(`^([a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*$`)
 	rateRE     = regexp.MustCompile(`^([0-9]+)/(s|m|h|d)$`)
 	repoRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	// a source's id, <org>/<label> (anfs/kernel): two names, as anfs's gitsrc_id_ok
@@ -302,7 +304,7 @@ var skipFlags = []string{
 // dir its directory (both for display and for relative paths); a file with no id: or an
 // unreadable one is a Space with Err set. The installed spaces are Discover's, from wsm's sections.
 func Load(file, spacePath, dir string, env Env) *Space {
-	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
+	s := &Space{Path: spacePath, Dir: dir, File: file, Approvals: DefaultApprovals()}
 	b, err := os.ReadFile(file)
 	if err != nil {
 		s.Err = err
@@ -313,11 +315,11 @@ func Load(file, spacePath, dir string, env Env) *Space {
 
 // Parse is Load from bytes (tests).
 func Parse(b []byte, spacePath, dir string, env Env) *Space {
-	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}, b, env)
+	return parse(&Space{Path: spacePath, Dir: dir, Approvals: DefaultApprovals()}, b, env)
 }
 
 // The blocks anfsd reads (anfs-98gdy: a block is its package's, by the package's name): its own,
-// and agm's for the roles.
+// and agm's for its coordinator.
 const (
 	BlockAnfsd = "anfsd"
 	BlockAgm   = "agm"
@@ -330,7 +332,7 @@ var AnfsdKeys = []string{"approvals", "access", "rules", "post_merge", "dispatch
 // (in the order wsm migrate writes them). dispatch: and notify: are not keys any more: their
 // entries are anfsd.rules'.
 var oldKeys = [][2]string{
-	{"agents", "agm.agents"},
+	{"agents", "agm.coordinator (roles are retired: a space has one coordinator)"},
 	{"approvals", "anfsd.approvals"},
 	{"access", "anfsd.access"},
 	{"rules", "anfsd.rules"},
@@ -411,17 +413,20 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if len(errs) > 0 {
 		s.Err = errors.New(strings.Join(errs, "; "))
 	}
-	// agm: its agents (the rest is agm's)
-	var agents *yaml.Node
+	// agm: its coordinator (the rest is agm's); agm.agents is refused, never read
+	var coord *yaml.Node
 	var agmErr error
 	switch n := m[BlockAgm]; {
 	case isNull(n):
 	case n.Kind != yaml.MappingNode:
-		agmErr = errors.New("agm: is a map (agents, hooks, mcp)")
+		agmErr = errors.New("agm: is a map (coordinator, hooks, mcp)")
 	default:
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == "agents" {
-				agents = n.Content[i+1]
+			switch n.Content[i].Value {
+			case "coordinator":
+				coord = n.Content[i+1]
+			case "agents":
+				agmErr = errors.New("agm.agents: is gone (roles are retired, anfs-5biq8): a space has one coordinator, agm.coordinator")
 			}
 		}
 	}
@@ -441,12 +446,11 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if accessErr == nil {
 		accessErr = dispErr
 	}
-	rolesErr := agmErr
-	if rolesErr == nil {
-		rolesErr = s.parseRoles(nullNil(agents), env)
+	if agmErr == nil {
+		s.parseCoordinator(nullNil(coord))
 	}
-	// anfsd.rules (anfs-hgiui decision 12): on:, then wake: <role> or notify:
-	s.parseRules(nullNil(a["rules"]), env, accessErr, rolesErr)
+	// anfsd.rules (anfs-hgiui decision 12): on:, then wake: coordinator or notify:
+	s.parseRules(nullNil(a["rules"]), env, accessErr, agmErr)
 	return s
 }
 
@@ -539,114 +543,83 @@ func (s *Space) parseAccess(n *yaml.Node, env Env) error {
 	return nil
 }
 
-// CoordinatorRole is the role agm's interactive coordinator is (agm.agents.coordinator, anfs-98gdy
-// Q8): its wake, window and arm are agm's settings for that coordinator, not a role's, accepted and
-// ignored here; harness: none is no coordinator (no role, not loaded, no error).
-const CoordinatorRole = "coordinator"
+// CoordinatorName is the coordinator's name: wake:'s one value, the last part of a run's address
+// (<space path>/coordinator) and its role on the wire (actorrole).
+const CoordinatorName = "coordinator"
 
-// coordinatorKeys are agm's keys of the coordinator role, ignored by anfsd
-var coordinatorKeys = map[string]bool{"wake": true, "window": true, "arm": true}
+// agmOnlyKeys are agm's keys of agm.coordinator (its wake: types, window, arm), ignored by anfsd
+var agmOnlyKeys = map[string]bool{"wake": true, "window": true, "arm": true}
 
-// HarnessNone is harness: none, the coordinator role's only: no coordinator
+// HarnessNone is agm.coordinator's harness: none: the space has no coordinator
 const HarnessNone = "none"
 
-// coordinator: the coordinator role's node without agm's keys, and whether it is harness: none
-func coordinator(n *yaml.Node) (*yaml.Node, bool) {
-	if n.Kind != yaml.MappingNode {
-		return n, false
-	}
-	c := *n
-	c.Content = nil
-	none := false
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		if coordinatorKeys[k.Value] {
-			continue
-		}
-		if k.Value == "harness" && v.Kind == yaml.ScalarNode && v.Value == HarnessNone {
-			none = true
-		}
-		c.Content = append(c.Content, k, v)
-	}
-	return &c, none
-}
-
-func (s *Space) parseRoles(n *yaml.Node, env Env) error {
+// parseCoordinator reads agm.coordinator into s.Coordinator: nil when absent or harness: none; an
+// invalid entry is a Coordinator with its error (every wake: rule of the space is invalid then).
+func (s *Space) parseCoordinator(n *yaml.Node) {
 	if n == nil {
-		return nil
+		return
 	}
-	if n.Kind != yaml.MappingNode {
-		return errors.New("agm.agents: is a map of roles")
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		name, node := n.Content[i].Value, n.Content[i+1]
-		if name == CoordinatorRole {
-			var none bool
-			if node, none = coordinator(node); none {
+	c := &Coordinator{Harness: "claude", Concurrency: 1, Queue: DefaultQueue}
+	s.Coordinator = c
+	var node yaml.Node
+	if n.Kind == yaml.MappingNode {
+		node = *n
+		node.Content = nil
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if agmOnlyKeys[k.Value] {
 				continue
 			}
+			if k.Value == "harness" && v.Kind == yaml.ScalarNode && v.Value == HarnessNone {
+				s.Coordinator = nil
+				return
+			}
+			node.Content = append(node.Content, k, v)
 		}
-		var raw struct {
-			Harness     string    `yaml:"harness"`
-			Model       string    `yaml:"model"`
-			Concurrency *int      `yaml:"concurrency"`
-			Queue       *int      `yaml:"queue"`
-			BudgetUSD   *float64  `yaml:"budget_usd"`
-			Tools       *[]string `yaml:"tools"`
-			Disallowed  *[]string `yaml:"disallowed_tools"`
-			Agent       string    `yaml:"agent"`
-			Run         string    `yaml:"run"`
-			Session     string    `yaml:"session"`
-		}
-		r := &Role{Name: name, Concurrency: 1, Queue: DefaultQueue}
-		s.Roles[name] = r
-		if !roleNameRE.MatchString(name) {
-			r.err = fmt.Errorf("role %q: a-z, 0-9, ., _ and -", name)
-			continue
-		}
-		if err := strictDecode(node, &raw); err != nil {
-			r.err = fmt.Errorf("agm.agents.%s: %v", name, err)
-			continue
-		}
-		r.Harness, r.Model = raw.Harness, raw.Model
-		r.Agent, r.Run, r.Session = raw.Agent, raw.Run, raw.Session
-		if raw.Concurrency != nil {
-			r.Concurrency = *raw.Concurrency
-		}
-		if raw.Queue != nil {
-			r.Queue = *raw.Queue
-		}
-		if raw.BudgetUSD != nil {
-			r.BudgetUSD = *raw.BudgetUSD
-		}
-		var terr error
-		if r.Tools, terr = toolList(raw.Tools, "tools"); terr == nil {
-			r.DisallowedTools, terr = toolList(raw.Disallowed, "disallowed_tools")
-		}
-		switch {
-		case terr != nil:
-			r.err = fmt.Errorf("agm.agents.%s: %v", name, terr)
-		case r.Agent != "" && !agentRE.MatchString(r.Agent):
-			r.err = fmt.Errorf("agm.agents.%s: agent %q is an agent definition, <org>/<name> or <name> (agm ls)", name, r.Agent)
-		case r.Run != "" && r.Run != RunEvent && r.Run != RunAlways:
-			r.err = fmt.Errorf("agm.agents.%s: run %q is event or always", name, r.Run)
-		case r.Session != "" && r.Session != SessionInteractive && r.Session != SessionHeadless:
-			r.err = fmt.Errorf("agm.agents.%s: session %q is interactive or headless", name, r.Session)
-		case r.Harness == "" && r.Agent == "":
-			// an agent definition names its harness (agm resolves it); without one the role must
-			r.err = fmt.Errorf("agm.agents.%s: harness: is required (%s), or agent: a definition that names it", name, harnessList())
-		case r.Harness != "" && r.Run != RunAlways && Harnesses[r.Harness] == "":
-			// a long-running agent's harness is agm's (its harness packages), not a rule's
-			r.err = fmt.Errorf("agm.agents.%s: harness %q is not one of %s", name, r.Harness, harnessList())
-		case r.Concurrency < 1:
-			r.err = fmt.Errorf("agm.agents.%s: concurrency is at least 1", name)
-		case r.Queue < 0:
-			r.err = fmt.Errorf("agm.agents.%s: queue is 0 or more", name)
-		case raw.BudgetUSD != nil && r.BudgetUSD <= 0:
-			r.err = fmt.Errorf("agm.agents.%s: budget_usd is a positive number", name)
-		}
+		n = &node
 	}
-	return nil
+	var raw struct {
+		Harness     string    `yaml:"harness"`
+		Model       string    `yaml:"model"`
+		Concurrency *int      `yaml:"concurrency"`
+		Queue       *int      `yaml:"queue"`
+		BudgetUSD   *float64  `yaml:"budget_usd"`
+		Tools       *[]string `yaml:"tools"`
+		Disallowed  *[]string `yaml:"disallowed_tools"`
+	}
+	if err := strictDecode(n, &raw); err != nil {
+		c.err = fmt.Errorf("agm.coordinator: %v", err)
+		return
+	}
+	if raw.Harness != "" {
+		c.Harness = raw.Harness
+	}
+	c.Model = raw.Model
+	if raw.Concurrency != nil {
+		c.Concurrency = *raw.Concurrency
+	}
+	if raw.Queue != nil {
+		c.Queue = *raw.Queue
+	}
+	if raw.BudgetUSD != nil {
+		c.BudgetUSD = *raw.BudgetUSD
+	}
+	var terr error
+	if c.Tools, terr = toolList(raw.Tools, "tools"); terr == nil {
+		c.DisallowedTools, terr = toolList(raw.Disallowed, "disallowed_tools")
+	}
+	switch {
+	case terr != nil:
+		c.err = fmt.Errorf("agm.coordinator: %v", terr)
+	case Harnesses[c.Harness] == "":
+		c.err = fmt.Errorf("agm.coordinator: harness %q is not one of %s (or none)", c.Harness, harnessList())
+	case c.Concurrency < 1:
+		c.err = errors.New("agm.coordinator: concurrency is at least 1")
+	case c.Queue < 0:
+		c.err = errors.New("agm.coordinator: queue is 0 or more")
+	case raw.BudgetUSD != nil && c.BudgetUSD <= 0:
+		c.err = errors.New("agm.coordinator: budget_usd is a positive number")
+	}
 }
 
 // toolList checks tools: or disallowed_tools: (key): Claude Code's permission rules, Read,
@@ -692,6 +665,8 @@ type rawRule struct {
 	Wake       string    `yaml:"wake"`
 	Notify     yaml.Node `yaml:"notify"`
 	Harness    string    `yaml:"harness"`
+	Model      string    `yaml:"model"`
+	BudgetUSD  *float64  `yaml:"budget_usd"`
 	Job        yaml.Node `yaml:"job"`
 	Prompt     *string   `yaml:"prompt"`
 	PromptFile *string   `yaml:"prompt_file"`
@@ -721,7 +696,7 @@ func notifyRule(n *yaml.Node) bool {
 }
 
 // parseRules reads anfsd.rules into s.Rules (a wake: rule) and s.NotifyRules (notify.go)
-func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
+func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
 	if n == nil {
 		return
 	}
@@ -745,15 +720,14 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
 			r.Name = fmt.Sprintf("rules[%d]", i)
 		}
 		seen[r.Name] = true
-		// the space's errors before the rule's own (a role it names is none when agm.agents is not
-		// a map)
+		// the space's errors before the rule's own (there is no coordinator when agm: is not a map)
 		switch {
 		case s.Err != nil:
 			err = s.Err
 		case accessErr != nil:
 			err = accessErr
-		case rolesErr != nil:
-			err = rolesErr
+		case agmErr != nil:
+			err = agmErr
 		}
 		if err != nil {
 			r.Status, r.Reason = StatusInvalid, err.Error()
@@ -803,34 +777,39 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 		return oerr
 	}
 	r.On = on
-	// wake:, harness:
+	// wake:, harness:, model:, budget_usd:
 	if raw.Notify.Kind != 0 {
-		return errors.New("notify: and wake: are two rules (one wakes a role, one notifies)")
+		return errors.New("notify: and wake: are two rules (one wakes the coordinator, one notifies)")
 	}
-	field, want := "wake", raw.Wake
-	if want == "" {
-		return fmt.Errorf("%s: is required (a role of agm.agents)", field)
+	switch raw.Wake {
+	case "":
+		return errors.New("wake: is required (wake: coordinator)")
+	case CoordinatorName:
+	default:
+		return fmt.Errorf("wake: %s is not the coordinator: wake: names the coordinator, a space's one standing position (roles are retired)", raw.Wake)
 	}
-	role := s.Roles[want]
-	if role == nil {
-		return fmt.Errorf("%s: %s is not a role of agm.agents", field, want)
+	c := s.Coordinator
+	switch {
+	case c == nil:
+		return errors.New("wake: coordinator: the space has no coordinator (agm.coordinator)")
+	case c.err != nil:
+		return c.err
 	}
-	if role.err != nil {
-		return role.err
-	}
-	if role.Run == RunAlways {
-		return fmt.Errorf("%s: %s runs always (agm up): its agent's wake: types reach it, not a rule (a role of its own for a rule)", field, want)
-	}
-	r.As, r.Role = want, role
-	r.Harness, r.Model, r.BudgetUSD = role.Harness, role.Model, role.BudgetUSD
+	r.Harness, r.Model, r.BudgetUSD = c.Harness, c.Model, c.BudgetUSD
 	if raw.Harness != "" {
 		if Harnesses[raw.Harness] == "" {
 			return fmt.Errorf("harness %q is not one of %s", raw.Harness, harnessList())
 		}
 		r.Harness = raw.Harness
 	}
-	if r.Harness == "" {
-		return fmt.Errorf("%s: %s has no harness: (its agent: definition's is agm's): give the role or the rule one (%s)", field, want, harnessList())
+	if raw.Model != "" {
+		r.Model = raw.Model
+	}
+	if raw.BudgetUSD != nil {
+		if *raw.BudgetUSD <= 0 {
+			return errors.New("budget_usd is a positive number")
+		}
+		r.BudgetUSD = *raw.BudgetUSD
 	}
 	if err := env.lookPath(Harnesses[r.Harness]); err != nil {
 		r.missing = append(r.missing, fmt.Sprintf("harness %s: %s is not on anfsd's PATH", r.Harness, Harnesses[r.Harness]))
@@ -846,7 +825,7 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 		}
 	}
 	r.Args = raw.Args
-	// tools:, disallowed_tools: (the rule's replace the role's, whole)
+	// tools:, disallowed_tools: (the rule's replace the coordinator's, whole)
 	tools, terr := toolList(raw.Tools, "tools")
 	if terr != nil {
 		return terr
@@ -858,12 +837,12 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 	switch {
 	case raw.Tools != nil:
 		r.Tools, r.ToolsFrom = tools, "rule"
-	case role.Tools != nil:
-		r.Tools, r.ToolsFrom = role.Tools, "role"
+	case c.Tools != nil:
+		r.Tools, r.ToolsFrom = c.Tools, "coordinator"
 	default:
 		r.Tools, r.ToolsFrom = append([]string{}, harness.DefaultTools...), "default"
 	}
-	r.DisallowedTools = role.DisallowedTools
+	r.DisallowedTools = c.DisallowedTools
 	if raw.Disallowed != nil {
 		r.DisallowedTools = disallowed
 	}
@@ -1000,7 +979,7 @@ func durationOr(v string, def time.Duration) (time.Duration, error) {
 
 // parseOn reads a rule's on:: a map, or a bare type, on: source.updated for
 // on: {type: source.updated}. The type is a glob on the short type; a rule that
-// wakes a role (wake) matches none of anfsd's own run.* (a run would start runs).
+// wakes the coordinator (wake) matches none of anfsd's own run.* (a run would start runs).
 func parseOn(n *yaml.Node, wake bool) (On, error) {
 	if n.Kind == 0 {
 		return On{}, errors.New("on: is required (on: {type: source.updated})")

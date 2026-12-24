@@ -26,18 +26,21 @@ go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS
                              filtered by space here), publish with Nats-Msg-Id; testdata: anfs/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
 go/internal/space            space.yml's anfsd: block (access, rules: notify: person rules in notify.go,
-                             approvals, post_merge, dispatcher) and agm.agents, a rule's land: and
-                             verify: (the one parser: validation, templates, matching, filter
-                             subjects; the old top-level keys, dispatch: and notify: refused: wsm
-                             migrate); Discover: the installed spaces from wsm ls --json's rows (their
+                             approvals, post_merge, dispatcher) and agm.coordinator (the space's one
+                             standing position: a rule wakes it, wake: coordinator, its run the
+                             coordinator's headless work; roles are retired, agm.agents refused), a
+                             rule's land: and verify: (the one parser: validation, templates,
+                             matching, filter subjects; the old top-level keys, dispatch: and
+                             notify: refused: wsm migrate); Discover: the installed spaces from wsm ls --json's rows (their
                              sections, never the file), their anfsd.approvals down the spaces (wsm
                              policy ls --json, field anfsd.approvals.<step>: policies.go)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
-                             loop, then rate and queue: held under overflow: delay, up to hold:), one
+                             loop, then rate and the space's queue: held under overflow: delay, up to hold:), one
                              record per rule and event id; Decide (anfsd match); redispatch requests
                              (a note appended to the prompt; RedispatchNow: anfsd's own, at once);
                              a space's anfsd.dispatcher: none
-go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per role and host,
+go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per space (its
+                             coordinator's runs) and host,
                              start (agm work new/env, setsid, a wrapper that keeps the exit status),
                              timeout, cancel marker, adoption after a restart, run.* events; the
                              run's environment (env.go: the allow-list); its spool (ingest.go); held

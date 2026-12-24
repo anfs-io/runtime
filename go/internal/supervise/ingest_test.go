@@ -68,14 +68,14 @@ func appendTo(t *testing.T, path, s string) {
 // the run's own events before its run.completed
 func TestRunSpoolStamped(t *testing.T) {
 	r := newRig(t, 2)
-	honest := spoolLine(sid, 1, "report.closed", `"actor":"claude:ACTOR8","actorspace":"`+sid+`","actorrole":"m","spacepath":"anfs-dev"`)
+	honest := spoolLine(sid, 1, "report.closed", `"actor":"claude:ACTOR8","actorspace":"`+sid+`","actorrole":"coordinator","spacepath":"anfs-dev"`)
 	forged := spoolLine(sid, 2, "report.closed", `"actor":"shell:person","actorrole":"person"`)
 	runDone := spoolLine(sid, 3, "run.completed", `"actor":"claude:ACTOR8"`)
 	r.f.Touch("script", `mkdir -p "$ANFS_EVENT_SPOOL/`+sid+`" && sed "s/ACTOR8/${ANFS_ACTOR#claude:}/" "$FAKE_CTL/lines" >> "$ANFS_EVENT_SPOOL/`+sid+`/`+month()+`.jsonl"`)
 	r.f.Touch("lines", honest+"\n"+forged+"\n"+runDone+"\n")
 	r.f.Mode("script")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.SpaceDir = r.f.Home
 	r.submit(rc)
 	done := r.waitState(rc.ID, Completed, 10*time.Second)
@@ -107,7 +107,7 @@ func TestRunSpoolStamped(t *testing.T) {
 	}
 	// byte for byte: the honest line with actorrun after actorrole, the rest kept
 	b, _ := os.ReadFile(filepath.Join(r.events, sid, month()+".jsonl"))
-	wantLine := strings.Replace(strings.Replace(honest, "ACTOR8", rc.Last8(), 1), `"actorrole":"m",`, `"actorrole":"m","actorrun":"`+rc.ID+`",`, 1)
+	wantLine := strings.Replace(strings.Replace(honest, "ACTOR8", rc.Last8(), 1), `"actorrole":"coordinator",`, `"actorrole":"coordinator","actorrun":"`+rc.ID+`",`, 1)
 	if !strings.Contains(string(b), wantLine+"\n") {
 		t.Errorf("no %s in\n%s", wantLine, b)
 	}
@@ -121,7 +121,7 @@ func TestRunSpoolRefusals(t *testing.T) {
 	if err := r.sup.Open(); err != nil {
 		t.Fatal(err)
 	}
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	r.sup.Store.Save(rc)
 	sp, err := r.sup.makeSpool(rc)
 	if err != nil {
@@ -175,7 +175,7 @@ func TestRunSpoolRefusals(t *testing.T) {
 func TestRunSpoolCrashRepeat(t *testing.T) {
 	r := newRig(t, 2)
 	r.sup.Open()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.State, rc.Pid, rc.Ended = Completed, 0, now()
 	r.sup.Store.Save(rc)
 	sp, _ := r.sup.makeSpool(rc)
@@ -213,7 +213,7 @@ func TestRunSpoolCrashRepeat(t *testing.T) {
 // log before its run.completed
 func TestRunSpoolFinishDead(t *testing.T) {
 	r := newRig(t, 2)
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.State, rc.Pid, rc.Started, rc.Submitted, rc.Attempt = Working, 999999, now(), now(), 1
 	r.sup.Store.Save(rc)
 	os.WriteFile(filepath.Join(r.sup.Store.RunDir(rc.ID), "exit"), []byte("0\n"), 0o600)
@@ -242,7 +242,7 @@ sed -n 2p "$FAKE_CTL/lines" >> "$f"`)
 	r.f.Touch("lines", spoolLine(sid, 1, "a.b", `"actor":"x"`)+"\n"+spoolLine(sid, 2, "a.c", `"actor":"x"`)+"\n")
 	r.f.Mode("script")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.SpaceDir = r.f.Home
 	r.submit(rc)
 	r.waitState(rc.ID, Working, 5*time.Second)

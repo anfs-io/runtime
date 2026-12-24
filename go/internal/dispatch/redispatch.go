@@ -26,7 +26,7 @@ type Request struct {
 
 // Redispatch handles every request in RedispatchDir, oldest first, and removes it: for each rule
 // that matches (or the one named), a run is submitted that skips stale, rate and loop (the person
-// asked for it); it may still be held for its role's queue. Refused, and logged: a rule that is
+// asked for it); it may still be held for its space's queue. Refused, and logged: a rule that is
 // disabled or invalid, one that already has a run not ended, and one that handled the event
 // unless again is set; a run of the event held for the rate is released instead (04). Returns what
 // it did, one line per rule.
@@ -170,12 +170,12 @@ func (d *Dispatcher) redispatchRule(r *space.Rule, ev cloudevent.Event, line []b
 	}
 	detail := ""
 	held, _ := d.Sup.Held(sid, r.Name)
-	if d.Sup.Full(sid, r.As, r.Role.Concurrency, r.Role.Queue) {
+	if d.Sup.Full(sid, r.Concurrency(), r.Queue()) {
 		if held >= r.Hold {
 			return fmt.Sprintf("refused: hold: %d full", r.Hold), ""
 		}
 		rec.Held = "queue"
-		detail = fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Role.Queue)
+		detail = fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Queue())
 	}
 	if err := d.Sup.Submit(rec, line, dec.Prompt, detail); err != nil {
 		return "not recorded: " + err.Error(), ""

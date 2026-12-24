@@ -169,7 +169,7 @@ func (l *Lander) changed(r Repo) []string {
 var spaceYMLRE = regexp.MustCompile(`(^|/)space\.yml$`)
 
 // spaceYMLChanges: each space.yml the merge changes, with the keys that change: a block's by its
-// key in the block (anfsd.approvals, agm.agents), any other by itself (id, repositories)
+// key in the block (anfsd.approvals, agm.coordinator), any other by itself (id, repositories)
 func (l *Lander) spaceYMLChanges(r Repo, paths []string) []string {
 	var out []string
 	for _, p := range paths {

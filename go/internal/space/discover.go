@@ -80,7 +80,7 @@ func FromRow(r Installed, env Env) *Space {
 		}
 	}
 	b, _ := json.Marshal(doc)
-	s := &Space{Path: r.Space, Dir: dir, File: filepath.Join(dir, "space.yml"), Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
+	s := &Space{Path: r.Space, Dir: dir, File: filepath.Join(dir, "space.yml"), Approvals: DefaultApprovals()}
 	return parse(s, b, env)
 }
 

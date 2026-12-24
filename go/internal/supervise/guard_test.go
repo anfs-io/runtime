@@ -32,14 +32,14 @@ func TestPauseFlagHoldsRuns(t *testing.T) {
 	r.sup.PauseFile = filepath.Join(t.TempDir(), "paused")
 	os.WriteFile(r.sup.PauseFile, []byte("since now by person: looking at the spend\n"), 0o600)
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	r.submit(rc)
 	r.stays(rc.ID, 400*time.Millisecond)
 	if !strings.Contains(r.logs.String(), "dispatch paused (since now by person: looking at the spend): 1 runs wait") {
 		t.Errorf("log:\n%s", r.logs)
 	}
 	os.Remove(r.sup.PauseFile)
-	r.sup.SetConcurrency(sid, "m", 1)
+	r.sup.SetConcurrency(sid, 1)
 	r.waitState(rc.ID, Completed, 10*time.Second)
 	if !strings.Contains(r.logs.String(), "dispatch resumed") {
 		t.Errorf("log:\n%s", r.logs)
@@ -56,7 +56,7 @@ func TestBreakerPauses(t *testing.T) {
 	r.start()
 	var ids []string
 	for i := 0; i < 2; i++ {
-		rc := rec("r", "m", "claude", "")
+		rc := rec("r", "claude", "")
 		rc.BudgetUSD = 0.25
 		r.submit(rc)
 		ids = append(ids, rc.ID)
@@ -70,7 +70,7 @@ func TestBreakerPauses(t *testing.T) {
 	if d.CostUSD != 0.25 || !d.CostEstimated {
 		t.Errorf("charged %v estimated %v", d.CostUSD, d.CostEstimated)
 	}
-	third := rec("r", "m", "claude", "")
+	third := rec("r", "claude", "")
 	r.submit(third)
 	r.stays(third.ID, 300*time.Millisecond)
 	ev := strings.Join(r.events_("spent_usd", "spent_estimated"), "\n")
@@ -88,7 +88,7 @@ func TestBudgetPerEvent(t *testing.T) {
 	event := NewID()
 	var ids []string
 	for i := 0; i < 3; i++ {
-		rc := rec("r", "m", "claude", "")
+		rc := rec("r", "claude", "")
 		rc.Event, rc.BudgetUSD = event, 1
 		r.submit(rc)
 		ids = append(ids, rc.ID)
@@ -125,11 +125,11 @@ func TestDailyCeiling(t *testing.T) {
 	r.sup.DailyUSD = 1
 	r.cost(0.5)
 	r.start()
-	first := rec("r", "m", "claude", "")
+	first := rec("r", "claude", "")
 	first.BudgetUSD = 0.5
 	r.submit(first)
 	r.waitState(first.ID, Completed, 10*time.Second)
-	next := rec("r", "m", "claude", "")
+	next := rec("r", "claude", "")
 	next.BudgetUSD = 0.6
 	r.submit(next)
 	r.stays(next.ID, 300*time.Millisecond)
@@ -158,7 +158,7 @@ func TestTraceParentPassed(t *testing.T) {
 	r := newRig(t, 1)
 	r.sup.Env = append(r.sup.Env, "TRACEPARENT=00-ffffffffffffffffffffffffffffffff-ffffffffffffffff-01")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.TraceParent, rc.TraceState = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "anfs=1"
 	r.submit(rc)
 	r.waitState(rc.ID, Completed, 10*time.Second)
@@ -166,7 +166,7 @@ func TestTraceParentPassed(t *testing.T) {
 	if s.Env["TRACEPARENT"] != rc.TraceParent || s.Env["TRACESTATE"] != "anfs=1" {
 		t.Errorf("env %v %v", s.Env["TRACEPARENT"], s.Env["TRACESTATE"])
 	}
-	plain := rec("r", "m", "claude", "")
+	plain := rec("r", "claude", "")
 	r.submit(plain)
 	r.waitState(plain.ID, Completed, 10*time.Second)
 	for _, s := range r.f.Starts() {
@@ -205,7 +205,7 @@ func TestRunAsUnit(t *testing.T) {
 	r.sup.SystemdRun, r.sup.Systemctl = filepath.Join(r.f.Bin, "systemd-run"), filepath.Join(r.f.Bin, "systemctl")
 	r.sup.Env = append(r.sup.Env, "GH_TOKEN=secret")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.SpaceDir = r.f.Home
 	r.submit(rc)
 	d := r.waitState(rc.ID, Completed, 10*time.Second)
@@ -213,7 +213,7 @@ func TestRunAsUnit(t *testing.T) {
 		t.Errorf("unit %q", d.Unit)
 	}
 	s := r.f.Starts()[0]
-	if s.Env["ANFS_AS"] != "anfs-dev/m" || s.Env["GH_TOKEN"] != "" || s.Env["FAKE_LOG"] != "" || !strings.HasSuffix(s.Cwd, "/home") {
+	if s.Env["ANFS_AS"] != "anfs-dev/coordinator" || s.Env["GH_TOKEN"] != "" || s.Env["FAKE_LOG"] != "" || !strings.HasSuffix(s.Cwd, "/home") {
 		t.Errorf("env %v cwd %s", s.Env, s.Cwd)
 	}
 	out, _ := os.ReadFile(filepath.Join(r.sup.Store.RunDir(rc.ID), "out.log"))
@@ -230,14 +230,14 @@ func TestRunAsUnit(t *testing.T) {
 	}
 	// the exit status passes through
 	r.f.Mode("exit 4")
-	bad := rec("r", "m", "claude", "")
+	bad := rec("r", "claude", "")
 	r.submit(bad)
 	if d := r.waitState(bad.ID, Failed, 10*time.Second); d.Reason != "exit" || d.Exit == nil || *d.Exit != 4 {
 		t.Errorf("%+v", d)
 	}
 	// a timeout: systemctl kill on the unit, the fake's child gone too
 	r.f.Mode("child")
-	slow := rec("r", "m", "claude", "")
+	slow := rec("r", "claude", "")
 	slow.Timeout = "1s"
 	r.submit(slow)
 	child := pidOf(t, r.f, "child")
@@ -276,7 +276,7 @@ func TestSpendFileAndTools(t *testing.T) {
 	if s := read(); s.DayUSD != 0 || s.CeilingUSD != 5 || s.At == "" {
 		t.Errorf("at start %+v", s)
 	}
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.BudgetUSD, rc.Tools = 1, []string{"Read", "Bash(agm work run:*)"}
 	r.submit(rc)
 	r.waitState(rc.ID, Completed, 10*time.Second)

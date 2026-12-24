@@ -18,7 +18,7 @@ import (
 func (r *rig) record(land, verify, repos []string) *supervise.Record {
 	return &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
 		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
-		Role: "maintainer", Address: "anfs/maintainer", Harness: "claude", Job: r.job, Repos: repos,
+		Role: "coordinator", Address: "anfs/coordinator", Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
 }
 

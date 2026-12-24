@@ -74,7 +74,7 @@ func (r *rig) origin(name string, installed ...string) string {
 	gitIn(r.t, o, "init", "-q", "-b", "main")
 	for _, p := range []string{"packages/pcm/bin", "packages/anfs/lib", "packages/other/x", "spaces/space.yml", "README.md"} {
 		os.MkdirAll(filepath.Join(o, filepath.Dir(p)), 0o755)
-		os.WriteFile(filepath.Join(o, p), []byte("id: abcde23456\nagm: {agents: {}}\nanfsd: {rules: []}\n"), 0o644)
+		os.WriteFile(filepath.Join(o, p), []byte("id: abcde23456\nagm: {coordinator: {harness: none}}\nanfsd: {rules: []}\n"), 0o644)
 	}
 	gitIn(r.t, o, "add", "-A")
 	gitIn(r.t, o, "commit", "-q", "-m", "first")
@@ -128,7 +128,7 @@ func (r *rig) submit(land []string, verify []string, repos ...string) *supervise
 	r.t.Helper()
 	rc := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
 		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
-		Role: "maintainer", Address: "anfs/maintainer", Harness: "claude", Job: r.job, Repos: repos,
+		Role: "coordinator", Address: "anfs/coordinator", Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
 	if err := r.sup.Submit(rc, []byte(trigger), "Fix r-1.", ""); err != nil {
 		r.t.Fatal(err)
@@ -439,7 +439,7 @@ func TestSpaceYMLForcesPerson(t *testing.T) {
 	r := newRig(t)
 	r.origin("kernel")
 	r.policy("merge=auto,install=auto,push=person")
-	r.script("printf 'id: abcde23456\\nagm: {agents: {}}\\nanfsd: {rules: [x], approvals: {merge: auto}}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
+	r.script("printf 'id: abcde23456\\nagm: {coordinator: {harness: none}}\\nanfsd: {rules: [x], approvals: {merge: auto}}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
 	r.start()
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
@@ -1012,14 +1012,14 @@ func TestDismiss(t *testing.T) {
 // changedKeys (anfs-98gdy): a change inside a block is named by the block's key (anfsd.approvals),
 // a block added or removed by itself, any other key by itself; every document of the file
 func TestChangedKeys(t *testing.T) {
-	before := "id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\n"
+	before := "id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\n"
 	for after, want := range map[string]string{
 		before: "",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: auto}\n  rules: []\n":                       "anfsd.approvals",
-		"id: abcde23456\n---\nrepositories: [a, b]\nagm:\n  agents: {m: {model: other}}\n  mcp: []\nanfsd:\n  rules: []\n  dispatcher: none\n":                               "agm.agents, anfsd.approvals, anfsd.dispatcher, repositories",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\n":                                                                        "anfsd",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd: none\n":                                                           "anfsd",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\npsm: {skills: [x]}\n": "psm",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: auto}\n  rules: []\n":                       "anfsd.approvals",
+		"id: abcde23456\n---\nrepositories: [a, b]\nagm:\n  coordinator: {model: other}\n  mcp: []\nanfsd:\n  rules: []\n  dispatcher: none\n":                               "agm.coordinator, anfsd.approvals, anfsd.dispatcher, repositories",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\n":                                                                        "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd: none\n":                                                           "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\npsm: {skills: [x]}\n": "psm",
 	} {
 		if got := strings.Join(changedKeys(before, after), ", "); got != want {
 			t.Errorf("%q: %q, want %q", after, got, want)

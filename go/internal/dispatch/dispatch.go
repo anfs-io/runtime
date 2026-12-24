@@ -43,8 +43,8 @@ type Submitter interface {
 	Held(spaceID, rule string) (int, string)
 	Starts(spaceID, rule string, since time.Time) int
 	IsRunOf(spaceID, rule, actor string) bool
-	Full(spaceID, role string, concurrency, queue int) bool
-	SetConcurrency(spaceID, role string, n int)
+	Full(spaceID string, concurrency, queue int) bool
+	SetConcurrency(spaceID string, n int)
 	Submit(r *supervise.Record, eventLine []byte, prompt, detail string) error
 	Reject(r *supervise.Record, eventLine []byte, reason, detail string) error
 	CancelUnstarted(spaceID, by string) int
@@ -132,10 +132,9 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 				d.logf("rule %s/%s invalid, not loaded: %s", s.Path, r.Name, r.Reason)
 			}
 		}
-		for name, role := range s.Roles {
-			if s.ID != "" {
-				d.Sup.SetConcurrency(s.ID, name, role.Concurrency)
-			}
+		// the space's coordinator's runs: one pool per space
+		if c := s.Coordinator; c != nil && s.ID != "" {
+			d.Sup.SetConcurrency(s.ID, c.Concurrency)
 		}
 	}
 	d.mu.Lock()
@@ -273,8 +272,8 @@ func (d *Dispatcher) Decide(r *space.Rule, ev cloudevent.Event, line []byte, dry
 	switch n := d.Sup.Starts(sid, r.Name, d.now().Add(-r.Rate.Window)); {
 	case n >= r.Rate.N:
 		why, detail = "rate", fmt.Sprintf("%d runs in the last %s (rate: %s)", n, r.Rate.Window, r.Rate)
-	case d.Sup.Full(sid, r.As, r.Role.Concurrency, r.Role.Queue):
-		why, detail = "queue", fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Role.Queue)
+	case d.Sup.Full(sid, r.Concurrency(), r.Queue()):
+		why, detail = "queue", fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Queue())
 	case held > 0:
 		why, detail = heldWhy, fmt.Sprintf("%d runs of this rule held before it (first in, first out)", held)
 	}
@@ -307,9 +306,9 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 	rec := &supervise.Record{
 		ID: id, Rule: r.Name, Space: r.Space.Path, SpaceID: sid, SpaceDir: r.Space.Dir,
 		Event: ev.ID, EventType: ev.Short(), Subject: ev.Subject, Actor: ev.Actor,
-		Role: r.As, Address: r.Address(), Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
-		Args: r.Args, Tools: r.Tools, DisallowedTools: r.DisallowedTools, Concurrency: r.Role.Concurrency, Timeout: r.Timeout.String(), Retries: r.Retries,
-		Queue: r.Role.Queue, RateN: r.Rate.N, RateWindow: r.Rate.Window.String(), Stale: r.Stale.String(), EventTime: ev.Time,
+		Role: space.CoordinatorName, Address: r.Address(), Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
+		Args: r.Args, Tools: r.Tools, DisallowedTools: r.DisallowedTools, Concurrency: r.Concurrency(), Timeout: r.Timeout.String(), Retries: r.Retries,
+		Queue: r.Queue(), RateN: r.Rate.N, RateWindow: r.Rate.Window.String(), Stale: r.Stale.String(), EventTime: ev.Time,
 		TraceParent: ev.TraceParent, TraceState: ev.TraceState,
 	}
 	for _, a := range r.Space.Access {

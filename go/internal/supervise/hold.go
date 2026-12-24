@@ -9,7 +9,7 @@ import (
 // Held runs (agents/02d, F5). A full queue or a spent rate holds a run instead of rejecting it
 // (a rule's overflow: delay, the default; hold: caps how many): the run is submitted with held
 // rate|queue, and leaves hold, oldest first per rule, when its rule's rate has a start free and its
-// role's queue has room. A rule's held runs are released on every schedule() (a run starting or
+// space's queue has room. A rule's held runs are released on every schedule() (a run starting or
 // ending, a submission) and, while the rate is what holds them, by one timer per rule set to the
 // oldest counted start plus the window: no polling. A held run is a record (submitted + held), so
 // a restart puts it back in hold in id order.
@@ -40,7 +40,7 @@ func (s *Supervisor) releaseHeld() {
 		rateHeld := false
 		kept = list[:0:0]
 		for i, r := range list {
-			if s.full(r.roleKey(), s.concurrency(r), r.Queue) {
+			if s.full(r.poolKey(), s.concurrency(r), r.Queue) {
 				kept = append(kept, list[i:]...)
 				break
 			}

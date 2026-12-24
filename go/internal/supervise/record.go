@@ -50,8 +50,8 @@ type Record struct {
 	EventType string   `json:"event_type"`
 	Subject   string   `json:"subject,omitempty"`
 	Actor     string   `json:"actor,omitempty"` // the trigger event's actor
-	Role      string   `json:"role"`
-	Address   string   `json:"address"` // <space path>/<role>
+	Role      string   `json:"role"`            // coordinator: a run is the space's coordinator's headless work
+	Address   string   `json:"address"`         // <space path>/coordinator (ANFS_AS)
 	Harness   string   `json:"harness"`
 	Model     string   `json:"model,omitempty"`
 	BudgetUSD float64  `json:"budget_usd,omitempty"`
@@ -69,7 +69,7 @@ type Record struct {
 	Write   []string `json:"write,omitempty"` // anfsd.access write paths
 
 	Concurrency int    `json:"concurrency"`
-	Queue       int    `json:"queue"` // the role's queue: how many may wait (02d: when a held run may enter)
+	Queue       int    `json:"queue"` // the space's queue (agm.coordinator's): how many may wait (02d: when a held run may enter)
 	Timeout     string `json:"timeout"`
 	Retries     int    `json:"retries"`
 	Attempt     int    `json:"attempt"`
@@ -102,8 +102,8 @@ type Record struct {
 	PsStart string   `json:"ps_start,omitempty"` // the process's start time as ps says it (pid reuse)
 
 	State string `json:"state"`
-	// Held: a submitted run waiting for its rule's rate or its role's queue (rate, queue), since
-	// HeldSince; Queued: when it entered its role's queue (what rate: counts)
+	// Held: a submitted run waiting for its rule's rate or its space's queue (rate, queue), since
+	// HeldSince; Queued: when it entered its space's queue (what rate: counts)
 	Held      string `json:"held,omitempty"`
 	HeldSince string `json:"held_since,omitempty"`
 	Queued    string `json:"queued,omitempty"`

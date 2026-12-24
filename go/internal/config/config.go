@@ -39,10 +39,7 @@ type Paths struct {
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
 	// Paused is dispatch's pause flag (agm pause; the breaker): no run starts while it is
-	Paused string // $XDG_STATE_HOME/anfsd/paused
-	// Agents is the long-running agents' state (agm's contract): <space id>/<role>/, each with
-	// agm's up and down markers, anfsd's state.json, agm's agent.json, spend.jsonl and out.log
-	Agents  string // $XDG_STATE_HOME/anfsd/agents
+	Paused  string // $XDG_STATE_HOME/anfsd/paused
 	Sources string
 	// Work is agm's jobs, a standard with no setting (core's anfs_work_home): <Work>/<job>/
 	Work string // $ANFS_DATA_HOME/work ($XDG_DATA_HOME/anfs/work)
@@ -84,12 +81,8 @@ type Settings struct {
 	DailyUSD   float64
 	BreakAfter int
 	RunUnits   string
-	// The long-running agents (agm up; internal/resident): ANFSD_AGENTS (on; off: none starts, and
-	// those running stop), the supervision's tick (ANFSD_AGENTS_TICK, 10s) and the agm program
-	// (ANFSD_AGM, agm), which a rule's job: runs too (agm work new|path|env)
-	Agents     bool
-	AgentsTick time.Duration
-	Agm        string
+	// Agm is the agm program (ANFSD_AGM, agm): a rule's job: runs it (agm work new|path|env)
+	Agm string
 	// Schedule is ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
 	// meta.schedule, internal/schedule (anfs-qn379)
 	Schedule bool
@@ -195,8 +188,6 @@ func Defaults() Settings {
 		DailyUSD:        20,
 		BreakAfter:      3,
 		RunUnits:        "process",
-		Agents:          true,
-		AgentsTick:      10 * time.Second,
 		Agm:             "agm",
 		RPC:             true,
 		RPCMax:          16,
@@ -238,7 +229,6 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Policy = filepath.Join(p.State, "policy")
 	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
 	p.Paused = filepath.Join(p.State, "paused")
-	p.Agents = filepath.Join(p.State, "agents")
 	anfsData := filepath.Join(data, "anfs")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		anfsData = v
@@ -451,18 +441,6 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	if v := vals["ANFSD_RPC_PORT"]; v != "" {
 		if s.RPCPort, err = strconv.Atoi(v); err != nil || s.RPCPort < 1 || s.RPCPort > 65535 {
 			return s, fmt.Errorf("ANFSD_RPC_PORT=%s: a port (1-65535)", v)
-		}
-	}
-	switch v := vals["ANFSD_AGENTS"]; v {
-	case "", "on":
-	case "off":
-		s.Agents = false
-	default:
-		return s, fmt.Errorf("ANFSD_AGENTS=%s: on or off", v)
-	}
-	if v := vals["ANFSD_AGENTS_TICK"]; v != "" {
-		if s.AgentsTick, err = ParseDuration(v); err != nil || s.AgentsTick < time.Second {
-			return s, fmt.Errorf("ANFSD_AGENTS_TICK=%s: a duration of a second or more (10s)", v)
 		}
 	}
 	if v := vals["ANFSD_AGM"]; v != "" {

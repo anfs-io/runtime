@@ -110,7 +110,6 @@ type ruleRow struct {
 	Space    string   `json:"space"`
 	SpaceID  string   `json:"space_id"`
 	On       string   `json:"on"`
-	As       string   `json:"as"`
 	Harness  string   `json:"harness"`
 	Job      string   `json:"job"`
 	Enabled  bool     `json:"enabled"`
@@ -118,7 +117,7 @@ type ruleRow struct {
 	Hold     int      `json:"hold"`
 	Land     []string `json:"land"`   // the steps after a run with commits (04)
 	Verify   []string `json:"verify"` // the check before them, as written
-	// the tool set a run gets (anfs-f03d): tools_from is rule, role or default (read-only)
+	// the tool set a run gets (anfs-f03d): tools_from is rule, coordinator or default (read-only)
 	Tools           []string `json:"tools"`
 	ToolsFrom       string   `json:"tools_from"`
 	DisallowedTools []string `json:"disallowed_tools"`
@@ -155,7 +154,7 @@ func onString(r *space.Rule) string {
 
 func rowOf(r *space.Rule) ruleRow {
 	row := ruleRow{Rule: r.Name, Status: r.Status, Space: r.Space.Path, SpaceID: r.Space.ID, On: onString(r),
-		As: r.As, Harness: r.Harness, Enabled: r.Enabled, Reason: r.Reason, Warnings: r.Warnings, File: r.Space.File,
+		Harness: r.Harness, Enabled: r.Enabled, Reason: r.Reason, Warnings: r.Warnings, File: r.Space.File,
 		Overflow: r.Overflow, Hold: r.Hold, Land: append([]string{}, r.Land...), Verify: append([]string{}, r.Verify...),
 		Approvals: r.Space.Approvals.String()}
 	if r.Space.ApprovalsErr != nil {
@@ -204,13 +203,13 @@ func rulesCmd(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "RULE\tSTATUS\tSPACE\tON\tAS\tHARNESS\tTOOLS")
+	fmt.Fprintln(tw, "RULE\tSTATUS\tSPACE\tON\tHARNESS\tTOOLS")
 	for _, r := range rows {
 		st := r.Status
 		if r.Reason != "" {
 			st += ": " + r.Reason
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Rule, st, r.Space, r.On, r.As, dash(r.Harness), ToolsText(r.Tools, r.ToolsFrom))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Rule, st, r.Space, r.On, dash(r.Harness), ToolsText(r.Tools, r.ToolsFrom))
 	}
 	tw.Flush()
 	return 0

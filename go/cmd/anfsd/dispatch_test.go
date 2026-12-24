@@ -25,12 +25,10 @@ import (
 
 const spaceYML = `id: abcde23456
 ---
-# 06b: a space with an interactive coordinator; its runs still load no settings file (match's
-# command keeps --setting-sources=); its wake, window and arm are agm's, accepted and ignored
+# 06b: a space's coordinator; its runs still load no settings file (match's command keeps
+# --setting-sources=); its wake, window and arm are agm's, accepted and ignored
 agm:
-  agents:
-    coordinator: {harness: claude, wake: [report.created, approval.requested], window: 5s, arm: hooks}
-    maintainer: {harness: claude, budget_usd: 2}
+  coordinator: {harness: claude, budget_usd: 2, wake: [report.created, approval.requested], window: 5s, arm: hooks}
   hooks: {start: {read: [CONTEXT.md]}}
 anfsd:
   access:
@@ -38,7 +36,7 @@ anfsd:
   rules:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
-      wake: maintainer
+      wake: coordinator
       job: {name: "fix-{{subject}}", repos: [core]}
       prompt_file: prompts/report-created.md
       timeout: 2h
@@ -47,13 +45,13 @@ anfsd:
     - name: off
       enabled: false
       on: {type: report.created}
-      wake: maintainer
+      wake: coordinator
       job: none
       tools: [Read, "Bash(anfs bug show:*)"]
       prompt: "look at {{subject}}"
     - name: loop
       on: {type: "run.*"}
-      wake: maintainer
+      wake: coordinator
       prompt: x
 `
 
@@ -97,7 +95,7 @@ func TestRulesCommand(t *testing.T) {
 	if strings.Join(got, " ") != "anfs-dev/fix-core-report=ok anfs-dev/off=disabled anfs-dev/loop=invalid" {
 		t.Errorf("%v", got)
 	}
-	if rows[0].On != "report.created package=core/* to=file" || rows[0].Job != "fix-{{subject}}" || rows[0].As != "maintainer" ||
+	if rows[0].On != "report.created package=core/* to=file" || rows[0].Job != "fix-{{subject}}" ||
 		rows[0].Harness != "claude" || rows[0].SpaceID != "abcde23456" || !strings.Contains(rows[2].Reason, "a run would start runs") || rows[1].Enabled {
 		t.Errorf("%+v", rows)
 	}
@@ -275,7 +273,7 @@ func TestRunDispatches(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	starts := f.Starts()
-	if len(starts) != 1 || starts[0].Env["ANFS_AS"] != "anfs-dev/maintainer" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
+	if len(starts) != 1 || starts[0].Env["ANFS_AS"] != "anfs-dev/coordinator" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
 		t.Errorf("starts %+v", starts)
 	}
 	// the spool has every transition, each one valid
@@ -339,12 +337,11 @@ func TestRedispatchAndHeldIdle(t *testing.T) {
 	dir := filepath.Join(h, "spaces", "anfs-dev")
 	writeSpace(t, f, dir, `id: abcde23456
 agm:
-  agents:
-    maintainer: {harness: claude}
+  coordinator: {harness: claude}
 anfsd:
   approvals: {merge: auto}
   rules:
-    - {name: once-an-hour, on: {type: report.created}, wake: maintainer, job: none, prompt: "look at {{subject}}", rate: 1/h}
+    - {name: once-an-hour, on: {type: report.created}, wake: coordinator, job: none, prompt: "look at {{subject}}", rate: 1/h}
 `)
 	events := filepath.Join(h, ".local/state/anfs/events")
 	os.MkdirAll(filepath.Join(events, "abcde23456"), 0o755)

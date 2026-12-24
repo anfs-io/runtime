@@ -77,9 +77,9 @@ func (r *rig) start() {
 }
 
 // a record as the dispatcher makes it
-func rec(rule, role, h, job string, repos ...string) *Record {
+func rec(rule, h, job string, repos ...string) *Record {
 	return &Record{ID: NewID(), Rule: rule, Space: "anfs-dev", SpaceID: sid, SpaceDir: "/tmp", Event: NewID(),
-		EventType: "report.created", Subject: "r-1", Actor: "shell:t", Role: role, Address: "anfs-dev/" + role,
+		EventType: "report.created", Subject: "r-1", Actor: "shell:t", Role: "coordinator", Address: "anfs-dev/coordinator",
 		Harness: h, Job: job, Repos: repos, Concurrency: 1, Timeout: "1m"}
 }
 
@@ -145,7 +145,7 @@ func TestLifecycleWithJob(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Touch("commit", "")
 	r.start()
-	rc := rec("fix-core-report", "maintainer", "claude", "fix-r-1", "core", "stack")
+	rc := rec("fix-core-report", "claude", "fix-r-1", "core", "stack")
 	r.submit(rc)
 	done := r.waitState(rc.ID, Completed, 10*time.Second)
 	// agm work new with the rendered name and the repos; path and env read
@@ -167,7 +167,7 @@ func TestLifecycleWithJob(t *testing.T) {
 	}
 	runDir := r.sup.Store.RunDir(rc.ID)
 	for k, v := range map[string]string{
-		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_AS": "anfs-dev/maintainer", "ANFS_RUN": rc.ID,
+		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_AS": "anfs-dev/coordinator", "ANFS_RUN": rc.ID,
 		"ANFS_EVENT": filepath.Join(runDir, "event.json"), "ANFS_WORK_JOB": "fix-r-1", "ANFS_WORK_NUMBER": "7",
 		"TMPDIR": job + "/.tmp", "ROUNDTRIP_SRC_ROOT": "/a path",
 	} {
@@ -182,7 +182,7 @@ func TestLifecycleWithJob(t *testing.T) {
 	}
 	// the argv: claude's, the settings file written, the prompt with the footer last
 	a := s.Argv
-	if a[0] != "-p" || a[len(a)-2] != "--" || !strings.HasPrefix(a[len(a)-1], "Fix r-1.\n\n---\n\nYou are anfs-dev/maintainer") ||
+	if a[0] != "-p" || a[len(a)-2] != "--" || !strings.HasPrefix(a[len(a)-1], "Fix r-1.\n\n---\n\nYou are anfs-dev/coordinator, the space's coordinator") ||
 		!strings.Contains(a[len(a)-1], `"id":"01a169de-e9bb-7000-8000-000000000001"`) || !strings.Contains(a[len(a)-1], "Your job is "+job) {
 		t.Errorf("argv %q", a)
 	}
@@ -210,7 +210,7 @@ func TestJobNoneAndHarnesses(t *testing.T) {
 	r.start()
 	var ids []string
 	for _, h := range []string{"opencode", "pi", "antigravity"} {
-		rc := rec("r-"+h, h, h, "")
+		rc := rec("r-"+h, h, "")
 		rc.SpaceDir = r.f.Home
 		r.submit(rc)
 		ids = append(ids, rc.ID)
@@ -257,7 +257,7 @@ func TestDenialsFromTheGrants(t *testing.T) {
 	r := newRig(t, 2)
 	r.sup.Writes = func(context.Context) ([]string, error) { return nil, errors.New("no table") }
 	r.start()
-	rc := rec("r-x", "pi", "pi", "")
+	rc := rec("r-x", "pi", "")
 	rc.SpaceDir = r.f.Home
 	r.submit(rc)
 	r.waitState(rc.ID, Failed, 10*time.Second)
@@ -275,7 +275,7 @@ func TestRetryReusesTheJob(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("fail-once")
 	r.start()
-	rc := rec("fix", "maintainer", "claude", "fix-r-2", "core")
+	rc := rec("fix", "claude", "fix-r-2", "core")
 	rc.Retries = 1
 	r.submit(rc)
 	done := r.waitState(rc.ID, Completed, 10*time.Second)
@@ -301,7 +301,7 @@ func TestForeignJobFails(t *testing.T) {
 	r := newRig(t, 2)
 	os.MkdirAll(filepath.Join(r.f.Work, "fix-r-3"), 0o755)
 	r.start()
-	rc := rec("fix", "maintainer", "claude", "fix-r-3", "core")
+	rc := rec("fix", "claude", "fix-r-3", "core")
 	rc.Retries = 2
 	r.submit(rc)
 	done := r.waitState(rc.ID, Failed, 5*time.Second)
@@ -310,7 +310,7 @@ func TestForeignJobFails(t *testing.T) {
 	}
 	// agm work new failing is a job failure too
 	r.f.Touch("x", "")
-	rc2 := rec("fix", "maintainer", "claude", "bad", "core")
+	rc2 := rec("fix", "claude", "bad", "core")
 	os.WriteFile(filepath.Join(r.f.Work, "bad"), []byte("a file in the way"), 0o644)
 	r.submit(rc2)
 	if d := r.waitState(rc2.ID, Failed, 5*time.Second); d.Reason != "job" {
@@ -321,7 +321,7 @@ func TestForeignJobFails(t *testing.T) {
 func TestSpawnFailure(t *testing.T) {
 	r := newRig(t, 2)
 	r.start()
-	rc := rec("r", "m", "nonesuch", "")
+	rc := rec("r", "nonesuch", "")
 	r.submit(rc)
 	if d := r.waitState(rc.ID, Failed, 5*time.Second); d.Reason != "spawn" {
 		t.Errorf("%+v", d)
@@ -334,26 +334,28 @@ func working(r *rig) (int, map[string]int) {
 	for _, rc := range recs {
 		if rc.State == Working {
 			n++
-			per[rc.Role]++
+			per[rc.SpaceID]++
 		}
 	}
 	return n, per
 }
 
-func TestConcurrencyPerRoleAndHost(t *testing.T) {
+// slots are per space (its coordinator's runs: agm.coordinator's concurrency) and per host
+func TestConcurrencyPerSpaceAndHost(t *testing.T) {
+	const duo = "bbbbb23456"
 	r := newRig(t, 2)
 	r.f.Mode("sleep 1")
 	r.start()
 	var all []*Record
 	for i := 0; i < 3; i++ {
-		rc := rec("a", "solo", "claude", "")
+		rc := rec("a", "claude", "")
 		all = append(all, rc)
 		r.submit(rc)
 	}
-	r.sup.SetConcurrency(sid, "duo", 2)
+	r.sup.SetConcurrency(duo, 2)
 	for i := 0; i < 3; i++ {
-		rc := rec("b", "duo", "claude", "")
-		rc.Concurrency = 2
+		rc := rec("b", "claude", "")
+		rc.SpaceID, rc.Space, rc.Address, rc.Concurrency = duo, "other", "other/coordinator", 2
 		all = append(all, rc)
 		r.submit(rc)
 	}
@@ -361,7 +363,7 @@ func TestConcurrencyPerRoleAndHost(t *testing.T) {
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		n, per := working(r)
-		maxTotal, maxSolo = max(maxTotal, n), max(maxSolo, per["solo"])
+		maxTotal, maxSolo = max(maxTotal, n), max(maxSolo, per[sid])
 		ended := 0
 		recs, _ := r.sup.Store.All()
 		for _, rc := range recs {
@@ -378,7 +380,7 @@ func TestConcurrencyPerRoleAndHost(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if maxTotal != 2 || maxSolo != 1 {
-		t.Errorf("at most %d working (host 2), %d of solo (1)", maxTotal, maxSolo)
+		t.Errorf("at most %d working (host 2), %d of the first space (1)", maxTotal, maxSolo)
 	}
 	// a record is saved ended before its slot is freed: wait for the counts
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -415,7 +417,7 @@ func TestTimeoutKillsTheGroup(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("child")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.Timeout = "1s"
 	r.submit(rc)
 	child := pidOf(t, r.f, "child")
@@ -438,7 +440,7 @@ func TestCancelMarker(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("child")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	r.submit(rc)
 	w := r.waitState(rc.ID, Working, 5*time.Second)
 	child := pidOf(t, r.f, "child")
@@ -453,7 +455,7 @@ func TestCancelMarker(t *testing.T) {
 	}
 	// a queued run with a marker is canceled before it starts
 	r.f.Mode("ok")
-	rc2 := rec("r", "m", "claude", "")
+	rc2 := rec("r", "claude", "")
 	os.MkdirAll(r.sup.Store.RunDir(rc2.ID), 0o700)
 	os.WriteFile(filepath.Join(r.sup.Store.RunDir(rc2.ID), "cancel"), []byte("x\n"), 0o600)
 	r.submit(rc2)
@@ -468,16 +470,16 @@ func TestRestartAdoptsAndOrphans(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("sleep 1")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	r.submit(rc)
 	r.waitState(rc.ID, Working, 5*time.Second)
 	r.cancel() // anfsd stops: the run goes on
 	r.sup.Wait()
 	// a dead working run, and a queued one, as a crash would leave them
-	dead := rec("r", "m", "claude", "")
+	dead := rec("r", "claude", "")
 	dead.State, dead.Pid, dead.Started, dead.Submitted = Working, 999999, now(), now()
 	r.sup.Store.Save(dead)
-	queued := rec("r", "m", "claude", "")
+	queued := rec("r", "claude", "")
 	queued.State, queued.Submitted, queued.Attempt = Submitted, now(), 1
 	r.sup.Store.Save(queued)
 	os.WriteFile(filepath.Join(r.sup.Store.RunDir(queued.ID), "event.json"), []byte(line+"\n"), 0o600)
@@ -501,7 +503,7 @@ func TestAdoptedTimeout(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("child")
 	r.start()
-	rc := rec("r", "m", "claude", "")
+	rc := rec("r", "claude", "")
 	rc.Timeout = "1s"
 	r.submit(rc)
 	r.waitState(rc.ID, Working, 5*time.Second)
@@ -523,7 +525,7 @@ func TestGuardsBookkeeping(t *testing.T) {
 	r := newRig(t, 1)
 	r.f.Mode("sleep 2")
 	r.start()
-	a := rec("r", "m", "claude", "")
+	a := rec("r", "claude", "")
 	r.submit(a)
 	if !r.sup.Seen(sid, "r", a.Event) || r.sup.Seen(sid, "other", a.Event) {
 		t.Error("Has")
@@ -536,15 +538,15 @@ func TestGuardsBookkeeping(t *testing.T) {
 	}
 	r.waitState(a.ID, Working, 5*time.Second)
 	// one working (host max 1), none waiting: the next waits (queue 1 allows it)
-	if r.sup.Full(sid, "m", 1, 1) {
+	if r.sup.Full(sid, 1, 1) {
 		t.Error("full with an empty queue")
 	}
-	b := rec("r", "m", "claude", "")
+	b := rec("r", "claude", "")
 	r.submit(b)
-	if !r.sup.Full(sid, "m", 1, 1) || r.sup.Full(sid, "m", 1, 2) {
+	if !r.sup.Full(sid, 1, 1) || r.sup.Full(sid, 1, 2) {
 		t.Error("queue of 1 with one waiting")
 	}
-	rej := rec("r", "m", "claude", "")
+	rej := rec("r", "claude", "")
 	if err := r.sup.Reject(rej, []byte(line), "queue", "full"); err != nil {
 		t.Fatal(err)
 	}
@@ -588,9 +590,9 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 		"ANFS_WORK=job", "ANFS_EVENT_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
 		"FAKE_LOG="+r.f.Log)
 	r.start()
-	c := rec("r", "m", "claude", "")
+	c := rec("r", "claude", "")
 	c.SpaceDir = r.f.Home
-	o := rec("o", "o", "opencode", "fix-env", "core")
+	o := rec("o", "opencode", "fix-env", "core")
 	r.submit(c)
 	r.submit(o)
 	for _, id := range []string{c.ID, o.ID} {

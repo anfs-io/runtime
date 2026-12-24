@@ -215,20 +215,19 @@ ids() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"agents":{"maintainer":{"harness":"claude"}}},"anfsd":{"rules":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"maintainer","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}},"anfsd":{"rules":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
 id: abcde23456
 agm:
-  agents:
-    maintainer: {harness: claude}
+  coordinator: {harness: claude}
 anfsd:
   rules:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "anfs/*"}}
-      wake: maintainer
+      wake: coordinator
       job: {name: "fix-{{subject}}", repos: [core]}
       prompt_file: prompts/report-created.md
 YML
@@ -256,7 +255,7 @@ YML
   [[ "$output" == *'"anfs.abcde23456.anfs.run.working": 1'* ]]
   [[ "$output" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]]
   # the fake harness ran in the job with its actor; the commit counted
-  grep -q '^ANFS_AS=anfs-dev/maintainer$' "$BATS_TEST_TMPDIR"/log/claude.*/env
+  grep -q '^ANFS_AS=anfs-dev/coordinator$' "$BATS_TEST_TMPDIR"/log/claude.*/env
   grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/agm.log"
   run nats stream get ANFS --last-for anfs.abcde23456.anfs.run.completed --json
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
@@ -275,7 +274,7 @@ YML
   id=$(basename "$(ls -d "$HOME"/.local/state/anfsd/runs/*/ | head -1)")
   agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/agm/home/.local/bin/agm" run "$@" </dev/null; }
   run agents ls --all
-  [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*maintainer*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
+  [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*coordinator*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
   run agents show "${id: -8}"
   [ "$status" -eq 0 ] && [[ "$output" == *"$id"* && "$output" == *completed* && "$output" == *r-20261023-9* ]] || { echo "$output"; false; }
   run agents logs "$id"
@@ -302,20 +301,19 @@ stream_events() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"agents":{"maintainer":{"harness":"claude","concurrency":3}}},"anfsd":{"rules":[{"name":"on-report","on":{"type":"report.created"},"wake":"maintainer","job":"none","prompt":"Look at {{subject}}."}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}},"anfsd":{"rules":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
 id: abcde23456
 agm:
-  agents:
-    maintainer: {harness: claude, concurrency: 3}
+  coordinator: {harness: claude, concurrency: 3}
 anfsd:
   rules:
     - name: on-report
       on: {type: report.created}
-      wake: maintainer
+      wake: coordinator
       job: none
       prompt: 'Look at {{subject}}.'
 YML
@@ -370,9 +368,9 @@ SH
   evs=$(stream_events)
   honest=$(grep '"io.anfs.report.closed"' <<< "$evs" | grep '"subject":"r-20261024-1"')
   forged=$(grep '"io.anfs.report.closed"' <<< "$evs" | grep '"subject":"r-20261024-2"')
-  # stamped: the run's actor, its space and role, actorrun; no claim
+  # stamped: the run's actor, its space and role (coordinator), actorrun; no claim
   [[ "$(yq -p json -oy -r '.actor' <<< "$honest")" == claude:???????? ]] || { echo "$honest"; false; }
-  [ "$(yq -p json -oy -r '.actorspace + " " + .actorrole' <<< "$honest")" = "abcde23456 maintainer" ]
+  [ "$(yq -p json -oy -r '.actorspace + " " + .actorrole' <<< "$honest")" = "abcde23456 coordinator" ]
   [[ "$(yq -p json -oy -r '.actorrun' <<< "$honest")" == *"$(yq -p json -oy -r '.actor' <<< "$honest" | cut -d: -f2)" ]]
   [ "$(yq -p json -oy -r '.actorclaimed // "none"' <<< "$honest")" = none ]
   # forged: the stamp is the identity, the claim kept

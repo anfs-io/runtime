@@ -28,18 +28,30 @@ the spool's own lines are found and skipped, invalid or mismatched messages are 
 logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published again.
 
 It is also **the dispatcher and supervisor** (agents/02b): the `anfsd.rules` of every
-installed space (`space.yml`'s `anfsd:` block, beside `anfsd.access` and agm's roles,
-`agm.agents`; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare type, and
-`wake: <role>`; a rule with `notify: person` and no `wake:` is a notification, below) are read
-by one parser here (anfs-98gdy: a block per package; anfsd reads its own block and `agm.agents`
-only, from `wsm ls --json`'s `sections` for the installed spaces and from the file for `anfsd rules
-<space.yml>`; the shape before the blocks, `rules:`, `approvals:`, `agents:` and the rest at the top,
-`dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate <space>`, never read; in
-`agm.agents.coordinator`, `wake`, `window` and `arm` are agm's, ignored, and `harness: none` is no
-role), matched against the stream through the durable consumer `anfsd-dispatch`, and
-each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
+installed space (`space.yml`'s `anfsd:` block, beside `anfsd.access` and agm's coordinator,
+`agm.coordinator`; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare type,
+and `wake: coordinator`; a rule with `notify: person` and no `wake:` is a notification, below) are
+read by one parser here (anfs-98gdy: a block per package; anfsd reads its own block and
+`agm.coordinator` only, from `wsm ls --json`'s `sections` for the installed spaces and from the
+file for `anfsd rules <space.yml>`; the shape before the blocks, `rules:`, `approvals:`, `agents:`
+and the rest at the top, `dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate
+<space>`, never read), matched against the stream through the durable consumer `anfsd-dispatch`,
+and each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
 job, in its own session, with the access its harness can enforce, its life recorded in
-`~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). A rule's `on.type` is
+`~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states).
+
+**A space has one standing position, its coordinator** (anfs-5biq8: roles are retired).
+`agm.coordinator` is a map: `harness` (default claude; `none`: no coordinator), `model`,
+`budget_usd`, `concurrency` (1), `queue` (10), `tools`, `disallowed_tools`, and agm's `wake`,
+`window` and `arm` (accepted, ignored here); any other key (`agent:`, `run:`, `session:`) is
+refused. `agm.agents` is refused, never read. A rule's `wake:` names the coordinator only (any
+other value is invalid: "wake: names the coordinator, a space's one standing position (roles are
+retired)"); a space with no coordinator makes its `wake:` rules invalid. A rule's run is the
+coordinator's headless work: its `harness`, `model`, `budget_usd`, `tools` and
+`disallowed_tools` are the rule's over `agm.coordinator`'s; `concurrency` and `queue` are
+`agm.coordinator`'s, one pool per space. The run acts as the coordinator: `run.json`'s `role` is
+`coordinator`, its `address` and `ANFS_AS` `<space path>/coordinator`, its events stamped
+`actorrole: coordinator`. A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,
@@ -69,10 +81,10 @@ denied unless the rule's `tools:` name it (`Bash(dsm new:*)`; a bare `Bash` name
 command renamed or added is denied until a rule names it, never opened by a list falling behind.
 The table is read on the first run and again when it is stale; a run whose denials cannot be read
 does not start. The footer says the rule's opened ones.
-**A run's action level is its tool set, never its prompt** (anfs-f03d): a role or a rule declares
-`tools:` (and `disallowed_tools:`), Claude Code's permission rules (`Read`, `Edit`, `Bash(git
-commit:*)`; the file tools bare: access: and the job give their paths; the rule's replace the
-role's). claude gets `--tools` (the names: nothing else exists for the run), `--allowedTools` (the
+**A run's action level is its tool set, never its prompt** (anfs-f03d): `agm.coordinator` or a
+rule declares `tools:` (and `disallowed_tools:`), Claude Code's permission rules (`Read`, `Edit`,
+`Bash(git commit:*)`; the file tools bare: access: and the job give their paths; the rule's
+replace the coordinator's). claude gets `--tools` (the names: nothing else exists for the run), `--allowedTools` (the
 rules but the file tools, which the settings approve per path), `--disallowedTools`, and
 `--permission-mode manual --permission-prompts none`: nobody answers, what is not approved is
 denied. A rule that declares none gets `Read Grep Glob` (read-only). A harness that cannot be held
@@ -91,7 +103,7 @@ every start: the pause flag (`~/.local/state/anfsd/paused`, its first line who a
 pause|resume`), which the breaker also writes after `ANFSD_BREAKER` (3) runs failing in a
 row; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
 nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
-its role's `budget_usd` is rejected `budget`, a run that starts gets the rest as
+its rule's `budget_usd` is rejected `budget`, a run that starts gets the rest as
 `--max-budget-usd`); and the daily ceiling `ANFSD_DAILY_USD` (20): the last 24 h's spend plus the
 working runs' allowances plus the next run's stays under it, else runs wait; anfsd writes the
 count to `~/.local/state/anfsd/dispatch.json` (`day_usd`, `reserved_usd`, `ceiling_usd`, `at`) for
@@ -102,32 +114,10 @@ a program for (its harness, `agm` for a `job:`) is `unavailable`, not `invalid`.
 --unit=anfs-run-<run id>.service` (`supervise/units.go`): one cgroup killed as a whole by a timeout
 or `agm run stop` (`systemctl --user kill`).
 
-**A space's long-running agents** (anfs-1msga; `internal/resident`): a space's `agm.agents` entry
-with `run: always` (the entry's, or its `agent:` definition's) is agm's to declare and anfsd's to
-keep running. `agm status --json` (`ANFSD_AGM`, agm) lists them, at start and on each SIGHUP (`agm
-up` and `agm down` send one). Each has a directory, `~/.local/state/anfsd/agents/<space id>/<role>/`:
-agm's `up` and `down` markers, anfsd's `state.json` (state, pid, restarts, reason, `spent_usd`,
-since, updated: what `agm status` shows), agm's `agent.json`, the harness adapter's `spend.jsonl`
-(`{"time":"<UTC>","usd":0.12}` a line) and `out.log`. Nothing starts without `agm up`. anfsd runs
-`agm __exec <space>/<role>` in a session of its own (setsid), its environment the runs' allow-list
-plus `AGM_AGENT_DIR`, `ANFS_AS`, `ANFS_ACTOR=agent:<role>` and `ANFS_SPACE_ID` (never `ANFS_RUN`),
-and on a tick (`ANFSD_AGENTS_TICK`, 10s) holds it to: `ANFSD_AGENTS=off` and the space's
-`anfsd.dispatcher: none` (`off`); an invalid role (`invalid`); the pause flag (`paused`: stopped until
-`agm resume`); its `budget_usd` over the last 24 h of `spend.jsonl`, and the daily ceiling, which
-counts that spend with the runs' (`budget`). One that ends starts again after a backoff (2 s,
-doubling, at most a minute); five ends in ten minutes leave it `crashed` until `agm up` again.
-Stopping is SIGTERM to its session, SIGKILL after 10 s; once the agent has ended, by a stop or by itself, what is left of its session (a child that outlived TERM) is killed with the group. anfsd stopping leaves the agents running:
-its next start adopts each whose pid still runs and started when `state.json` says. On Linux each
-agent starts in a transient scope of its own (`systemd-run --user --scope`,
-`anfs-agent-<space id>-<role>-<epoch>.scope`, when the user's manager runs), outside
-`anfsd.service`'s control group: no stop or restart of the unit, whatever its `KillMode`, reaches
-it or the session host's server it started. What happens to an agent is an `agent.*` event
-in its space (anfs-io/events REGISTRY.md, "Long-running agents"): `started`, `restarted`,
-`adopted`, `stopped` (`down`, `paused`, `off`, `invalid`, `undeclared`), `budget-exceeded`
-(`agent`, `daily`), `failed` (`crashed`) and `waiting` (blocked on the person, with the session
-host's reason: `session.json`, which `agm __exec` writes). A rule may not
-`wake:` a `run: always` role (its definition's `wake:` types reach it, through agm), and a role
-with only `agent:` needs a `harness:` on the rule that wakes it.
+**No long-running agents** (anfs-5biq8): `agm up`, `agm down`, `agm status` and `agm __exec` are
+retired, and anfsd supervises no agent beyond its runs (`internal/resident`, `ANFSD_AGENTS` and
+`ANFSD_AGENTS_TICK` are gone; `ANFSD_AGM` stays, a `job:` runs it). Their successor is anfs-t1eky:
+anfsd starting a headless coordinator on a message.
 
 An event rejected for `queue` or `rate` is unhandled; `agm redispatch` leaves a request in
 `~/.local/state/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
@@ -150,7 +140,7 @@ skipped (`run.completed`, data `landed`).
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
 branch moved, main diverged, the job gone, the run stopped (`agm run stop`), a newer policy.
 
-**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `agm message ls` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `anfsd.rules` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `agm message answer <id> redispatch` take `--note`: the request's `note`, appended to the run's prompt.
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `agm message ls` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `anfsd.rules` may wake the coordinator on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `agm message answer <id> redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
 **Who answers** is the space's `anfsd.approvals: {merge, install, push}: person|auto` (default
 `person`), a policy (anfs-30w1u): a step a space leaves out is its parent space's, up to the root
@@ -166,7 +156,7 @@ tightened needs no consent); a loosening keeps the old policy in force and reque
 approval, once per distinct content. A policy change, and a push under `push: person`, is answered
 only at a terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
 `space.yml` is the person's anyway (the approval names the keys that change, a block's by its key:
-`anfsd.approvals`, `agm.agents`). **An answer arrives only through the inbox path**: `anfsd
+`anfsd.approvals`, `agm.coordinator`). **An answer arrives only through the inbox path**: `anfsd
 inbox answer` (the kernel's `agm message answer`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
 the run's process group or session, a process below it), asks at the terminal for what needs one,
 writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits

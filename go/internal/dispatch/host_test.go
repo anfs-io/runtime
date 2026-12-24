@@ -26,7 +26,7 @@ func TestForeignHostStartsNothing(t *testing.T) {
 	if ds, err := r.d.Handle(line("mini", "r-20261023-8")); err != nil || actions(ds) != "fix-core-report:submitted" {
 		t.Errorf("this host's report: %v %s", err, actions(ds))
 	}
-	// matched (held: the role's one run is the one above)
+	// matched (held: the space's one run is the one above)
 	if ds, err := r.d.Handle(filed(t, r, "r-20261023-9", "shell:me", time.Minute)); err != nil || len(ds) != 1 {
 		t.Errorf("a report with no host: %v %s", err, actions(ds))
 	}

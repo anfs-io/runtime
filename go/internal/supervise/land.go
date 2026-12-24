@@ -301,7 +301,7 @@ func contains(l []string, s string) bool {
 
 // ReleaseHeld takes the rule's run of the event held for its rate out of that hold (agm
 // redispatch on a delayed event, agm message answer <id> redispatch): it is marked redispatched by by, so it
-// skips the rate and stale, and enters its role's queue when that has room. The run's id, or ""
+// skips the rate and stale, and enters its space's queue when that has room. The run's id, or ""
 // when the rule holds no such run.
 func (s *Supervisor) ReleaseHeld(spaceID, rule, eventID, by string) string {
 	s.mu.Lock()
