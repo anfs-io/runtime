@@ -118,7 +118,7 @@ func Rule(err error) string {
 type Event struct {
 	ID         string
 	Source     string
-	Type       string // full: io.anfs.report.created, io.cnfs.partitia.report.filed
+	Type       string // full: io.anfs.run.completed, io.cnfs.partitia.report.filed
 	Subject    string
 	Time       string
 	Actor      string
@@ -146,7 +146,7 @@ func (e Event) Namespace() string {
 	return strings.SplitN(strings.TrimPrefix(e.Type, "io."), ".", 2)[0]
 }
 
-// Short is the short type (SPEC.md §2): io.anfs. dropped from anfs's types (report.created), io.
+// Short is the short type (SPEC.md §2): io.anfs. dropped from anfs's types (run.completed), io.
 // from every other namespace's (cnfs.partitia.report.filed). What --type and on.type are.
 func (e Event) Short() string { return ShortType(e.Type) }
 
@@ -172,8 +172,8 @@ func IsNamespace(n string) bool {
 }
 
 // FullType is the full type of a short one (or a glob of one): io. before it when its first
-// segment is a registered namespace (cnfs.partitia.report.filed, anfs.report.created), io.anfs.
-// otherwise (report.created). A full type is returned as it is.
+// segment is a registered namespace (cnfs.partitia.report.filed, anfs.run.completed), io.anfs.
+// otherwise (run.completed). A full type is returned as it is.
 func FullType(short string) string {
 	if strings.HasPrefix(short, "io.") {
 		return short
@@ -185,11 +185,11 @@ func FullType(short string) string {
 }
 
 // NormalShort is a type as people type it (short or full, anfs's with or without its namespace)
-// in its short form: io.anfs.report.* and anfs.report.* are report.*, io.cnfs.x.y is cnfs.x.y.
+// in its short form: io.anfs.run.* and anfs.run.* are run.*, io.cnfs.x.y is cnfs.x.y.
 func NormalShort(t string) string { return ShortType(FullType(t)) }
 
 // NatsSubject is the NATS subject the event is published on (SPEC.md §5): anfs.<scope>. and the
-// type without io., one shape for every layer: anfs.<id>.anfs.report.created,
+// type without io., one shape for every layer: anfs.<id>.anfs.run.completed,
 // anfs.machine.anfs.container.started, anfs.<id>.cnfs.partitia.report.filed.
 func (e Event) NatsSubject() string {
 	return "anfs." + e.Scope + "." + strings.TrimPrefix(e.Type, "io.")

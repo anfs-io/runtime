@@ -199,11 +199,7 @@ func approvalWhat(a *Approval) string {
 		for _, r := range a.Repos {
 			rs = append(rs, r.Name+" +"+strconv.Itoa(r.Commits))
 		}
-		w := strings.Join(rs, ", ")
-		if a.Report != "" {
-			w += " (" + a.Report + ")"
-		}
-		return w
+		return strings.Join(rs, ", ")
 	case space.StepInstall:
 		return strings.Join(a.Packages, ", ")
 	case space.StepPush:

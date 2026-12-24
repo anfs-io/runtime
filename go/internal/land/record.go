@@ -81,7 +81,6 @@ type Approval struct {
 	JobDir      string `json:"job_dir,omitempty"`
 	Trigger     string `json:"trigger,omitempty"` // the event that started the run
 	TriggerType string `json:"trigger_type,omitempty"`
-	Report      string `json:"report,omitempty"` // its subject, when it is a report.*
 
 	Repos    []Repo   `json:"repos,omitempty"`
 	Packages []string `json:"packages,omitempty"` // install: <source>/<name>
@@ -93,10 +92,8 @@ type Approval struct {
 	FileSha  string   `json:"file_sha,omitempty"`
 	File     string   `json:"file,omitempty"`
 
-	// Commands are exactly what approve runs, in order (no shell); Close the report close after
-	// them (in this step: after install, or after merge when install is skipped or not landed)
+	// Commands are exactly what approve runs, in order (no shell)
 	Commands [][]string `json:"commands"`
-	Close    []string   `json:"close,omitempty"`
 	Next     []string   `json:"next,omitempty"` // the run's steps after this one
 	Then     []string   `json:"then,omitempty"` // what they would run, as known now
 	Verify   *Verify    `json:"verify,omitempty"`
@@ -112,11 +109,9 @@ type Approval struct {
 	Event       string  `json:"event,omitempty"`  // the approval.requested event's id
 
 	// What the answer led to, for anfs inbox approve|refuse to report (agents/04 feedback):
-	// Closed the report close's outcome ("closed r-1", or what failed); NextID the approval
-	// requested after this one (the run's next step); Skipped the run's steps skipped after it;
+	// NextID the approval requested after this one (the run's next step); Skipped the run's steps skipped after it;
 	// Settled when anfsd finished acting on the answer (this step, and the next step requested
 	// or the run ended), written last
-	Closed  string   `json:"closed,omitempty"`
 	NextID  string   `json:"next_id,omitempty"`
 	Skipped []string `json:"skipped,omitempty"`
 	Settled string   `json:"settled,omitempty"`

@@ -76,8 +76,6 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Bash(anfs organization remove:*)",
       "Bash(anfs package install)",
       "Bash(anfs package install:*)",
-      "Bash(anfs bug close)",
-      "Bash(anfs bug close:*)",
       "Bash(anfs source add)",
       "Bash(anfs source add:*)",
       "Bash(anfs source set)",

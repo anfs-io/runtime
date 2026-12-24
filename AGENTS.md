@@ -41,7 +41,7 @@ go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, 
                              runs and their rate timers (hold.go); verify: and the hand-over to the
                              lander, a landing run's states (land.go); the agent's verdict
                              (verdict.go) and the outcomes: one automatic redispatch after a failed
-                             verify:, the report closed, the inbox, run.resolved (outcome.go); the
+                             verify:, the inbox, run.resolved (outcome.go); the
                              kill switches: pause flag, breaker, budget per event, daily ceiling
                              (guard.go); a run as a transient systemd unit (units.go)
 go/internal/land             04: approvals (approvals/<id>/), requests, auto, the answers (answer.json,
@@ -49,14 +49,13 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              restart; what a merge needs after it, the tools' (ppm git diff, pcm git
                              diff: git.go installs); the policy in force per space (policy/<id>.json); dismissals;
                              06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
-                             outcomes: CloseReport (already-fixed, not-a-bug); dismissals take
-                             Record.Unhandled (an outcome in the inbox too)
-                             feedback: an answer's outcome on the record (closed, next_id, skipped,
+                             dismissals take Record.Unhandled (an outcome in the inbox too)
+                             feedback: an answer's outcome on the record (next_id, skipped,
                              settled: written last), read by anfsd inbox answer --wait (outcome.go)
 go/internal/postmerge        the full suite after a merge (post_merge:): on each source.updated a
                              scratch clone of main's commit, the suite with a temp HOME, one running and
-                             one queued per source, tests.passed/tests.failed, anfs bug new or note
-                             on a failure; post-merge/<source>/ (status.json, reports.json, <commit>/)
+                             one queued per source, tests.passed/tests.failed;
+                             post-merge/<source>/ (status.json, <commit>/)
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
                              limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
@@ -82,7 +81,7 @@ go/internal/sessionwatch     agm session watch kept running (ANFSD_WATCH): resta
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
                              config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
-                             pi, agy), anfs (bug close, new, note, status), agm (work:
+                             pi, agy), anfs (notify, the method table), agm (work:
                              path, new, env, with origins as worktrees),
                              wsm, podman (away, or recorded lines), ppm (install recorded, git diff),
                              pcm (git diff)
@@ -113,7 +112,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   mirror of everything. Nothing rewrites or deletes a line; the shipper never reads `.bus.jsonl`.
 - **The spec is anfs-io/events.** `cloudevent` follows it; a change of the profile is a change
   there first, then a newer tag's examples copied into `testdata/spec/`. Subjects are
-  `anfs.<scope>.<type without io.>` for every layer; the short type (`report.created`,
+  `anfs.<scope>.<type without io.>` for every layer; the short type (`run.completed`,
   `cnfs.x.y`) is what rules and `--type` take, never a subject.
 - **Exactly once per event id**: `Nats-Msg-Id` is the CloudEvent id; a cursor moves only over the
   contiguous prefix NATS acknowledged; every consumer is idempotent by event id too.

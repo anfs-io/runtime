@@ -359,15 +359,10 @@ func (s *Sink) flush(scope string) {
 func what(ev cloudevent.Event) string {
 	d := ev.Data
 	if ev.Short() == "run.resolved" {
-		// the report (or the run) and what came of it: "r-1 closed (not-a-bug)", "r-1
-		// redispatched (verify failed)", "r-1 waits on you (needs-decision)"
-		who := d["report"]
-		if who == "" {
-			who = "run " + ev.Subject
-		}
+		// the run and what came of it: "run <id> redispatched (verify failed)", "run <id> waits
+		// on you (needs-decision)"
+		who := "run " + ev.Subject
 		switch d["outcome"] {
-		case "closed":
-			return who + " closed (" + d["verdict"] + ")"
 		case "redispatched":
 			return who + " redispatched (verify failed)"
 		case "inbox":
@@ -397,9 +392,6 @@ func what(ev cloudevent.Event) string {
 			}
 		}
 		w = strings.Join(rs, ", ")
-		if d["report"] != "" {
-			w += " (" + d["report"] + ")"
-		}
 	case space.StepInstall:
 		w = strings.ReplaceAll(d["packages"], ",", ", ")
 	case space.StepPush:

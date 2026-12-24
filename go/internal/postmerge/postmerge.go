@@ -15,11 +15,8 @@
 // (output.log, result.json), the source by its id; <org>/<label>/status.json is what runs, waits and last ended (anfs bus
 // status reads it).
 //
-// The outcome is an event in the configuring space: tests.passed, or tests.failed; a failure with
-// failing files creates a report (anfs bug new, as anfsd) against the package of the first
-// failing file, with the commit, the summary line and the failing tests, so dispatch picks it up;
-// a later failure of any of the same tests while that report is open adds a note to it (anfs
-// report note) instead (<org>/<label>/reports.json).
+// The outcome is an event in the configuring space: tests.passed, or tests.failed (the failing
+// files and tests counted, the first file named).
 package postmerge
 
 import (
@@ -85,8 +82,6 @@ type Result struct {
 	Summary string   `json:"summary"`          // the runner's summary line, verbatim
 	Files   []string `json:"files,omitempty"`  // the failing files, in the runner's order
 	Tests   []Test   `json:"tests,omitempty"`  // the failing tests
-	Report  string   `json:"report,omitempty"` // the report created or added to
-	Noted   bool     `json:"noted,omitempty"`  // added to an open report rather than created
 	Started string   `json:"started"`
 	Ended   string   `json:"ended"`
 	Log     string   `json:"log"`
@@ -108,16 +103,6 @@ type Running struct {
 	Trigger string `json:"trigger,omitempty"`
 	Started string `json:"started"`
 	Log     string `json:"log"`
-}
-
-// Filed is one report a run created (<source>/reports.json): the tests that failed, and the commits
-// that failed them since.
-type Filed struct {
-	ID      string   `json:"id"`
-	Package string   `json:"package,omitempty"`
-	Tests   []Test   `json:"tests"`
-	Commits []string `json:"commits"`
-	Filed   string   `json:"filed"`
 }
 
 // Runner runs the suites. Fill the fields, Start, then Spaces (each load) and Updated (each
@@ -331,14 +316,10 @@ func (p *Runner) runOne(ctx context.Context, c Conf, req request) {
 		return
 	}
 	res.Ended = now()
-	if res.Result == Failed {
-		p.report(c, res)
-	}
 	p.emit(c, res)
 	writeJSON(filepath.Join(dir, "result.json"), res)
 	p.saveStatus(c.Source, func(st *Status) { st.Running, st.Last = nil, res })
-	p.logf("post-merge %s: %s %s: %s%s", c.Source, short(req.commit), res.Result, firstOf(res.Summary, res.Detail),
-		map[bool]string{true: " (" + res.Report + ")", false: ""}[res.Report != ""])
+	p.logf("post-merge %s: %s %s: %s", c.Source, short(req.commit), res.Result, firstOf(res.Summary, res.Detail))
 }
 
 func firstOf(a, b string) string {
@@ -669,30 +650,16 @@ func failingFromOutput(path string) ([]string, []Test) {
 	return files, tests
 }
 
-// packageOf: <org>/<pkg> (the package's id: its source's organisation) for packages/<pkg>/... of
-// the source <org>/<label>, else ""
-func packageOf(source, file string) string {
-	org, _, ok := strings.Cut(source, "/")
-	parts := strings.Split(file, "/")
-	if ok && org != "" && len(parts) >= 3 && parts[0] == "packages" && parts[1] != "" {
-		return org + "/" + parts[1]
-	}
-	return ""
-}
-
 // emit tests.passed or tests.failed into the space, subject the source; a value too long is cut
 // until the line fits
 func (p *Runner) emit(c Conf, res *Result) {
 	d := map[string]string{"commit": res.Commit, "summary": res.Summary, "log": res.Log, "trigger": res.Trigger}
 	if res.Result == Failed {
-		d["detail"], d["report"] = res.Detail, res.Report
+		d["detail"] = res.Detail
 		if len(res.Files) > 0 {
 			d["files"] = strconv.Itoa(len(res.Files))
 			d["first"] = res.Files[0]
 			d["tests"] = strconv.Itoa(len(res.Tests))
-		}
-		if res.Noted {
-			d["noted"] = "true"
 		}
 	}
 	for k, v := range d {
@@ -720,126 +687,11 @@ func (p *Runner) emit(c Conf, res *Result) {
 	}
 }
 
-// report: a failure with failing files is created (anfs bug new) against the first file's
-// package, or added to the open report a run created for any of the same tests (anfs bug note)
-func (p *Runner) report(c Conf, res *Result) {
-	if len(res.Files) == 0 {
-		return
-	}
-	reportsFile := filepath.Join(p.Dir, c.Source, "reports.json")
-	var filed []Filed
-	if b, err := os.ReadFile(reportsFile); err == nil {
-		json.Unmarshal(b, &filed)
-	}
-	failing := map[Test]bool{}
-	for _, t := range res.Tests {
-		failing[t] = true
-	}
-	for i := len(filed) - 1; i >= 0; i-- {
-		f := &filed[i]
-		overlap := false
-		for _, t := range f.Tests {
-			overlap = overlap || failing[t]
-		}
-		if !overlap || !p.open(f.ID) {
-			continue
-		}
-		if _, err := p.anfs(noteBody(res), "bug", "note", f.ID, "--body-file", "-"); err != nil {
-			p.logf("post-merge %s: %s: anfs bug note %s: %v", c.Source, short(res.Commit), f.ID, err)
-			break // created afresh below
-		}
-		res.Report, res.Noted = f.ID, true
-		f.Commits = append(f.Commits, res.Commit)
-		writeJSON(reportsFile, filed)
-		return
-	}
-	pkg := packageOf(c.Source, res.Files[0])
-	title := fmt.Sprintf("%s main fails at %s: %s", c.Source, short(res.Commit), res.Files[0])
-	if n := len(res.Tests); n > 0 {
-		title += fmt.Sprintf(" (%d test%s)", n, map[bool]string{true: "", false: "s"}[n == 1])
-	}
-	argv := []string{"bug", "new", "--json", "-y", "--title", title, "--body-file", "-"}
-	if pkg != "" {
-		argv = append(argv, "--package", pkg)
-	}
-	out, err := p.anfs(reportBody(res), argv...)
-	if err != nil {
-		p.logf("post-merge %s: %s: anfs bug new: %v", c.Source, short(res.Commit), err)
-		res.Detail = firstOf(res.Detail, "no report: "+err.Error())
-		return
-	}
-	var r struct {
-		ID string `json:"id"`
-	}
-	if json.Unmarshal([]byte(lastJSON(out)), &r) != nil || r.ID == "" {
-		p.logf("post-merge %s: anfs bug new printed no id: %s", c.Source, harness.Cut(out, 200))
-		return
-	}
-	res.Report = r.ID
-	filed = append(filed, Filed{ID: r.ID, Package: pkg, Tests: res.Tests, Commits: []string{res.Commit}, Filed: now()})
-	writeJSON(reportsFile, filed)
-}
-
-// lastJSON: the last line of out that starts an object
-func lastJSON(out string) string {
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(strings.TrimSpace(lines[i]), "{") {
-			return lines[i]
-		}
-	}
-	return ""
-}
-
-// open: anfs bug status says open
-func (p *Runner) open(id string) bool {
-	out, _ := p.anfs("", "bug", "status", id, "--json")
-	var st struct {
-		Status string `json:"status"`
-	}
-	return json.Unmarshal([]byte(lastJSON(out)), &st) == nil && st.Status == "open"
-}
-
-func testList(res *Result) string {
-	var b strings.Builder
-	if len(res.Tests) == 0 {
-		for _, f := range res.Files {
-			fmt.Fprintf(&b, "- `%s` (the file failed; no test named)\n", f)
-		}
-	}
-	for i, t := range res.Tests {
-		if i == 50 {
-			fmt.Fprintf(&b, "- and %d more (the output)\n", len(res.Tests)-50)
-			break
-		}
-		fmt.Fprintf(&b, "- `%s`: %s\n", t.File, t.Name)
-	}
-	return b.String()
-}
-
-func reportBody(res *Result) string {
-	return fmt.Sprintf("The full suite failed on %s's main at %s (anfsd's post-merge run%s).\n\n"+
-		"Summary: `%s`\n\nFailing tests:\n\n%s\nCommand: `%s` in a scratch checkout of %s. The output: `%s`\n",
-		res.Source, res.Commit, map[bool]string{true: ", after source.updated " + res.Trigger, false: ""}[res.Trigger != ""],
-		firstOf(res.Summary, "(no summary line)"), testList(res), strings.Join(res.Argv, " "), short(res.Commit), res.Log)
-}
-
-func noteBody(res *Result) string {
-	return fmt.Sprintf("Failed again on %s's main at %s (anfsd's post-merge run).\n\nSummary: `%s`\n\nFailing tests:\n\n%s\nThe output: `%s`\n",
-		res.Source, res.Commit, firstOf(res.Summary, "(no summary line)"), testList(res), res.Log)
-}
-
-// anfs runs the anfs program as anfsd (its environment, events on), stdin the text; stdout, and an
-// error with stderr's last line
-func (p *Runner) anfs(stdin string, args ...string) (string, error) {
-	return p.cmd(stdin, append([]string{"anfs"}, args...)...)
-}
-
 func (p *Runner) git(args ...string) (string, error) {
-	return p.cmd("", append([]string{"git"}, args...)...)
+	return p.cmd(append([]string{"git"}, args...)...)
 }
 
-func (p *Runner) cmd(stdin string, argv ...string) (string, error) {
+func (p *Runner) cmd(argv ...string) (string, error) {
 	var env []string
 	for _, kv := range p.env() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -859,7 +711,6 @@ func (p *Runner) cmd(stdin string, argv ...string) (string, error) {
 	c := exec.CommandContext(ctx, prog, argv[1:]...)
 	c.Args[0] = argv[0]
 	c.Env = env
-	c.Stdin = strings.NewReader(stdin)
 	var o, e bytes.Buffer
 	c.Stdout, c.Stderr = &o, &e
 	if err := c.Run(); err != nil {

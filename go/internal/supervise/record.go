@@ -139,8 +139,8 @@ type Record struct {
 	// The outcome (agents/04 outcomes): the agent's verdict (its answer's last VERDICT: line, or
 	// what its commits make it: fixed with commits, needs-decision without) and the reason; then
 	// what anfsd did with a run of a rule with land: that did not go to its approvals: Outcome
-	// redispatched (its verify: failed; Next is the new run), closed (the report, for
-	// already-fixed and not-a-bug) or inbox (the person's: redispatch or dismiss), with why
+	// redispatched (its verify: failed; Next is the new run) or inbox (the person's: redispatch
+	// or dismiss), with why
 	Verdict       string `json:"verdict,omitempty"`
 	VerdictReason string `json:"verdict_reason,omitempty"`
 	Outcome       string `json:"outcome,omitempty"`
@@ -151,7 +151,6 @@ type Record struct {
 // Outcomes of a run anfsd resolved without the approvals.
 const (
 	OutcomeRedispatched = "redispatched"
-	OutcomeClosed       = "closed"
 	OutcomeInbox        = "inbox"
 )
 

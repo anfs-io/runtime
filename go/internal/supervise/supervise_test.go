@@ -241,12 +241,12 @@ func TestJobNoneAndHarnesses(t *testing.T) {
 	}
 	// the denials are the method table's writes (the fake's), the forwarders' too; its reads are not
 	cfg := names["opencode"].Env["OPENCODE_CONFIG_CONTENT"]
-	for _, d := range []string{`"ppm install":"deny"`, `"anfs package install":"deny"`, `"anfs bug close":"deny"`, `"anfs setup":"deny"`, `"ppm implode":"deny"`, `"git push":"deny"`} {
+	for _, d := range []string{`"ppm install":"deny"`, `"anfs package install":"deny"`, `"anfs source add":"deny"`, `"anfs setup":"deny"`, `"ppm implode":"deny"`, `"git push":"deny"`} {
 		if !strings.Contains(cfg, d) {
 			t.Errorf("opencode's bash lacks %s: %s", d, cfg)
 		}
 	}
-	if strings.Contains(cfg, `"ppm list"`) || strings.Contains(cfg, `"anfs bug show"`) {
+	if strings.Contains(cfg, `"ppm list"`) || strings.Contains(cfg, `"anfs source ls"`) {
 		t.Errorf("a read denied: %s", cfg)
 	}
 }

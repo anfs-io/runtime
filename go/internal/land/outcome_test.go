@@ -12,7 +12,7 @@ import (
 )
 
 // Outcomes (agents/04 outcomes): each row of the plan's table with the fake harness's answer and
-// a fake anfs (report close); no real harness, no dispatcher (a stand-in submits the redispatch
+// no real harness, no dispatcher (a stand-in submits the redispatch
 // as the dispatcher's RedispatchNow would).
 
 func (r *rig) record(land, verify, repos []string) *supervise.Record {
@@ -116,8 +116,8 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 		t.Errorf("%s commits", n)
 	}
 	has(t, r.evs("reason"), "run.failed reason=verify")
-	has(t, r.evs("outcome", "verdict", "report"), "run.resolved outcome=redispatched report=r-1 verdict=fixed",
-		"run.resolved outcome=inbox report=r-1 verdict=fixed")
+	has(t, r.evs("outcome", "verdict"), "run.resolved outcome=redispatched verdict=fixed",
+		"run.resolved outcome=inbox verdict=fixed")
 	WriteAnswer(DismissFile(r.sup.Store, g2.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "by hand", At: now()})
 	r.l.Wake()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -131,49 +131,27 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 	has(t, r.evs("reason"), "inbox.dismissed reason=by hand")
 }
 
-// already-fixed and not-a-bug without commits: the report closed by anfsd (the commit when the
-// reason names one on a source's main), completed, a notice; a commit that is not: the inbox
-func TestOutcomeClosed(t *testing.T) {
+// already-fixed and not-a-bug without commits: the inbox with the agent's reason, a notice;
+// nothing closed (anfs is never called)
+func TestOutcomeNothingToFix(t *testing.T) {
 	r := newRig(t)
-	kernel := r.origin("kernel")
-	head := gitIn(t, kernel, "rev-parse", "main")
+	r.origin("kernel")
 	r.start()
-	for i, c := range []struct {
-		answer, outcome, detail, call string
-	}{
-		// the full sha: a short one can be all digits, which CommitOf takes for a number, not a commit
-		{"VERDICT: already-fixed: kernel " + head + " fixed it", "closed", "closed r-1 (anfs/kernel " + head[:7] + ")",
-			"bug close r-1 --reason already-fixed: kernel " + head + " fixed it --commit " + head + " --source anfs/kernel"},
-		{"VERDICT: not-a-bug: as designed", "closed", "closed r-1", "bug close r-1 --reason not-a-bug: as designed"},
-		{"VERDICT: already-fixed: by deadbee0", "inbox", "already-fixed, but closing r-1 failed: commit deadbee0 is not on the main of a source of the job (kernel)", ""},
+	for i, c := range []struct{ answer, detail string }{
+		{"VERDICT: already-fixed: kernel deadbee0 fixed it", "already-fixed: kernel deadbee0 fixed it"},
+		{"VERDICT: not-a-bug: as designed", "not-a-bug: as designed"},
 	} {
 		r.f.Result(c.answer)
 		r.job = "fix-r-" + string(rune('a'+i))
 		rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 		got := r.waitOutcome(rc.ID)
-		if got.State != supervise.Completed || got.Outcome != c.outcome || got.OutcomeDetail != c.detail {
+		if got.State != supervise.Completed || got.Outcome != "inbox" || got.OutcomeDetail != c.detail {
 			t.Errorf("%s: %+v", c.answer, got)
 		}
-		if c.call != "" {
-			calls := r.f.AnfsCalls()
-			if calls[len(calls)-1] != c.call {
-				t.Errorf("%s: %q", c.answer, calls[len(calls)-1])
-			}
-			if env, _ := os.ReadFile(filepath.Join(r.f.Log, "anfs.env")); !strings.Contains(string(env), "ANFS_ACTOR=anfsd") {
-				t.Errorf("the close is not anfsd's")
-			}
-		}
 	}
-	has(t, r.evs("outcome", "verdict"), "run.resolved outcome=closed verdict=already-fixed", "run.resolved outcome=closed verdict=not-a-bug",
-		"run.completed outcome=closed verdict=not-a-bug", "run.resolved outcome=inbox verdict=already-fixed")
-	// a close that fails: the inbox
-	r.f.Touch("close-fail", "")
-	r.f.Result("VERDICT: not-a-bug: as designed")
-	r.job = "fix-r-z"
-	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
-	if got := r.waitOutcome(rc.ID); got.Outcome != "inbox" || !strings.Contains(got.OutcomeDetail, "not-a-bug, but closing r-1 failed: ") ||
-		!strings.Contains(got.OutcomeDetail, "close failed (as told)") {
-		t.Errorf("%+v", got)
+	has(t, r.evs("outcome", "verdict"), "run.resolved outcome=inbox verdict=already-fixed", "run.resolved outcome=inbox verdict=not-a-bug")
+	if calls := r.f.AnfsCalls(); calls != nil {
+		t.Errorf("anfs called: %q", calls)
 	}
 }
 

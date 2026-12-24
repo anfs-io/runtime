@@ -1192,15 +1192,15 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	if opened := Opened(spec); len(opened) > 0 {
 		b.WriteString(", but those your rule opens: " + strings.Join(opened, "; "))
 	}
-	b.WriteString("; or write anywhere else. Merge, install, push and `anfs bug close` are the person's.\n\n")
+	b.WriteString("; or write anywhere else. Merge, install and push are the person's.\n\n")
 	if len(r.Land) > 0 {
-		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge, install or close yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
+		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge or install yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}
 	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENT_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")
 	if len(r.Land) > 0 {
 		// the outcomes (outcome.go): what anfsd does next depends on it
-		b.WriteString("\nYour answer's last line is the verdict: `VERDICT: fixed | already-fixed | not-a-bug | needs-decision: <one-line reason>` (already-fixed: the commit that fixed it). fixed with commits is checked and landed; already-fixed and not-a-bug close the report; needs-decision puts your reason in front of the person.\n")
+		b.WriteString("\nYour answer's last line is the verdict: `VERDICT: fixed | already-fixed | not-a-bug | needs-decision: <one-line reason>` (already-fixed: the commit that fixed it). fixed with commits is checked and landed; already-fixed, not-a-bug and needs-decision put your reason in front of the person.\n")
 	}
 	return b.String()
 }

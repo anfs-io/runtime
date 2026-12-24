@@ -50,15 +50,6 @@ func (l *Lander) perform(a *Approval) {
 		l.fail(a, a.Step, err.Error())
 		return
 	}
-	if len(a.Close) > 0 {
-		o, cerr := l.run(log, a.Close)
-		if cerr != nil {
-			a.Closed = strings.Join(a.Close[:3], " ") + " failed: " + strings.TrimSpace(lastOf(o, cerr))
-		} else {
-			a.Closed = "closed " + a.Report
-		}
-		result += "; " + a.Closed
-	}
 	fmt.Fprintf(log, "done: %s\n", result)
 	l.finishDone(a, result)
 }

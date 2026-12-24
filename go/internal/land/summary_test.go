@@ -18,7 +18,7 @@ func TestComputeSummary(t *testing.T) {
 	rs := supervise.Store{Dir: t.TempDir()}
 	approvals := []*Approval{
 		{ID: "a1", Step: "merge", State: Requested, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T10:00:00.000Z",
-			Repos: []Repo{{Name: "kernel", Commits: 3}}, Report: "r-20261024-2"},
+			Repos: []Repo{{Name: "kernel", Commits: 3}}},
 		{ID: "a2", Step: "install", State: Requested, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T10:05:00.000Z", Packages: []string{"anfs/pcm"}},
 		{ID: "a3", Step: "merge", State: Done, Space: "anfs", SpaceID: sid, Requested: "2026-10-24T09:00:00.000Z"},
 		{ID: "a4", Step: "push", State: Requested, Space: "machine", SpaceID: "machine", Requested: "2026-10-24T11:00:00.000Z",
@@ -57,7 +57,7 @@ func TestComputeSummary(t *testing.T) {
 		t.Errorf("total %d", got.Total)
 	}
 	b, _ := jsonCompact(got)
-	want := `{"v":1,"total":6,"spaces":{"abcde23456":{"space":"anfs","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.created r-1 for fix-core-report (stale)","merge kernel +3 (r-20261024-2)"]},` +
+	want := `{"v":1,"total":6,"spaces":{"abcde23456":{"space":"anfs","approvals":2,"unhandled":1,"oldest":"2026-10-24T09:31:00.000Z","items":["dispatch report.created r-1 for fix-core-report (stale)","merge kernel +3"]},` +
 		`"cnfs234567":{"space":"cnfs","approvals":0,"unhandled":2,"oldest":"2026-10-24T12:00:00.000Z","items":["dispatch report.created r-9 for triage (held: queue)","dispatch report.created r-8 for triage (verify failed again: exit 3)"]},` +
 		`"machine":{"space":"machine","approvals":1,"unhandled":0,"oldest":"2026-10-24T11:00:00.000Z","items":["push kernel: origin main"]}}}`
 	if string(b) != want {
@@ -112,7 +112,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 
 	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge kernel +2 (r-1)"]`)
+	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge kernel +2"]`)
 	r.answer(r.approval(rc.ID, "merge"), "approve", false)
 	r.waitRun(rc.ID, supervise.AuthRequired, "install")
 	waitSummary(t, sum.Path, `"items":["install anfs/pcm"]`)
@@ -174,7 +174,7 @@ func TestSummaryExpiry(t *testing.T) {
 	sum.Start(ctx)
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"items":["merge kernel +2 (r-1)"]`)
+	waitSummary(t, sum.Path, `"items":["merge kernel +2"]`)
 	gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
 	r.l.Wake()
 	r.waitRun(rc.ID, supervise.Failed, "")

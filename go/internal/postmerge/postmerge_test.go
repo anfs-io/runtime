@@ -20,7 +20,7 @@ import (
 
 // The post-merge suite in one process: a source is a real git repository in a temp dir whose
 // "suite" is a shell script committed in it (told by files in the test's ctl directory what to
-// do: pass, fail naming tests, wait), the reports go to testfake's anfs. No real suite, anfs,
+// do: pass, fail naming tests, wait), on testfake's PATH. No real suite, anfs,
 // harness or source; this machine's HOME is never the one the runner gets.
 
 const sid = "abcde23456"
@@ -219,10 +219,10 @@ func TestPassed(t *testing.T) {
 	c := r.commit("second")
 	r.p.Updated("anfs/kernel", c, "ev-1")
 	res := r.result(c)
-	if res.Result != Passed || res.Exit != 0 || res.Summary != "3 passed, 0 failed, 1 files, 8 at a time, 1s" || res.Report != "" || res.Trigger != "ev-1" {
+	if res.Result != Passed || res.Exit != 0 || res.Summary != "3 passed, 0 failed, 1 files, 8 at a time, 1s" || res.Trigger != "ev-1" {
 		t.Errorf("%+v", res)
 	}
-	if got := r.evs("commit", "summary", "report"); len(got) != 1 || got[0] != "tests.passed "+sid+" anfs/kernel commit="+c+" summary=3 passed, 0 failed, 1 files, 8 at a time, 1s report=" {
+	if got := r.evs("commit", "summary"); len(got) != 1 || got[0] != "tests.passed "+sid+" anfs/kernel commit="+c+" summary=3 passed, 0 failed, 1 files, 8 at a time, 1s" {
 		t.Errorf("events: %q", got)
 	}
 	st := r.status()
@@ -288,81 +288,28 @@ func evalDir(p string) string {
 	return p
 }
 
-func TestFailedFilesThenNotes(t *testing.T) {
+// a failure naming tests: tests.failed with the files and tests counted, the first file named;
+// nothing filed (anfs is never called)
+func TestFailedFiles(t *testing.T) {
 	r := newRig(t)
 	r.start()
 	os.WriteFile(filepath.Join(r.ctl, "fail"), []byte("packages/pcm/tests/up.bats\tup: waits for health\npackages/anfs/tests/b.bats\tb works\n"), 0o644)
 	c1 := r.commit("second")
 	r.p.Updated("anfs/kernel", c1, "ev-1")
 	res := r.result(c1)
-	if res.Result != Failed || res.Exit != 1 || res.Summary != "3 passed, 2 failed, 2 files, 8 at a time, 1s" || res.Report != "r-20261024-1" || res.Noted ||
+	if res.Result != Failed || res.Exit != 1 || res.Summary != "3 passed, 2 failed, 2 files, 8 at a time, 1s" ||
 		strings.Join(res.Files, " ") != "packages/pcm/tests/up.bats packages/anfs/tests/b.bats" || len(res.Tests) != 2 || res.Tests[0].Name != "up: waits for health" {
 		t.Errorf("%+v", res)
 	}
-	calls := r.f.AnfsCalls()
-	if len(calls) != 1 || calls[0] != "bug new --json -y --title anfs/kernel main fails at "+short(c1)+": packages/pcm/tests/up.bats (2 tests) --body-file - --package anfs/pcm" {
-		t.Errorf("calls: %q", calls)
-	}
-	body, _ := os.ReadFile(filepath.Join(r.f.Log, "report-new.1"))
-	for _, want := range []string{"main at " + c1, "after source.updated ev-1", "Summary: `3 passed, 2 failed, 2 files, 8 at a time, 1s`",
-		"- `packages/pcm/tests/up.bats`: up: waits for health", "- `packages/anfs/tests/b.bats`: b works", "Command: `packages/anfs/tests/all --rerun`", res.Log} {
-		if !strings.Contains(string(body), want) {
-			t.Errorf("body lacks %q:\n%s", want, body)
-		}
-	}
-	env := map[string]string{}
-	b, _ := os.ReadFile(filepath.Join(r.f.Log, "anfs.env"))
-	for _, l := range strings.Split(string(b), "\n") {
-		if k, v, ok := strings.Cut(l, "="); ok {
-			env[k] = v
-		}
-	}
-	if env["ANFS_ACTOR"] != "anfsd" || env["ANFS_RUN"] != "" || env["ANFS_WORK"] != "" {
-		t.Errorf("anfs ran with actor %q run %q work %q", env["ANFS_ACTOR"], env["ANFS_RUN"], env["ANFS_WORK"])
-	}
-	if got := r.evs("commit", "report", "first", "files", "tests", "noted"); len(got) != 1 ||
-		got[0] != "tests.failed "+sid+" anfs/kernel commit="+c1+" report=r-20261024-1 first=packages/pcm/tests/up.bats files=2 tests=2 noted=" {
+	if got := r.evs("commit", "first", "files", "tests"); len(got) != 1 ||
+		got[0] != "tests.failed "+sid+" anfs/kernel commit="+c1+" first=packages/pcm/tests/up.bats files=2 tests=2" {
 		t.Errorf("events: %q", got)
 	}
-
-	// a later commit fails one of the same tests while the report is open: a note on it
-	os.WriteFile(filepath.Join(r.ctl, "fail"), []byte("packages/anfs/tests/b.bats\tb works\n"), 0o644)
-	c2 := r.commit("third")
-	r.p.Updated("anfs/kernel", c2, "ev-2")
-	res = r.result(c2)
-	if res.Report != "r-20261024-1" || !res.Noted {
-		t.Errorf("%+v", res)
+	if r.f.AnfsCalls() != nil {
+		t.Errorf("anfs called: %q", r.f.AnfsCalls())
 	}
-	calls = r.f.AnfsCalls()
-	if len(calls) != 3 || calls[1] != "bug status r-20261024-1 --json" || calls[2] != "bug note r-20261024-1 --body-file -" {
-		t.Errorf("calls: %q", calls)
-	}
-	note, _ := os.ReadFile(filepath.Join(r.f.Log, "report-note.1"))
-	if !strings.Contains(string(note), "Failed again on anfs/kernel's main at "+c2) || !strings.Contains(string(note), "- `packages/anfs/tests/b.bats`: b works") {
-		t.Errorf("note: %s", note)
-	}
-	if got := r.evs("report", "noted"); len(got) != 2 || got[1] != "tests.failed "+sid+" anfs/kernel report=r-20261024-1 noted=true" {
-		t.Errorf("events: %q", got)
-	}
-
-	// once it is closed, the same failure is a new report; another test's failure is too
-	os.WriteFile(filepath.Join(r.f.Ctl, "status-r-20261024-1"), []byte("fixed"), 0o644)
-	c3 := r.commit("fourth")
-	r.p.Updated("anfs/kernel", c3, "")
-	if res = r.result(c3); res.Report != "r-20261024-2" || res.Noted {
-		t.Errorf("%+v", res)
-	}
-	os.WriteFile(filepath.Join(r.ctl, "fail"), []byte("packages/wsm/tests/c.bats\tc\n"), 0o644)
-	c4 := r.commit("fifth")
-	r.p.Updated("anfs/kernel", c4, "")
-	if res = r.result(c4); res.Report != "r-20261024-3" || res.Noted {
-		t.Errorf("%+v", res)
-	}
-	var filed []Filed
-	b, _ = os.ReadFile(filepath.Join(r.p.Dir, "anfs/kernel", "reports.json"))
-	json.Unmarshal(b, &filed)
-	if len(filed) != 3 || strings.Join(filed[0].Commits, " ") != c1+" "+c2 || filed[2].Package != "anfs/wsm" {
-		t.Errorf("reports.json: %s", b)
+	if _, err := os.Stat(filepath.Join(r.p.Dir, "anfs/kernel", "reports.json")); err == nil {
+		t.Error("reports.json written")
 	}
 }
 
@@ -374,7 +321,7 @@ func TestFailedWithNoTestsFilesNothing(t *testing.T) {
 	c := r.commit("second")
 	r.p.Updated("anfs/kernel", c, "")
 	res := r.result(c)
-	if res.Result != Failed || res.Exit != 64 || res.Detail != "exit 64: all: unknown option --nosuch" || res.Report != "" || res.Summary != "" {
+	if res.Result != Failed || res.Exit != 64 || res.Detail != "exit 64: all: unknown option --nosuch" || res.Summary != "" {
 		t.Errorf("%+v", res)
 	}
 	if r.f.AnfsCalls() != nil {
@@ -523,18 +470,5 @@ func TestParse(t *testing.T) {
 	}
 	if s := summaryLine(out); s != "2 passed, 2 failed, 3 files (pmm and pcm off), 8 at a time, 12s" {
 		t.Errorf("%q", s)
-	}
-	if p := packageOf("anfs/kernel", "packages/pcm/tests/x.bats"); p != "anfs/pcm" {
-		t.Error(p)
-	}
-	if p := packageOf("anfs/kernel", "tests/x.bats"); p != "" {
-		t.Error(p)
-	}
-	// a package's id is its source's organisation's: rjayroach/dots's packages/zsh is rjayroach/zsh
-	if p := packageOf("rjayroach/dots", "packages/zsh/tests/x.bats"); p != "rjayroach/zsh" {
-		t.Error(p)
-	}
-	if p := packageOf("kernel", "packages/pcm/tests/x.bats"); p != "" {
-		t.Error("no source id:", p)
 	}
 }

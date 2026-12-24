@@ -7,6 +7,13 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **anfsd calls no `anfs bug`** (anfs-tu6kr): the command is gone from the kernel, and its calls
+  with it. A post-merge failure is `tests.failed` only (no report filed or noted, no
+  `reports.json`; its data loses `report` and `noted`); landing closes no report (an approval
+  has no `report`, `close` or `closed`); already-fixed and not-a-bug go to the inbox with the
+  agent's reason (no `outcome: closed`; `run.resolved` loses `report`). A dispatched run's footer
+  no longer names `anfs bug close`.
+
 - **The report sink is gone, with `anfs bug`** (anfs-tu6kr): the consumer `anfsd-sink-report`
   and `internal/sink` are removed; nothing renders `report.*` events into a report file. Reports
   between spaces come back as `agm message` (anfs-iwpr3). An existing `anfsd-sink-report`

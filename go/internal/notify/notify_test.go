@@ -114,9 +114,9 @@ func publish(t *testing.T, ctx context.Context, b *bus.Bus, scope, typ, subject 
 	}
 }
 
-func merge(report string) map[string]string {
+func merge() map[string]string {
 	return map[string]string{"step": "merge", "to": "person", "policy": "person", "repos": "core,stack",
-		"commits": "core=3,stack=1", "report": report}
+		"commits": "core=3,stack=1"}
 }
 
 func start(t *testing.T, ctx context.Context, b *bus.Bus, s *Sink) {
@@ -170,15 +170,15 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 		t.Errorf("config %+v", ci.Config)
 	}
 
-	publish(t, ctx, b, devID, "approval.requested", "a-1", merge("r-20261024-2"))
+	publish(t, ctx, b, devID, "approval.requested", "a-1", merge())
 	publish(t, ctx, b, devID, "approval.requested", "a-2", map[string]string{"step": "install", "to": "person", "packages": "core/pcm,core/anfs"})
 	// auto: requested, then given at once
 	publish(t, ctx, b, devID, "approval.requested", "a-3", map[string]string{"step": "install", "to": "person", "policy": "auto"})
 	publish(t, ctx, b, devID, "approval.given", "a-3", map[string]string{"step": "install", "via": "auto"})
 	publish(t, ctx, b, devID, "approval.requested", "a-4", map[string]string{"step": "merge", "to": "anfs-dev/reviewer"})
 	publish(t, ctx, b, devID, "run.rejected", "r-1", nil) // anfs-dev's rules do not name it
-	publish(t, ctx, b, quietID, "approval.requested", "a-5", merge("r-1"))
-	publish(t, ctx, b, "lgat234567", "approval.requested", "a-6", merge("r-20261024-7"))
+	publish(t, ctx, b, quietID, "approval.requested", "a-5", merge())
+	publish(t, ctx, b, "lgat234567", "approval.requested", "a-6", merge())
 	publish(t, ctx, b, "lgat234567", "run.rejected", "r-9", nil)
 	publish(t, ctx, b, "lgat234567", "approval.refused", "a-6", nil)
 
@@ -207,7 +207,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	}
 	l := g.all()
 	if strings.Count(l, "notify: terminal-notifier (anfs notify)") != 1 || !strings.Contains(l, "notify: sent via terminal-notifier: anfs-dev: 2 approvals waiting") ||
-		!strings.Contains(l, "notify: dropped lgat: merge core +3, stack +1 (r-20261024-7) (approval.refused within the window)") {
+		!strings.Contains(l, "notify: dropped lgat: merge core +3, stack +1 (approval.refused within the window)") {
 		t.Errorf("log:\n%s", l)
 	}
 }
@@ -226,7 +226,7 @@ func TestNoneByDefault(t *testing.T) {
 	if strings.Join(ci.Config.FilterSubjects, " ") != TestSubject {
 		t.Errorf("filters %q", ci.Config.FilterSubjects)
 	}
-	publish(t, ctx, b, devID, "approval.requested", "a-1", merge("r-1"))
+	publish(t, ctx, b, devID, "approval.requested", "a-1", merge())
 	time.Sleep(400 * time.Millisecond)
 	if n := notes(f); len(n) != 0 {
 		t.Errorf("%q", n)
@@ -240,10 +240,10 @@ func TestOneAMinute(t *testing.T) {
 	b, ctx := setup(t)
 	s := &Sink{Anfs: f.Anfs, Window: 200 * time.Millisecond, Every: 2 * time.Second}
 	start(t, ctx, b, s)
-	publish(t, ctx, b, devID, "approval.requested", "a-1", merge("r-20261024-2"))
+	publish(t, ctx, b, devID, "approval.requested", "a-1", merge())
 	waitFor(t, "the first", func() bool { return len(notes(f)) == 1 })
 	first := time.Now()
-	publish(t, ctx, b, devID, "approval.requested", "a-2", merge(""))
+	publish(t, ctx, b, devID, "approval.requested", "a-2", merge())
 	time.Sleep(500 * time.Millisecond)
 	publish(t, ctx, b, devID, "approval.requested", "a-3", map[string]string{"step": "push", "to": "person", "remote": "core=origin main"})
 	waitFor(t, "the second", func() bool { return len(notes(f)) == 2 })
@@ -251,7 +251,7 @@ func TestOneAMinute(t *testing.T) {
 		t.Errorf("the second after %s, want the minute (2 s)", d)
 	}
 	n := notes(f)
-	if tm(n[0]) != "anfs-dev: merge core +3, stack +1 (r-20261024-2)|anfs inbox" || tm(n[1]) != "anfs-dev: 2 approvals waiting|anfs inbox" {
+	if tm(n[0]) != "anfs-dev: merge core +3, stack +1|anfs inbox" || tm(n[1]) != "anfs-dev: 2 approvals waiting|anfs inbox" {
 		t.Errorf("%q", n)
 	}
 	settled(t, ctx, b)
@@ -275,12 +275,12 @@ func TestTheHubTellsOfItsLeaves(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pub("lgat234567", "sapphire", "approval.requested", "a-1", merge("r-20261024-7"))
+	pub("lgat234567", "sapphire", "approval.requested", "a-1", merge())
 	waitFor(t, "the leaf's", func() bool { return len(notes(f)) == 1 })
 	pub("lgat234567", "mbp2", "run.rejected", "r-2", nil)
 	waitFor(t, "the hub's own", func() bool { return len(notes(f)) == 2 })
 	n := notes(f)
-	if tm(n[0]) != "lgat: merge core +3, stack +1 (r-20261024-7) on sapphire|anfs inbox" || tm(n[1]) != "lgat: run.rejected r-2|anfs event ls" {
+	if tm(n[0]) != "lgat: merge core +3, stack +1 on sapphire|anfs inbox" || tm(n[1]) != "lgat: run.rejected r-2|anfs event ls" {
 		t.Fatalf("%q", n)
 	}
 	settled(t, ctx, b)
@@ -426,7 +426,7 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 	}
 }
 
-// run.resolved (agents/04 outcomes): what came of the report; one that waits in the inbox says
+// run.resolved (agents/04 outcomes): what came of the run; one that waits in the inbox says
 // anfs inbox, the others anfs event ls; another type names its subject and data.title
 func TestResolvedText(t *testing.T) {
 	ev := func(d map[string]string) cloudevent.Event {
@@ -436,9 +436,8 @@ func TestResolvedText(t *testing.T) {
 		d         map[string]string
 		what, msg string
 	}{
-		{map[string]string{"outcome": "closed", "verdict": "not-a-bug", "report": "r-1"}, "r-1 closed (not-a-bug)", "anfs event ls"},
-		{map[string]string{"outcome": "redispatched", "verdict": "fixed", "report": "r-1"}, "r-1 redispatched (verify failed)", "anfs event ls"},
-		{map[string]string{"outcome": "inbox", "verdict": "fixed", "report": "r-1", "detail": "verify failed again: exit 3"}, "r-1 waits on you (verify failed)", "anfs inbox"},
+		{map[string]string{"outcome": "redispatched", "verdict": "fixed"}, "run 0190-run redispatched (verify failed)", "anfs event ls"},
+		{map[string]string{"outcome": "inbox", "verdict": "fixed", "detail": "verify failed again: exit 3"}, "run 0190-run waits on you (verify failed)", "anfs inbox"},
 		{map[string]string{"outcome": "inbox", "verdict": "needs-decision"}, "run 0190-run waits on you (needs-decision)", "anfs inbox"},
 	} {
 		e := ev(c.d)

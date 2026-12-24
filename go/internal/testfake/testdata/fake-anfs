@@ -1,9 +1,6 @@
 #!/bin/sh
-# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs bug close (failing while $FAKE_CTL/close-fail exists); anfs bug new (the body on
-# stdin kept in $FAKE_LOG/report-new.<n>, the id r-20261024-<n> printed as --json does), note (the
-# body in $FAKE_LOG/report-note.<n>) and status (open, or what $FAKE_CTL/status-<id> says, as
-# --json does); anfs notify (below); anfs __rpctable (a small method table: the denials). Every
-# other call is a line in $FAKE_LOG/anfs.log.
+# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs notify (below); anfs
+# __rpctable (a small method table: the denials). Every other call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
 export FAKE_LOG FAKE_CTL FAKE_WORK
@@ -14,8 +11,8 @@ if [ "$1" = __rpctable ]; then
 {"discover":{"info":{"version":"0.0.0-fake"},"methods":[
  {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
  {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
- {"name":"anfs.bug.close","x-anfs-tool":"anfs","x-anfs-command":"bug close","x-anfs-grant":"write","params":[]},
- {"name":"anfs.bug.show","x-anfs-tool":"anfs","x-anfs-command":"bug show","x-anfs-grant":"read","params":[]},
+ {"name":"anfs.source.add","x-anfs-tool":"anfs","x-anfs-command":"source add","x-anfs-grant":"write","params":[]},
+ {"name":"anfs.source.ls","x-anfs-tool":"anfs","x-anfs-command":"source ls","x-anfs-grant":"read","params":[]},
  {"name":"agm.work.run","x-anfs-tool":"agm","x-anfs-command":"work run","x-anfs-grant":"write","params":[]},
  {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]}]},
  "bins":{},"aliases":{"package":"ppm"},"watch":[]}
@@ -25,22 +22,6 @@ fi
 printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
 env > "$FAKE_LOG/anfs.env"
 case "$1 $2" in
-  "bug close")
-    [ ! -f "$FAKE_CTL/close-fail" ] || { echo "anfs bug: close failed (as told)" >&2; exit 1; }
-    echo "$3: fixed" ;;
-  "bug new")
-    n=$(( $(ls "$FAKE_LOG" | grep -c '^report-new\.') + 1 ))
-    cat > "$FAKE_LOG/report-new.$n"
-    printf '{"id":"r-20261024-%s","to":"file","created":true}\n' "$n" ;;
-  "bug note")
-    n=$(( $(ls "$FAKE_LOG" | grep -c '^report-note\.') + 1 ))
-    cat > "$FAKE_LOG/report-note.$n"
-    echo "$3: noted" ;;
-  "bug status")
-    st=open
-    [ ! -f "$FAKE_CTL/status-$3" ] || st=$(cat "$FAKE_CTL/status-$3")
-    printf '{"id":"%s","status":"%s"}\n' "$3" "$st"
-    [ "$st" = available ] || exit 1 ;;
   notify*)
     # anfs notify [flags] <title> <message>: the call in a new $FAKE_LOG/notify.* (its name, then
     # its argv, NUL-separated, as fake-notify's); prints $FAKE_CTL/notify-out and exits with

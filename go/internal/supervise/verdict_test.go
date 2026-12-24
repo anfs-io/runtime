@@ -22,15 +22,4 @@ func TestParseVerdict(t *testing.T) {
 			t.Errorf("%q: %q %q", c.text, v, why)
 		}
 	}
-	for reason, want := range map[string]string{
-		"core 3f2a9c1 fixed it":              "3f2a9c1",
-		"fixed in 3F2A9C1E0B":                "3f2a9c1e0b",
-		"issue 1234567 is old, see deadbee0": "deadbee0",
-		"as designed":                        "",
-		"since 2026-10-24 (1234567890)":      "",
-	} {
-		if got := CommitOf(reason); got != want {
-			t.Errorf("%q: %q", reason, got)
-		}
-	}
 }

@@ -11,16 +11,16 @@ import (
 
 // Outcomes (agents/04 outcomes, dev-speed decision 5): the inbox gets only what needs the
 // person; everything else resolves itself and leaves a notice, run.resolved (data outcome:
-// redispatched, closed or inbox; verdict, reason, report, next), which the coordinator wakes on
-// and the notify sink pops. For a run of a rule with land: whose harness exited 0:
+// redispatched or inbox; verdict, reason, next), which the coordinator wakes on and the notify
+// sink pops. For a run of a rule with land: whose harness exited 0:
 //
 //	fixed (commits)        verify:, then the approvals (as before)
 //	verify: failed         the first time: redispatched once by anfsd itself, the failing output's
 //	                       tail in the new run's prompt (the job and its commits reused); again
-//	                       (the report had its automatic one): the inbox
-//	already-fixed          anfs bug close <id> --reason (with --commit when the reason names
-//	not-a-bug              one in a source of the job); a close that fails: the inbox
-//	needs-decision         the inbox, with the agent's reason
+//	                       (the rule had its automatic one for the event): the inbox
+//	already-fixed          the inbox, with the agent's reason
+//	not-a-bug
+//	needs-decision
 //
 // With commits and a verdict other than fixed, or fixed with none, the run's word and its work
 // disagree: the inbox. No verdict line: fixed with commits, needs-decision without.
@@ -50,28 +50,15 @@ func verdictOf(r *Record, any bool) {
 }
 
 // resolve: a landing run's harness ended with no commits, or with a verdict that is not fixed;
-// the run ends completed, its outcome closed or inbox
+// the run ends completed, its outcome inbox
 func (s *Supervisor) resolve(r *Record, exit *int, any bool) {
 	switch {
 	case any && r.Verdict != VerdictFixed:
 		s.toInbox(r, exit, r.Verdict+" with commits on the job: "+r.VerdictReason)
 	case !any && r.Verdict == VerdictFixed:
 		s.toInbox(r, exit, "fixed with no commits: "+r.VerdictReason)
-	case r.Verdict == VerdictAlreadyFixed || r.Verdict == VerdictNotABug:
-		if !strings.HasPrefix(r.EventType, "report.") || r.Subject == "" {
-			s.toInbox(r, exit, r.Verdict+", and no report to close: "+r.VerdictReason)
-			return
-		}
-		closed, err := s.Lander.CloseReport(r, r.Verdict+": "+r.VerdictReason, CommitOf(r.VerdictReason))
-		if err != nil {
-			s.toInbox(r, exit, r.Verdict+", but closing "+r.Subject+" failed: "+err.Error())
-			return
-		}
-		r.Outcome, r.OutcomeDetail = OutcomeClosed, closed
-		s.end(r, Completed, "", "", exit, "")
-		s.resolved(r)
 	default:
-		s.toInbox(r, exit, VerdictNeedsDecision+": "+r.VerdictReason)
+		s.toInbox(r, exit, r.Verdict+": "+r.VerdictReason)
 	}
 }
 
@@ -81,7 +68,7 @@ func (s *Supervisor) toInbox(r *Record, exit *int, why string) {
 	s.resolved(r)
 }
 
-// verifyFailed: run.failed reason=verify, then the report's one automatic redispatch, else the
+// verifyFailed: run.failed reason=verify, then the rule's one automatic redispatch, else the
 // inbox. interrupted (anfsd stopped while it ran) goes to the inbox at once.
 func (s *Supervisor) verifyFailed(r *Record, exit *int, detail string, interrupted bool) {
 	s.end(r, Failed, "verify", detail, exit, "")
@@ -151,8 +138,8 @@ func tailLines(path string, n int) []string {
 	return lines
 }
 
-// resolved emits the notice: run.resolved, data outcome, the verdict and reason, the report, the
-// next run, the detail
+// resolved emits the notice: run.resolved, data outcome, the verdict and reason, the next run,
+// the detail
 func (s *Supervisor) resolved(r *Record) {
 	data := map[string]string{"rule": r.Rule, "outcome": r.Outcome, "detail": harness.Cut(r.OutcomeDetail, 500)}
 	if r.Job != "" {
@@ -163,9 +150,6 @@ func (s *Supervisor) resolved(r *Record) {
 	}
 	if r.VerdictReason != "" {
 		data["reason"] = harness.Cut(r.VerdictReason, 300)
-	}
-	if strings.HasPrefix(r.EventType, "report.") && r.Subject != "" {
-		data["report"] = r.Subject
 	}
 	if r.Next != "" {
 		data["next"] = r.Next

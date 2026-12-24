@@ -21,7 +21,7 @@ import (
 
 // Landing end to end in one process: a supervisor running the fake harness in jobs whose repos
 // are worktrees of real git repositories in a temp dir (the origins, as a source's live clone),
-// the lander performing with a fake ppm and a fake anfs (report close). No real harness, ppm or
+// the lander performing with a fake ppm. No real harness, ppm or
 // remote; no test touches this machine's sources.
 
 const sid = "abcde23456"
@@ -264,7 +264,7 @@ var verifyOK = []string{"sh", "-c", "echo verified; exit 0"}
 
 // A run with commits: verify, the merge requested (auth-required); given: the exact head
 // fast-forwarded, source.updated; the install of the changed installed packages only requested,
-// given: ppm install, then the report closed; completed with landed merge,install.
+// given: ppm install; completed with landed merge,install. anfs is never called.
 func TestMergeThenInstall(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel", "pcm", "anfs")
@@ -276,14 +276,14 @@ func TestMergeThenInstall(t *testing.T) {
 	head := gitIn(t, kernel, "rev-parse", "refs/heads/fix-r-1")
 	base := gitIn(t, kernel, "rev-parse", "main")
 	if m.State != Requested || m.Policy != "person" || len(m.Repos) != 1 || m.Repos[0].Head != head || m.Repos[0].Base != base ||
-		m.Repos[0].Commits != 2 || m.Repos[0].Files != 2 || m.Repos[0].Source != "anfs/kernel" || m.Report != "r-1" || m.Trigger == "" {
+		m.Repos[0].Commits != 2 || m.Repos[0].Files != 2 || m.Repos[0].Source != "anfs/kernel" || m.Trigger == "" {
 		t.Fatalf("%+v", m)
 	}
 	if got := strings.Join(m.Commands[0], " "); got != "git -C "+kernel+" merge --ff-only "+head {
 		t.Errorf("commands %q", got)
 	}
-	if m.Close != nil || strings.Join(m.Then, "|") != "install: ppm install anfs/pcm -y|install: then anfs bug close r-1 --commit "+head+" --source anfs/kernel" {
-		t.Errorf("close %v then %q", m.Close, m.Then)
+	if strings.Join(m.Then, "|") != "install: ppm install anfs/pcm -y" {
+		t.Errorf("then %q", m.Then)
 	}
 	for _, f := range []string{"commits.txt", "diffstat.txt", "verify.log"} {
 		b, err := os.ReadFile(filepath.Join(r.l.Store.ApprovalDir(m.ID), f))
@@ -303,19 +303,16 @@ func TestMergeThenInstall(t *testing.T) {
 		t.Fatal("not merged")
 	}
 	i := r.approval(rc.ID, "install")
-	if strings.Join(i.Packages, ",") != "anfs/pcm" || len(i.Commands) != 1 || strings.Join(i.Close, " ") != "anfs bug close r-1 --commit "+head+" --source anfs/kernel" {
+	if strings.Join(i.Packages, ",") != "anfs/pcm" || len(i.Commands) != 1 {
 		t.Errorf("install %+v", i)
-	}
-	if calls := r.f.Calls("anfs"); strings.Contains(strings.Join(calls, "\n"), "bug close") {
-		t.Errorf("closed after the merge: %v", calls)
 	}
 	if mm := r.settled(m.ID); mm.NextID != i.ID || mm.Settled == "" || mm.Repos[0].Result != base[:7]+".."+head[:7] {
 		t.Errorf("the merge's outcome: next %q settled %q %+v", mm.NextID, mm.Settled, mm.Repos)
 	}
 	r.answer(i, "approve", false)
 	done := r.waitRun(rc.ID, supervise.Completed, "")
-	if ii := r.settled(i.ID); ii.Closed != "closed r-1" || ii.Settled == "" || ii.NextID != "" {
-		t.Errorf("the install's outcome: closed %q settled %q next %q", ii.Closed, ii.Settled, ii.NextID)
+	if ii := r.settled(i.ID); ii.Settled == "" || ii.NextID != "" {
+		t.Errorf("the install's outcome: settled %q next %q", ii.Settled, ii.NextID)
 	}
 	if strings.Join(done.Landed, ",") != "merge,install" || len(done.Approvals) != 2 {
 		t.Errorf("%+v", done)
@@ -323,7 +320,7 @@ func TestMergeThenInstall(t *testing.T) {
 	if calls := installCalls(r.f.Calls("ppm")); strings.Join(calls, "|") != "install anfs/pcm -y actor=anfsd" {
 		t.Errorf("ppm %v", calls)
 	}
-	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
+	if calls := r.f.Calls("anfs"); len(calls) != 0 {
 		t.Errorf("anfs %v", calls)
 	}
 	ev := r.evs("step", "via", "actor", "policy", "landed", "scope", "result")
@@ -336,11 +333,11 @@ func TestMergeThenInstall(t *testing.T) {
 		"source.updated actor=anfsd scope=machine",
 		"approval.done actor=anfsd result=kernel="+base[:7]+".."+head[:7]+" scope="+sid+" step=merge",
 		"approval.requested actor=anfsd policy=person scope="+sid+" step=install",
-		"approval.done actor=anfsd result=installed anfs/pcm; closed r-1 scope="+sid+" step=install",
+		"approval.done actor=anfsd result=installed anfs/pcm scope="+sid+" step=install",
 		"run.completed actor=anfsd landed=merge,install scope="+sid,
 	)
-	merge := r.evs("heads", "bases", "commits", "files", "report", "trigger")
-	has(t, merge, "approval.requested bases=kernel="+base+" commits=kernel=2 files=kernel=2 heads=kernel="+head+" report=r-1 trigger=01a169de-e9bb-7000-8000-000000000001")
+	merge := r.evs("heads", "bases", "commits", "files", "trigger")
+	has(t, merge, "approval.requested bases=kernel="+base+" commits=kernel=2 files=kernel=2 heads=kernel="+head+" trigger=01a169de-e9bb-7000-8000-000000000001")
 }
 
 // installCalls: the fake ppm's installs, not its git diff (what installs asks)
@@ -414,28 +411,24 @@ func TestInstallsAskTheTools(t *testing.T) {
 }
 
 // auto: requested, given by anfsd (via auto), done, no wait; install skipped (no installed
-// package changed): the report closes after the merge
+// package changed)
 func TestAutoAndSkippedInstall(t *testing.T) {
 	r := newRig(t)
-	kernel := r.origin("kernel", "pcm")
+	r.origin("kernel", "pcm")
 	r.policy("merge=auto,install=auto,push=person")
 	r.script(change("kernel", "README.md"))
 	r.start()
 	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	done := r.waitRun(rc.ID, supervise.Completed, "")
-	head := gitIn(t, kernel, "rev-parse", "main")
 	if strings.Join(done.Landed, ",") != "merge" || strings.Join(done.Skipped, ",") != "install" {
 		t.Errorf("%+v", done)
 	}
 	ev := r.evs("step", "via", "actor", "landed", "skipped")
 	has(t, ev, "approval.given actor=anfsd step=merge via=auto", "run.completed actor=anfsd landed=merge skipped=install")
-	if m := r.settled(r.approval(rc.ID, "merge").ID); strings.Join(m.Skipped, "|") != "install: skipped (the merge changes no installed package)" || m.Settled == "" || m.Closed != "closed r-1" {
-		t.Errorf("skipped %q settled %q closed %q", m.Skipped, m.Settled, m.Closed)
+	if m := r.settled(r.approval(rc.ID, "merge").ID); strings.Join(m.Skipped, "|") != "install: skipped (the merge changes no installed package)" || m.Settled == "" {
+		t.Errorf("skipped %q settled %q", m.Skipped, m.Settled)
 	}
 	hasNo(t, ev, "run.auth-required")
-	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
-		t.Errorf("not closed after the merge: %v", calls)
-	}
 	if calls := installCalls(r.f.Calls("ppm")); len(calls) != 0 {
 		t.Errorf("ppm installed: %v", calls)
 	}
@@ -618,8 +611,7 @@ func TestOriginNotReady(t *testing.T) {
 	}
 }
 
-// push: under push: person only at a terminal; to the origin's remote, main:main; the report
-// closed after the merge (no install in land:), never after the push
+// push: under push: person only at a terminal; to the origin's remote, main:main
 func TestPush(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel")
@@ -637,10 +629,6 @@ func TestPush(t *testing.T) {
 	if !p.Terminal || p.Repos[0].Head != head || p.Repos[0].Remote != "origin main" || strings.Join(p.Commands[0], " ") != "git -C "+kernel+" push origin main:main" {
 		t.Fatalf("%+v", p)
 	}
-	closes := func() int { return strings.Count(strings.Join(r.f.Calls("anfs"), "\n"), "bug close") }
-	if closes() != 1 {
-		t.Errorf("closes after the merge: %d", closes())
-	}
 	// not at a terminal: refused, kept beside the record, still waiting
 	r.answer(p, "approve", false)
 	time.Sleep(300 * time.Millisecond)
@@ -654,9 +642,6 @@ func TestPush(t *testing.T) {
 	r.waitRun(rc.ID, supervise.Completed, "")
 	if gitIn(t, bare, "rev-parse", "main") != head {
 		t.Error("not pushed")
-	}
-	if closes() != 1 {
-		t.Errorf("closed after the push: %d", closes())
 	}
 	has(t, r.evs("step", "remote", "result"), "approval.requested remote=kernel=origin main step=push", "approval.done result=pushed kernel="+head[:7]+" step=push")
 }

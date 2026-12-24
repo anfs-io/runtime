@@ -180,7 +180,7 @@ func joinRepos(rs []Repo, f func(Repo) string) string {
 }
 
 func requestData(a *Approval) map[string]string {
-	d := map[string]string{"to": a.To, "policy": a.Policy, "trigger": a.Trigger, "report": a.Report}
+	d := map[string]string{"to": a.To, "policy": a.Policy, "trigger": a.Trigger}
 	names := make([]string, 0, len(a.Repos))
 	for _, r := range a.Repos {
 		names = append(names, r.Name)
@@ -288,9 +288,6 @@ func (l *Lander) Hand(r *supervise.Record) error {
 func fromRun(r *supervise.Record, step string) *Approval {
 	a := &Approval{ID: newID(), Step: step, Space: r.Space, SpaceID: r.SpaceID, Run: r.ID, Rule: r.Rule, Job: r.Job,
 		JobDir: r.Cwd, Trigger: r.Event, TriggerType: r.EventType}
-	if strings.HasPrefix(r.EventType, "report.") {
-		a.Report = r.Subject
-	}
 	return a
 }
 
@@ -320,10 +317,6 @@ func (l *Lander) newMerge(r *supervise.Record) (*Approval, error) {
 	a.Next = append([]string(nil), r.Land[1:]...)
 	pkgs, byHand := l.installs(a.Repos)
 	a.ByHand = byHand
-	installs := containsStep(a.Next, space.StepInstall) && len(pkgs) > 0
-	if a.Report != "" && !installs {
-		a.Close, a.ByHand = l.closeCmd(a, a.ByHand)
-	}
 	for _, s := range a.Next {
 		switch s {
 		case space.StepInstall:
@@ -333,11 +326,6 @@ func (l *Lander) newMerge(r *supervise.Record) (*Approval, error) {
 			}
 			for _, p := range pkgs {
 				a.Then = append(a.Then, "install: ppm install "+p+" -y")
-			}
-			if a.Report != "" {
-				if c, _ := l.closeCmd(a, nil); c != nil {
-					a.Then = append(a.Then, "install: then "+strings.Join(c, " "))
-				}
 			}
 		case space.StepPush:
 			for _, rp := range a.Repos {
@@ -404,58 +392,6 @@ func containsStep(l []string, s string) bool {
 	return false
 }
 
-// closeCmd: anfs bug close for the run's report, with the first merged source's head
-func (l *Lander) closeCmd(a *Approval, byHand []string) ([]string, []string) {
-	for _, r := range a.Repos {
-		if r.Source != "" {
-			return []string{"anfs", "bug", "close", a.Report, "--commit", r.Head, "--source", r.Source}, byHand
-		}
-	}
-	return nil, append(byHand, "anfs bug close "+a.Report+" --commit <sha> --source <source>: no merged repo is a source")
-}
-
-// CloseReport closes a run's report for its verdict (supervise's outcomes: already-fixed,
-// not-a-bug): anfs bug close <id> --reason R as anfsd, with --commit and --source when the
-// reason names a commit on the main of a source among the job's repos (a commit named that is
-// not: an error, the person's). What it did, or why not.
-func (l *Lander) CloseReport(r *supervise.Record, reason, commit string) (string, error) {
-	argv := []string{"anfs", "bug", "close", r.Subject, "--reason", reason}
-	said := "closed " + r.Subject
-	if commit != "" {
-		src, full, err := l.commitSource(r, commit)
-		if err != nil {
-			return "", err
-		}
-		argv = append(argv, "--commit", full, "--source", src)
-		said += " (" + src + " " + short(full) + ")"
-	}
-	if _, err := l.out(l.stepTimeout(), "", argv...); err != nil {
-		return "", err
-	}
-	l.logf("run %s (%s): %s", r.ID, r.Rule, said)
-	return said, nil
-}
-
-// commitSource: the source among the job's repos whose main has the commit, and its full sha
-func (l *Lander) commitSource(r *supervise.Record, commit string) (string, string, error) {
-	repos, err := readJob(r.Cwd)
-	if err != nil {
-		return "", "", fmt.Errorf("commit %s: %v", commit, err)
-	}
-	for _, name := range r.Repos {
-		jr, ok := repos[name]
-		src := space.SourceID(l.Sources, jr.Origin)
-		if !ok || src == "" {
-			continue
-		}
-		full := l.rev(jr.Origin, commit)
-		if full != "" && l.isAncestor(jr.Origin, full, "refs/heads/"+jr.Main) {
-			return src, full, nil
-		}
-	}
-	return "", "", fmt.Errorf("commit %s is not on the main of a source of the job (%s)", commit, strings.Join(r.Repos, ", "))
-}
-
 // next requests the run's next step after a (or completes the run); l.mu held
 func (l *Lander) next(a *Approval) {
 	if a.Run == "" || l.Runs == nil {
@@ -466,7 +402,7 @@ func (l *Lander) next(a *Approval) {
 		step := steps[0]
 		steps = steps[1:]
 		b := &Approval{ID: newID(), Step: step, Space: a.Space, SpaceID: a.SpaceID, Run: a.Run, Rule: a.Rule, Job: a.Job,
-			JobDir: a.JobDir, Trigger: a.Trigger, TriggerType: a.TriggerType, Report: a.Report, Next: steps}
+			JobDir: a.JobDir, Trigger: a.Trigger, TriggerType: a.TriggerType, Next: steps}
 		accepted := l.Accepted(a.SpaceID)
 		b.Policy = accepted[step]
 		switch step {
@@ -481,9 +417,6 @@ func (l *Lander) next(a *Approval) {
 			}
 			for _, p := range b.Packages {
 				b.Commands = append(b.Commands, []string{"ppm", "install", p, "-y"})
-			}
-			if b.Report != "" {
-				b.Close, b.ByHand = l.closeCmd(b, b.ByHand)
 			}
 		case space.StepPush:
 			for _, r := range a.Repos {

@@ -83,9 +83,6 @@ func outcome(store land.Store, runs supervise.Store, a *land.Approval) (lines []
 		switch a.State {
 		case land.Done:
 			lines = append(lines, doneLines(a)...)
-			if a.Closed != "" {
-				lines = append(lines, a.Closed)
-			}
 			for _, h := range a.ByHand {
 				lines = append(lines, "by hand: "+h)
 			}

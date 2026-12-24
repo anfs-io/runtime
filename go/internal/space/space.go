@@ -876,11 +876,11 @@ func durationOr(v string, def time.Duration) (time.Duration, error) {
 }
 
 // parseOn reads a rule's on: (key is rules: or dispatch:): a map, or (rules:) a bare type, on:
-// report.created for on: {type: report.created}. The type is a glob on the short type; a rule that
+// source.updated for on: {type: source.updated}. The type is a glob on the short type; a rule that
 // wakes a role (wake) matches none of anfsd's own run.* (a run would start runs).
 func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
 	if n.Kind == 0 {
-		return On{}, errors.New("on: is required (on: {type: report.created})")
+		return On{}, errors.New("on: is required (on: {type: source.updated})")
 	}
 	var on struct {
 		Type    string            `yaml:"type"`
@@ -893,11 +893,11 @@ func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
 	} else if err := strictDecode(n, &on); err != nil {
 		return On{}, fmt.Errorf("on: %v", err)
 	}
-	// the short type (anfs-io/events SPEC.md §2): io.anfs.report.* and anfs.report.* are
-	// report.*, io.cnfs.x.* is cnfs.x.*
+	// the short type (anfs-io/events SPEC.md §2): io.anfs.source.* and anfs.source.* are
+	// source.*, io.cnfs.x.* is cnfs.x.*
 	on.Type = cloudevent.NormalShort(on.Type)
 	if on.Type == "" {
-		return On{}, errors.New("on.type: is required (a glob on the short type: report.created, report.*)")
+		return On{}, errors.New("on.type: is required (a glob on the short type: source.updated, source.*)")
 	}
 	for _, g := range append([]string{on.Type, on.Subject}, mapValues(on.Data)...) {
 		if _, err := path.Match(g, ""); err != nil {

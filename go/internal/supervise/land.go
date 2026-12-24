@@ -25,12 +25,9 @@ import (
 // harness has ended and the run is not, its record says working with a step, or auth-required;
 // such a record is never adopted as a process.
 
-// Lander is what takes a run over after its verify: passed (internal/land), and closes a run's
-// report for its verdict (already-fixed, not-a-bug: the reason, and the commit when it names one
-// in a source of the job): what it did, or why not.
+// Lander is what takes a run over after its verify: passed (internal/land).
 type Lander interface {
 	Hand(r *Record) error
-	CloseReport(r *Record, reason, commit string) (string, error)
 }
 
 // complete: a run whose harness exited 0. Without land: (or no lander) it is completed as in
