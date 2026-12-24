@@ -161,24 +161,27 @@ tightened needs no consent); a loosening keeps the old policy in force and reque
 approval, once per distinct content. A policy change, and a push under `push: person`, is answered
 only at a terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
 `space.yml` is the person's anyway (the approval names the keys that change, a block's by its key:
-`anfsd.approvals`, `agm.coordinator`). **An answer arrives only through the inbox path**: `anfsd
-inbox answer` (the kernel's `agm message answer`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
-the run's process group or session, a process below it), asks at the terminal for what needs one,
-writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
-`approval.given`/`.refused` with that actor, and acts. An `approval.*` line in any spool is a
-record, never an answer. With `--wait SECONDS` (the kernel's `agm message answer` passes 60)
-`anfsd inbox answer` then reads the record until anfsd **settled** it and prints what happened per
-step (`merged kernel f98e452..6d5753b (fast-forward)`, `installed anfs/pcm`, `closed r-…`, the
-failure and its `step.log`), what is left by hand, and what follows (the next approval and its id,
-or the run's end); exit 1 when a step failed or expired. The record carries this for it:
-`closed` (the report close's outcome), `next_id` (the approval requested after it), `skipped`
-(the run's steps skipped after it) and `settled` (written last, once the step is performed and the
-next step requested or the run ended). `anfsd inbox ask merge|install|push --job J [--space
-ID --space-path P]` records a request for a job worked in by hand (the person's), in the space it
-was asked from (the kernel passes the space at `.`; its coordinator hears the outcome), else the machine
-scope. Unhandled dispatch work (a run rejected for
-stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed through the same path
-(`inbox.dismissed`; a held run is canceled), or redispatched (`agm redispatch`; a run
+`anfsd.approvals`, `agm.coordinator`). **An answer arrives on the bus** (anfs-1e99h): the kernel's `agm message answer`
+(the ui through its grant) refuses inside a run, asks at the terminal for what needs one, and
+writes `message.answered` (data `kind` approval or unhandled, `verb`, `via`, `reason`,
+`through`, `terminal`); anfsd's durable consumer `anfsd-inbox` takes only a line of this host's
+that no run wrote (no `actorrun`) and whose actor is no claim (no `actorclaimed`), never
+anfsd's; it checks the answer, emits `approval.given`/`.refused` with that actor, and acts. One
+written while anfsd is down is acted on at its start. An `approval.*` line in any spool is a
+record, never an answer. When anfsd **settles** an approval it keeps what the answer led to in
+the record (`outcome`: `lines`, `failed`): per step (`merged kernel f98e452..6d5753b
+(fast-forward)`, `installed anfs/pcm`, `closed r-…`, the failure and its `step.log`), what is
+left by hand, and what follows (the next approval and its id, or the run's end); `agm message
+answer --wait` prints it. The record carries also `closed` (the report close's outcome),
+`next_id` (the approval requested after it), `skipped` (the run's steps skipped after it) and
+`settled` (written last, once the step is performed and the next step requested or the run
+ended). `agm message send --to person --ask merge|install|push --job J` writes `message.sent`
+(data `kind` approval, `step`, `job`, `repos`; subject the approval's id, agm's), which anfsd
+records as a request for a job worked in by hand (the person's), in the space it was asked from
+(the event's scope; its coordinator hears the outcome); one it cannot record is
+`approval.failed` (`reason` invalid). Unhandled dispatch work (a run rejected for
+stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed the same way
+(`inbox.dismissed`, `dismissed.json` in its record; a held run is canceled), or redispatched (`agm redispatch`; a run
 held for the rate is released from that hold).
 
 **The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
@@ -254,7 +257,7 @@ never for a log. `anfsd hooks serve` runs the receiver alone, beside a running a
 ```
 anfsd run          ship, record, dispatch, supervise, land, notify, follow podman until SIGTERM (launchd or
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
-                   reload); SIGUSR1 reads the inbox's answers (agm message)
+                   reload); SIGUSR1 has the lander check what waits
 anfsd ship --once  ship what is pending, then exit
 anfsd rules [--json] [space.yml...]       the rules and their status (agm rules)
 anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --event FILE

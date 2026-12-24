@@ -7,6 +7,17 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The inbox is the bus's** (anfs-1e99h; the person: `anfsd inbox` goes, no compatibility):
+  `agm message answer` writes `message.answered` and `agm message send --ask` `message.sent`
+  (kind approval), consumed by anfsd's durable consumer `anfsd-inbox`
+  (`land.InboxConfig`, `Lander.HandleLine`): only this host's lines that no run wrote and whose
+  actor is no claim. `anfsd inbox` (answer, ask), `answer.json`, `dismiss.json`,
+  `land.WriteAnswer`, `ReadAnswer`, `AnswerFile`, `DismissFile` and `Answer.Pid` are gone;
+  `Lander.Answer`, `Lander.Dismiss` (`dismissed.json`, anfsd's), `RequestManual`'s id,
+  `Answer.Event`, and the record's `outcome` (`lines`, `failed`: what `agm message answer
+  --wait` prints, kept when anfsd settles it; `cmd/anfsd/outcome.go` is `land/report.go`). An
+  ask anfsd cannot record is `approval.failed` (reason `invalid`). SIGUSR1 only has the lander
+  check what waits.
 - **Handlers' declarations from the bus** (anfs-1e99h; anfs-l0jgc Q3): the clock's jobs
   (`meta.schedule`) are a key `handler.<org>.<name>` in an owner's KV bucket (ppm's, published
   at each install and remove), `{"package":"<org>/<name>","schedule":<meta.schedule>}`; anfsd

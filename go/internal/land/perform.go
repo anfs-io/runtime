@@ -69,7 +69,8 @@ func (l *Lander) finishDone(a *Approval, result string) {
 
 // settle: anfsd is done with what the answer to a led to (written last: agm message waits for it)
 func (l *Lander) settle(a *Approval) {
-	a.Settled = now()
+	lines, failed := outcome(l.Store, l.RunStore, a)
+	a.Settled, a.Outcome = now(), &Outcome{Lines: lines, Failed: failed}
 	l.Store.Save(a)
 }
 

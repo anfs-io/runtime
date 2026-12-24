@@ -9,13 +9,15 @@
 // verify.log, step.log, answer.json). The policy in force: ~/.local/state/anfsd/policy/<space
 // id>.json, the one the person last accepted (a space first seen gets all person).
 //
-// An answer arrives only through the inbox path: answer.json, made exclusively by anfsd inbox
-// answer (agm message answer, the ui through its grant) outside any run, read here when
-// anfsd is woken (SIGUSR1) and at start. anfsd never acts on an approval.* event it reads: such a
-// line is a record. Every approval.* event is written here, the answer's actor set from the
-// answer, never copied from a line someone else wrote. Under policy auto anfsd answers itself
-// (actor anfsd, via auto): the same path with another answerer. Nothing is polled: answers on a
-// signal, expiry when anfsd would perform, at each rule load and on each wake.
+// An answer arrives on the bus (anfs-1e99h): message.answered, which agm message answer writes
+// (the ui through its grant) outside any run, consumed by anfsd's durable consumer anfsd-inbox
+// (inbox.go): only a line of this host's, that no run wrote (no actorrun) and whose actor is
+// not claimed (no actorclaimed), never anfsd's. An ask (agm message send --ask) is message.sent
+// of kind approval, the same way. One sent while anfsd is down is acted on at its start. anfsd
+// never acts on an approval.* event it reads: such a line is a record. Every approval.* event is
+// written here, the answer's actor set from the answer. Under policy auto anfsd answers itself
+// (actor anfsd, via auto): the same path with another answerer. Nothing is polled: answers as
+// they arrive, expiry when anfsd would perform, at each rule load and on each wake.
 package land
 
 import (
@@ -41,7 +43,7 @@ import (
 const actorAnfsd = "anfsd"
 
 // Lander requests, answers (auto), performs and expires approvals. Fill the fields, then Start
-// (the daemon), or use RequestManual alone (anfsd inbox ask).
+// (the daemon), and give it the inbox's events (HandleLine).
 type Lander struct {
 	Store     Store
 	PolicyDir string
@@ -60,6 +62,8 @@ type Lander struct {
 	Summary *Summary
 	// Agm is the agm program (agm work path: a job a session worked in by hand); "" is agm on PATH
 	Agm string
+	// Host is this host's name: an answer or an ask written on another is not acted on
+	Host string
 
 	mu   sync.Mutex
 	wake chan struct{}
@@ -78,7 +82,7 @@ func (l *Lander) stepTimeout() time.Duration {
 	return 30 * time.Minute
 }
 
-// Start recovers what a stop interrupted, then acts on answers on each Wake until ctx is done.
+// Start recovers what a stop interrupted, then checks what waits on each Wake until ctx is done.
 func (l *Lander) Start(ctx context.Context) {
 	l.mu.Lock()
 	if l.wake == nil {
@@ -100,7 +104,7 @@ func (l *Lander) Start(ctx context.Context) {
 	}()
 }
 
-// Wake has the lander read answers and check what waits (SIGUSR1, a rule load).
+// Wake has the lander check what waits (SIGUSR1, a rule load).
 func (l *Lander) Wake() {
 	l.mu.Lock()
 	w := l.wake
@@ -451,7 +455,7 @@ func (l *Lander) next(a *Approval) {
 // commits; install: the installed packages the job's branches change since they were cut; push:
 // the origins' main as it is now. Its events are in the space the request was made from (sid and
 // spath, the requester's space: its coordinator hears the outcome), else this machine's ("").
-func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath string) (*Approval, error) {
+func (l *Lander) RequestManual(id, step, job string, names []string, by, sid, spath string) (*Approval, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	agm := l.Agm
@@ -473,7 +477,10 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		}
 		sort.Strings(names)
 	}
-	a := &Approval{ID: newID(), Step: step, Space: "machine", SpaceID: "machine", Job: job, JobDir: dir, RequestedBy: by,
+	if id == "" {
+		id = newID()
+	}
+	a := &Approval{ID: id, Step: step, Space: "machine", SpaceID: "machine", Job: job, JobDir: dir, RequestedBy: by,
 		Policy: space.PolicyPerson + " (a request: agm message send --ask)"}
 	if sid != "" && sid != "machine" {
 		a.SpaceID, a.Space = sid, spath
@@ -633,7 +640,7 @@ func (l *Lander) check(a *Approval) (string, string) {
 	return "", ""
 }
 
-// Process reads the answers waiting and checks what waits; then the dismissals. On every Wake.
+// Process checks what waits: a requested approval that no longer holds expires. On every Wake.
 func (l *Lander) Process() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -647,39 +654,46 @@ func (l *Lander) Process() {
 		}
 		if reason, detail := l.check(a); reason != "" {
 			l.expire(a, reason, detail)
-			continue
-		}
-		f := l.Store.AnswerFile(a.ID)
-		ans, err := ReadAnswer(f)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err == nil {
-			err = l.validAnswer(a, ans)
-		}
-		if err != nil {
-			// kept beside the record, never acted on
-			os.Rename(f, filepath.Join(l.Store.ApprovalDir(a.ID), fmt.Sprintf("answer.refused.%d.json", time.Now().UnixNano())))
-			l.logf("approval %s: an answer refused: %v", a.ID, err)
-			continue
-		}
-		if ans.Verb == "refuse" {
-			l.refuse(a, ans)
-		} else {
-			l.give(a, ans)
 		}
 	}
-	l.dismissals()
 	l.Summary.Poke()
 }
 
-// validAnswer: what the inbox path wrote, checked again here
+// Answer acts on an answer to the approval id (its full id): refused, with why, when it does
+// not wait or the answer is not one it takes; else given (the step performed) or refused.
+func (l *Lander) Answer(id string, ans *Answer) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	defer l.Summary.Poke()
+	a, err := l.Store.Load(id)
+	if err != nil {
+		return fmt.Errorf("no approval %s", id)
+	}
+	if a.State != Requested {
+		return fmt.Errorf("%s is %s, not waiting (answered already, or ended)", a.Last8(), a.State)
+	}
+	if reason, detail := l.check(a); reason != "" {
+		l.expire(a, reason, detail)
+		return fmt.Errorf("%s expired (%s) before its answer", a.Last8(), reason)
+	}
+	if err := l.validAnswer(a, ans); err != nil {
+		return err
+	}
+	if ans.Verb == "refuse" {
+		l.refuse(a, ans)
+	} else {
+		l.give(a, ans)
+	}
+	return nil
+}
+
+// validAnswer: what an answer may be
 func (l *Lander) validAnswer(a *Approval, ans *Answer) error {
 	switch {
 	case ans.Verb != "approve" && ans.Verb != "refuse":
 		return fmt.Errorf("verb %q", ans.Verb)
 	case ans.Via != "cli" && ans.Via != "ui":
-		return fmt.Errorf("via %q: an answer comes through the inbox (cli or ui)", ans.Via)
+		return fmt.Errorf("via %q: an answer comes from agm message answer (cli or ui)", ans.Via)
 	case !cloudevent.ValidActor(ans.Actor):
 		return fmt.Errorf("actor %q", ans.Actor)
 	case ans.Actor == actorAnfsd:
@@ -727,45 +741,44 @@ func (l *Lander) Recover() {
 
 // --- unhandled work: dismissals (3a) --------------------------------------------------------------
 
-// DismissFile is an unhandled run's dismissal, as the inbox path writes it (and dismissed.json
-// once anfsd recorded it).
-func DismissFile(runs supervise.Store, id string) string {
-	return filepath.Join(runs.RunDir(id), "dismiss.json")
+// DismissedFile is an unhandled run's dismissal as anfsd recorded it.
+func DismissedFile(runs supervise.Store, id string) string {
+	return filepath.Join(runs.RunDir(id), "dismissed.json")
 }
 
-// dismissals: each dismiss.json not yet recorded: inbox.dismissed (actor the answerer), a run
-// still held or queued canceled by the answerer (an ended one, an outcome in the inbox, stays as
-// it is); then it is dismissed.json
-func (l *Lander) dismissals() {
-	files, _ := filepath.Glob(filepath.Join(l.RunStore.Dir, "*", "dismiss.json"))
-	for _, f := range files {
-		id := filepath.Base(filepath.Dir(f))
-		r, err := l.RunStore.Load(id)
-		if err != nil {
-			continue
-		}
-		ans, err := ReadAnswer(f)
-		if err == nil && (ans.Verb != "dismiss" || (ans.Via != "cli" && ans.Via != "ui") || !cloudevent.ValidActor(ans.Actor) || ans.Actor == actorAnfsd) {
-			err = errors.New("not a dismissal from the inbox")
-		}
-		if _, ok := r.Unhandled(); err == nil && !ok {
-			err = fmt.Errorf("run %s is %s: not unhandled work", id, r.State)
-		}
-		if err != nil {
-			os.Rename(f, filepath.Join(filepath.Dir(f), fmt.Sprintf("dismiss.refused.%d.json", time.Now().UnixNano())))
-			l.logf("run %s: a dismissal refused: %v", id, err)
-			continue
-		}
-		reason := harness.Cut(ans.Reason, 500)
-		l.emitEvent(r.SpaceID, r.Space, "inbox.dismissed", r.ID, ans, map[string]string{
-			"run": r.ID, "rule": r.Rule, "trigger": r.Event, "reason": reason, "via": ans.Via})
-		if r.State == supervise.Submitted {
-			os.WriteFile(filepath.Join(l.RunStore.RunDir(id), "cancel"), []byte(ans.Actor+"\n"), 0o600)
-			if l.Runs != nil {
-				l.Runs.Wake()
-			}
-		}
-		os.Rename(f, filepath.Join(filepath.Dir(f), "dismissed.json"))
-		l.logf("run %s (%s): dismissed by %s", r.ID, r.Rule, ans.Actor)
+// Dismiss: the unhandled run id (its full id) nobody will handle: inbox.dismissed (actor the
+// answerer), a run still held or queued canceled by the answerer (an ended one, an outcome in
+// the inbox, stays as it is); recorded as dismissed.json. Refused, with why, when it is not
+// unhandled work or is dismissed already.
+func (l *Lander) Dismiss(id string, ans *Answer) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	defer l.Summary.Poke()
+	r, err := l.RunStore.Load(id)
+	if err != nil {
+		return fmt.Errorf("no unhandled item %s", id)
 	}
+	if ans.Verb != "dismiss" || (ans.Via != "cli" && ans.Via != "ui") || !cloudevent.ValidActor(ans.Actor) || ans.Actor == actorAnfsd {
+		return errors.New("not a dismissal from agm message answer")
+	}
+	if _, ok := r.Unhandled(); !ok {
+		return fmt.Errorf("run %s is %s: not unhandled work", r.Last8(), r.State)
+	}
+	if err := writeExclusive(DismissedFile(l.RunStore, id), ans); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s is dismissed already", r.Last8())
+		}
+		return err
+	}
+	reason := harness.Cut(ans.Reason, 500)
+	l.emitEvent(r.SpaceID, r.Space, "inbox.dismissed", r.ID, ans, map[string]string{
+		"run": r.ID, "rule": r.Rule, "trigger": r.Event, "reason": reason, "via": ans.Via})
+	if r.State == supervise.Submitted {
+		os.WriteFile(filepath.Join(l.RunStore.RunDir(id), "cancel"), []byte(ans.Actor+"\n"), 0o600)
+		if l.Runs != nil {
+			l.Runs.Wake()
+		}
+	}
+	l.logf("run %s (%s): dismissed by %s", r.ID, r.Rule, ans.Actor)
+	return nil
 }

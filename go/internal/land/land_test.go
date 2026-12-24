@@ -185,12 +185,10 @@ func (r *rig) approval(run, step string) *Approval {
 	return nil
 }
 
-func (r *rig) answer(a *Approval, verb string, terminal bool) {
+// an answer as the inbox gives it (message.answered: HandleLine); its refusal, or nil
+func (r *rig) answer(a *Approval, verb string, terminal bool) error {
 	r.t.Helper()
-	if err := WriteAnswer(r.l.Store.AnswerFile(a.ID), &Answer{Verb: verb, Actor: "shell:person", Via: "cli", Terminal: terminal, At: now(), Reason: "not this way"}); err != nil {
-		r.t.Fatal(err)
-	}
-	r.l.Wake()
+	return r.l.Answer(a.ID, &Answer{Verb: verb, Actor: "shell:person", Via: "cli", Terminal: terminal, At: now(), Reason: "not this way"})
 }
 
 // every event in the log, in order: "<short type> <k=v>..." for the keys asked; each line valid
@@ -629,14 +627,12 @@ func TestPush(t *testing.T) {
 	if !p.Terminal || p.Repos[0].Head != head || p.Repos[0].Remote != "origin main" || strings.Join(p.Commands[0], " ") != "git -C "+kernel+" push origin main:main" {
 		t.Fatalf("%+v", p)
 	}
-	// not at a terminal: refused, kept beside the record, still waiting
-	r.answer(p, "approve", false)
-	time.Sleep(300 * time.Millisecond)
+	// not at a terminal: refused, still waiting
+	if err := r.answer(p, "approve", false); err == nil || !strings.Contains(err.Error(), "answered only at a terminal") {
+		t.Errorf("not at a terminal: %v", err)
+	}
 	if a, _ := r.l.Store.Load(p.ID); a.State != Requested {
 		t.Fatalf("%s", a.State)
-	}
-	if m, _ := filepath.Glob(filepath.Join(r.l.Store.ApprovalDir(p.ID), "answer.refused.*.json")); len(m) != 1 {
-		t.Errorf("refused answers %v\n%s", m, r.logs)
 	}
 	r.answer(p, "approve", true)
 	r.waitRun(rc.ID, supervise.Completed, "")
@@ -655,8 +651,7 @@ func TestThrough(t *testing.T) {
 	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
 	m := r.approval(rc.ID, "merge")
-	WriteAnswer(r.l.Store.AnswerFile(m.ID), &Answer{Verb: "approve", Actor: "claude:5a52abcd", Via: "cli", Through: "install", At: now()})
-	r.l.Wake()
+	r.l.Answer(m.ID, &Answer{Verb: "approve", Actor: "claude:5a52abcd", Via: "cli", Through: "install", At: now()})
 	r.waitRun(rc.ID, supervise.Completed, "")
 	has(t, r.evs("step", "actor", "through"), "approval.given actor=claude:5a52abcd step=merge through=install", "approval.given actor=claude:5a52abcd step=install through=install")
 	hasNo(t, r.evs("step"), "run.auth-required step=install")
@@ -744,12 +739,12 @@ func TestAnApprovalLineIsNotAnAnswer(t *testing.T) {
 	if !found {
 		t.Error("the run's line not in the log")
 	}
-	// an answer.json via auto, or as anfsd: refused
-	WriteAnswer(r.l.Store.AnswerFile(m.ID), &Answer{Verb: "approve", Actor: "anfsd", Via: "auto", At: now()})
-	r.l.Wake()
-	time.Sleep(300 * time.Millisecond)
+	// an answer via auto, or as anfsd: refused
+	if err := r.l.Answer(m.ID, &Answer{Verb: "approve", Actor: "anfsd", Via: "auto", At: now()}); err == nil {
+		t.Error("an auto answer taken")
+	}
 	if a, _ := r.l.Store.Load(m.ID); a.State != Requested {
-		t.Fatalf("acted on an auto answer.json: %s", a.State)
+		t.Fatalf("acted on an auto answer: %s", a.State)
 	}
 }
 
@@ -910,7 +905,7 @@ func TestRequestManual(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel", "pcm")
 	r.start()
-	if _, err := r.l.RequestManual("merge", "nope", nil, "shell:t", "", ""); err == nil {
+	if _, err := r.l.RequestManual("", "merge", "nope", nil, "shell:t", "", ""); err == nil {
 		t.Error("no job")
 	}
 	// a job with a commit, made by the fake anfs
@@ -921,10 +916,10 @@ func TestRequestManual(t *testing.T) {
 	wt := filepath.Join(r.f.Work, "hand-1", "kernel")
 	os.WriteFile(filepath.Join(wt, "packages", "pcm", "bin"), []byte("new\n"), 0o644)
 	gitIn(t, wt, "commit", "-q", "-am", "by hand")
-	if _, err := r.l.RequestManual("install", "hand-1", nil, "shell:t", "", ""); err != nil {
+	if _, err := r.l.RequestManual("", "install", "hand-1", nil, "shell:t", "", ""); err != nil {
 		t.Errorf("install: %v", err)
 	}
-	a, err := r.l.RequestManual("merge", "hand-1", nil, "claude:5a52abcd", "", "")
+	a, err := r.l.RequestManual("", "merge", "hand-1", nil, "claude:5a52abcd", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -943,7 +938,7 @@ func TestRequestManual(t *testing.T) {
 	if gitIn(t, kernel, "rev-parse", "main") != gitIn(t, kernel, "rev-parse", "hand-1") {
 		t.Error("not merged")
 	}
-	if _, err := r.l.RequestManual("push", "hand-1", nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
+	if _, err := r.l.RequestManual("", "push", "hand-1", nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
 		t.Errorf("push without a remote: %v", err)
 	}
 	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=machine step=merge", "approval.done actor=anfsd scope=machine step=merge")
@@ -952,7 +947,7 @@ func TestRequestManual(t *testing.T) {
 	}
 	// made from a space (the requester's): its events in that space, the space's path on them
 	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "more by hand")
-	s, err := r.l.RequestManual("merge", "hand-1", nil, "claude:5a52abcd", sid, "anfs")
+	s, err := r.l.RequestManual("", "merge", "hand-1", nil, "claude:5a52abcd", sid, "anfs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -986,21 +981,24 @@ func TestDismiss(t *testing.T) {
 	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "01a169de-e9bb-7000-8000-000000000001",
 		EventType: "report.created", Subject: "r-1", State: supervise.Rejected, Reason: "stale"}
 	r.sup.Store.Save(rej)
-	WriteAnswer(DismissFile(r.sup.Store, rej.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "old news", At: now()})
+	if err := r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "old news", At: now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(DismissedFile(r.sup.Store, rej.ID)); err != nil {
+		t.Fatalf("not dismissed\n%s", r.logs)
+	}
+	if err := r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()}); err == nil || !strings.Contains(err.Error(), "dismissed already") {
+		t.Errorf("twice: %v", err)
+	}
 	forged := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "loop"}
 	r.sup.Store.Save(forged)
-	WriteAnswer(DismissFile(r.sup.Store, forged.ID), &Answer{Verb: "dismiss", Actor: "anfsd", Via: "auto", At: now()})
-	r.l.Wake()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(r.sup.Store.RunDir(rej.ID), "dismissed.json")); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not dismissed\n%s", r.logs)
-		}
+	if err := r.l.Dismiss(forged.ID, &Answer{Verb: "dismiss", Actor: "anfsd", Via: "auto", At: now()}); err == nil {
+		t.Error("anfsd's dismissal taken")
 	}
-	if m, _ := filepath.Glob(filepath.Join(r.sup.Store.RunDir(forged.ID), "dismiss.refused.*.json")); len(m) != 1 {
-		t.Errorf("%v", m)
+	done := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Completed}
+	r.sup.Store.Save(done)
+	if err := r.l.Dismiss(done.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()}); err == nil || !strings.Contains(err.Error(), "not unhandled work") {
+		t.Errorf("completed: %v", err)
 	}
 	ev := r.evs("actor", "reason", "rule", "trigger", "via")
 	has(t, ev, "inbox.dismissed actor=shell:person reason=old news rule=fix-core-report trigger=01a169de-e9bb-7000-8000-000000000001 via=cli")

@@ -134,8 +134,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 		EventType: "report.created", Subject: "r-2", State: supervise.Rejected, Reason: "rate", Submitted: now(), Ended: now()}
 	r.sup.Store.Save(rej)
 	waitSummary(t, sum.Path, `"unhandled":1`, `dispatch report.created r-2 for fix-core-report (rate)`)
-	WriteAnswer(DismissFile(r.sup.Store, rej.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()})
-	r.l.Wake()
+	r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()})
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
 
 	// a held run that starts (a redispatch released it) leaves by itself

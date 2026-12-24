@@ -118,15 +118,8 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 	has(t, r.evs("reason"), "run.failed reason=verify")
 	has(t, r.evs("outcome", "verdict"), "run.resolved outcome=redispatched verdict=fixed",
 		"run.resolved outcome=inbox verdict=fixed")
-	WriteAnswer(DismissFile(r.sup.Store, g2.ID), &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "by hand", At: now()})
-	r.l.Wake()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(r.sup.Store.RunDir(g2.ID), "dismissed.json")); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not dismissed\n%s", r.logs)
-		}
+	if err := r.l.Dismiss(g2.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "by hand", At: now()}); err != nil {
+		t.Fatalf("not dismissed: %v\n%s", err, r.logs)
 	}
 	has(t, r.evs("reason"), "inbox.dismissed reason=by hand")
 }

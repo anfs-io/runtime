@@ -45,8 +45,9 @@ type Verify struct {
 	Log  string   `json:"log"` // its output (verify.log in the record)
 }
 
-// Answer is answer.json: written by the inbox path only (anfsd inbox answer, exclusively),
-// never from an event. The actor is the one that path resolved outside any run.
+// Answer is an answer as anfsd took it: from message.answered on the bus (agm message answer;
+// its actor the event's, a line no run wrote: Lander.HandleLine), or anfsd's own (policy auto).
+// Kept in the approval's record (answer), and an unhandled run's dismissed.json.
 type Answer struct {
 	Verb     string `json:"verb"` // approve, refuse (dismiss: an unhandled item's)
 	Actor    string `json:"actor"`
@@ -55,7 +56,7 @@ type Answer struct {
 	Through  string `json:"through,omitempty"` // the later steps of the run given now (install, push)
 	Terminal bool   `json:"terminal,omitempty"`
 	At       string `json:"at"`
-	Pid      int    `json:"pid,omitempty"`
+	Event    string `json:"event,omitempty"` // the message.answered event's id
 	// From: given by the --through of approval From (the record of a later step)
 	From string `json:"from,omitempty"`
 }
@@ -113,6 +114,14 @@ type Approval struct {
 	NextID  string   `json:"next_id,omitempty"`
 	Skipped []string `json:"skipped,omitempty"`
 	Settled string   `json:"settled,omitempty"`
+	// Outcome is what the answer led to, said when it settled (agm message answer --wait)
+	Outcome *Outcome `json:"outcome,omitempty"`
+}
+
+// Outcome is what an answer led to: a line per fact, and whether a step failed or expired.
+type Outcome struct {
+	Lines  []string `json:"lines"`
+	Failed bool     `json:"failed"`
 }
 
 // Last8 is the id's last 8 characters (what agm message shows and takes).
@@ -200,24 +209,8 @@ func (s Store) Find(q string) (*Approval, error) {
 	return nil, fmt.Errorf("%s names %d approvals: give more of the id", q, len(found))
 }
 
-// AnswerFile is an approval's answer.json.
-func (s Store) AnswerFile(id string) string { return filepath.Join(s.ApprovalDir(id), "answer.json") }
-
-// ReadAnswer reads an answer.json (an approval's, or an unhandled run's dismiss.json).
-func ReadAnswer(path string) (*Answer, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var a Answer
-	if err := json.Unmarshal(b, &a); err != nil {
-		return nil, fmt.Errorf("%s: %v", path, err)
-	}
-	return &a, nil
-}
-
-// WriteAnswer makes path exclusively (O_EXCL): a second answer finds it and is refused.
-func WriteAnswer(path string, a *Answer) error {
+// writeExclusive makes path exclusively (O_EXCL): a second finds it and is refused.
+func writeExclusive(path string, a *Answer) error {
 	b, err := json.Marshal(a)
 	if err != nil {
 		return err

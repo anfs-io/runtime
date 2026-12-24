@@ -237,7 +237,7 @@ func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
 		if !ok {
 			continue
 		}
-		if exists(DismissFile(rs, r.ID)) || exists(rs.RunDir(r.ID)+"/dismissed.json") {
+		if exists(DismissedFile(rs, r.ID)) {
 			continue
 		}
 		subj := ""

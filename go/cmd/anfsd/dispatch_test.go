@@ -435,14 +435,16 @@ anfsd:
 	os.WriteFile(filepath.Join(reqs, supervise.NewID()+".json"), b2, 0o600)
 	cmd.Process.Signal(syscall.SIGHUP)
 	waitFor("r-new", "completed")
-	// the policy change asked at start; given at a terminal, then SIGUSR1: in force
+	// the policy change asked at start; given at a terminal (message.answered, on the bus): in force
 	store := land.Store{Dir: filepath.Join(h, ".local/state/anfsd/approvals")}
 	all, _ := store.All()
 	if len(all) != 1 || all[0].Step != "policy" || all[0].State != land.Requested || all[0].Now != "merge=auto,install=person,push=person" {
 		t.Fatalf("%+v\n%s", all, stderr.String())
 	}
-	land.WriteAnswer(store.AnswerFile(all[0].ID), &land.Answer{Verb: "approve", Actor: "shell:person", Via: "cli", Terminal: true})
-	cmd.Process.Signal(syscall.SIGUSR1)
+	if _, err := cloudevent.Append(filepath.Join(h, ".local/state/anfs/events"), cloudevent.New{Scope: "abcde23456", Type: "message.answered", Subject: all[0].ID,
+		Actor: "shell:person", Data: map[string]string{"kind": "approval", "verb": "approve", "via": "cli", "terminal": "true"}}); err != nil {
+		t.Fatal(err)
+	}
 	pol := filepath.Join(h, ".local/state/anfsd/policy/abcde23456.json")
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if b, _ := os.ReadFile(pol); strings.Contains(string(b), `"approvals": "merge=auto,install=person,push=person"`) {

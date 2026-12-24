@@ -665,6 +665,9 @@ func idMillis(u uuid.UUID) int64 {
 	return int64(u[0])<<40 | int64(u[1])<<32 | int64(u[2])<<24 | int64(u[3])<<16 | int64(u[4])<<8 | int64(u[5])
 }
 
+// ValidID says whether s is an event's (or a record's) id: a lower-case UUIDv7.
+func ValidID(s string) bool { return idRE.MatchString(s) }
+
 // ValidActor says whether s is an actor the profile takes (<kind>[:<name>], at most 128 bytes).
 func ValidActor(s string) bool { return actorRE.MatchString(s) && len(s) <= 128 }
 

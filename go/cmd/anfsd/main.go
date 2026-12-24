@@ -13,14 +13,14 @@
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit anfs/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules and the API's method table again;
-//	                   SIGUSR1 (agm message) has the lander read the answers
+//	                   SIGUSR1 has the lander check what waits; answers and asks come on the
+//	                   bus (message.answered, message.sent: internal/land's inbox)
 //	anfsd rpc          the toolkit API: check (does it serve it), serve (one server alone)
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
 //	anfsd rules        the rules and their status (agm rules reads --json)
 //	anfsd match        what the rules would do with an event, starting nothing (agm match)
 //	anfsd validate     events checked against the profile (anfs validate events runs it)
 //	anfsd migrate      an older anfsd's files moved to the bus (the pause flag)
-//	anfsd inbox        the inbox path's plumbing: answer, request (agm message runs it)
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help
 //
@@ -61,6 +61,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/spool"
 	"github.com/anfs-io/runtime/go/internal/supervise"
+	"github.com/nats-io/nats.go/jetstream"
 )
 
 // version is stamped by the release build (-ldflags "-X main.version=v0.1.0")
@@ -72,7 +73,8 @@ directly back into it; dispatch rules; their runs; podman's container and pod ev
 Usage:
   anfsd run          ship, record, dispatch, supervise runs, land, notify and follow
                      podman events until SIGTERM (run by launchd or systemd: anfs bus start);
-                     SIGHUP reads the rules (and the API's methods) again, SIGUSR1 the inbox's answers
+                     SIGHUP reads the rules (and the API's methods) again; agm message's
+                     answers and asks arrive on the bus (message.answered, message.sent)
   anfsd ship --once  ship what is pending, then exit
   anfsd rules [--json] [space.yml...]
                      every rule of the installed spaces (anfsd.rules, from wsm ls
@@ -90,18 +92,6 @@ Usage:
                      spool file (<scope>/<YYYY-MM>[.bus].jsonl) also for its
                      lines' scope and month; noncanonical is said, not failed.
                      Exit 1 when a line is invalid
-  anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE]
-              [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS]
-              [-y] [--json]
-                     an answer, through the inbox path (agm message): refused inside a
-                     run; policy, a person's push and --through push are typed back
-                     at the terminal (77 without one); answer.json, then SIGUSR1.
-                     --wait: until anfsd settled it, then what it led to per step
-                     (exit 1 when a step failed or expired)
-  anfsd inbox ask merge|install|push --job J [--repo R]... [--space ID
-              [--space-path P]] [--json]
-                     a step for a job worked in by hand: recorded and requested,
-                     the person's to answer; its events in that space (else host)
   anfsd migrate      what an older anfsd kept in files moved to the bus: the pause flag
                      (~/.local/state/anfsd/paused) into anfsd's bucket as dispatch.pause,
                      read back, and what the bus says of the pause; the flag stays for the
@@ -170,8 +160,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return matchCmd(args[1:], os.Stdin, stdout, stderr)
 	case "validate":
 		return validateCmd(args[1:], os.Stdin, stdout, stderr)
-	case "inbox":
-		return inboxCmd(args[1:], os.Stdin, stdout, stderr)
 	case "migrate":
 		return migrateCmd(args[1:], stdout, stderr)
 	case "hooks":
@@ -335,7 +323,7 @@ func daemon(logf func(string, ...any)) int {
 	logf("dispatch: daily ceiling %s, breaker %s, runs as %s; paused until the bus's %s says otherwise", map[bool]string{true: fmt.Sprintf("%.2f USD", cfg.Settings.DailyUSD), false: "off"}[cfg.Settings.DailyUSD > 0],
 		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits, kv.PauseKey)
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
-		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm}
+		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm, Host: cfg.Host}
 	sup.Lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// anfsd.approvals, and delivers through anfs notify
@@ -367,8 +355,21 @@ func daemon(logf func(string, ...any)) int {
 	sched.Start(ctx)
 	lander.Start(ctx)
 	summary.Start(ctx)
-	wg.Add(2)
+	wg.Add(3)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
+	// the inbox (anfs-1e99h): agm message's answers and asks, from the bus
+	go func() {
+		defer wg.Done()
+		// acked before it is acted on: performing a step can outlast any ack wait, and an answer
+		// is acted on once (a second is refused: not waiting); one lost to a crash in between
+		// still waits, to be answered again
+		b.Consume(ctx, land.InboxConfig(), func(m jetstream.Msg) {
+			m.Ack()
+			if err := lander.HandleLine(m.Data()); err != nil {
+				logf("inbox: %s: not an event: %v", m.Subject(), err)
+			}
+		})
+	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()
 	// the hubs this host joined (a hub may be a leaf of another): their shared spaces only
@@ -437,7 +438,7 @@ func daemon(logf func(string, ...any)) int {
 		go func() { defer wg.Done(); ns.Run(ctx, b) }()
 	}
 
-	// SIGHUP (anfs bus reload): the rules again; SIGUSR1 (agm message): the answers
+	// SIGHUP (anfs bus reload): the rules again; SIGUSR1: the lander checks what waits
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP, syscall.SIGUSR1)
 	go func() {

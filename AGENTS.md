@@ -11,8 +11,7 @@ vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer
 
 ```
 go/go.mod                    module github.com/anfs-io/runtime/go
-go/cmd/anfsd                 run | ship --once | rules | match | render | validate | inbox | version | help
-                             (inbox.go: the inbox path, answer and request; refused inside a run)
+go/cmd/anfsd                 run | ship --once | rules | match | render | validate | migrate | version | help
 go/internal/config           anfsd.env (the kernel's settings-file rules), the XDG paths, NATS's port and password,
                              link.env (alone, hub, leaf: spec 0.50.0) and the host's name (Host)
 go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse validates an event (an *Error
@@ -60,7 +59,8 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
                              dismissals take Record.Unhandled (an outcome in the inbox too)
                              feedback: an answer's outcome on the record (next_id, skipped,
-                             settled: written last), read by anfsd inbox answer --wait (outcome.go)
+                             outcome, settled: written last; report.go), agm message answer --wait's;
+                             the inbox on the bus (inbox.go: message.answered, message.sent; anfsd-inbox)
 go/internal/postmerge        the full suite after a merge (anfsd.post_merge): on each source.updated a
                              scratch clone of main's commit, the suite with a temp HOME, one running and
                              one queued per source, tests.passed/tests.failed;
@@ -133,9 +133,10 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 - Dependencies are pinned in `go.mod`; a new one is a decision in the plan (02b added
   go.yaml.in/yaml/v3 v3.0.5 for space.yml; 05b santhosh-tekuri/jsonschema/v6 v6.0.3, in tests only:
   the spec's schema over its examples).
-- **An answer is never an event.** The lander acts on `answer.json` only (made by `anfsd inbox
-  answer`, outside any run), never on an `approval.*` line it reads; every `approval.*` event is
-  written by anfsd. Tests land in temp git repositories with the fake `ppm`, `pcm`, `anfs` and `agm`; never a
+- **An answer is the person's line, never a run's** (anfs-1e99h). The lander acts on
+  `message.answered` and `message.sent` (kind approval) only when the line is this host's, no run
+  wrote it (no `actorrun`) and its actor is no claim (no `actorclaimed`), never anfsd's; never on
+  an `approval.*` line it reads; every `approval.*` event is written by anfsd. Tests land in temp git repositories with the fake `ppm`, `pcm`, `anfs` and `agm`; never a
   real source, remote or install.
 - **Never a real harness in a test.** Every agent CLI, `anfs`, `agm` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does
