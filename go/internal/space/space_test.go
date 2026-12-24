@@ -462,6 +462,27 @@ EOF
 // cascade): a subspace under a root's person cannot loosen merge, inherits a step it leaves out,
 // keeps a step wsm names no row for; no space stating a step is person; an invalid own approvals:
 // stays all person; wsm failing leaves each space's own, said
+func TestTightens(t *testing.T) {
+	p := func(s string) Approvals { a, _ := ParseApprovals(s); return a }
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"merge=person,install=person,push=person", "merge=auto,install=auto,push=auto", true},
+		{"merge=person,install=auto,push=person", "merge=auto,install=auto,push=person", true},
+		{"merge=auto,install=person,push=person", "merge=auto,install=person,push=person", true},
+		{"merge=auto,install=person,push=person", "merge=person,install=person,push=person", false},
+		{"merge=person,install=auto,push=person", "merge=auto,install=person,push=person", false},
+	} {
+		if got := p(c.a).Tightens(p(c.b)); got != c.want {
+			t.Errorf("%s tightens %s: %v", c.a, c.b, got)
+		}
+	}
+	if !(Approvals{}).Tightens(p("merge=auto,install=auto,push=auto")) {
+		t.Error("unset steps are person")
+	}
+}
+
 func TestApplyPolicies(t *testing.T) {
 	e := env(t)
 	root := Parse([]byte("id: rootroot22\napprovals: {merge: person, install: auto}\n"), "acme", "/acme", e)

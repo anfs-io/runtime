@@ -782,13 +782,74 @@ func TestPolicy(t *testing.T) {
 	if a, _ := r.l.Store.Load(p.ID); a.State != Expired || a.Reason != "superseded" {
 		t.Errorf("%s", a.State)
 	}
-	// an invalid approvals: is all person, so it asks to go back to it
+	// an invalid approvals: is all person, a tightening: in force without asking (anfs-30w1u)
 	bad := sp("approvals: {merge: maybe}")
 	r.l.Spaces([]*space.Space{bad})
-	if ps := pending(); len(ps) != 1 || ps[0].Now != "merge=person,install=person,push=person" || !strings.Contains(ps[0].Detail, "invalid") {
-		t.Errorf("%+v", ps)
+	if ps := pending(); len(ps) != 0 || r.l.Accepted(sid).String() != "merge=person,install=person,push=person" {
+		t.Errorf("%+v %s", ps, r.l.Accepted(sid))
 	}
 	has(t, r.evs("step", "was", "now"), "approval.requested now=merge=auto,install=person,push=person step=policy was=merge=person,install=person,push=person")
+}
+
+// a tightening is accepted without asking, the space's own or inherited from a space above it
+// (wsm policy ls's rows: a parent's auto to person); only a loosening asks, at a terminal; a
+// change that tightens one step and loosens another is a loosening (anfs-30w1u)
+func TestPolicyTightening(t *testing.T) {
+	r := newRig(t)
+	r.start()
+	sp := func(approvals string) *space.Space {
+		file := filepath.Join(r.root, "space.yml")
+		os.WriteFile(file, []byte("id: "+sid+"\n"+approvals+"\n"), 0o644)
+		return space.Load(file, "anfs", r.root, space.Env{Home: r.root})
+	}
+	pending := func() []*Approval {
+		all, _ := r.l.Store.All()
+		var out []*Approval
+		for _, a := range all {
+			if a.Step == space.StepPolicy && a.State == Requested {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	r.policy("merge=auto,install=auto,push=person")
+	// its own: install auto to person
+	r.l.Spaces([]*space.Space{sp("approvals: {merge: auto}")})
+	if ps := pending(); len(ps) != 0 || r.l.Accepted(sid).String() != "merge=auto,install=person,push=person" {
+		t.Fatalf("%+v %s", ps, r.l.Accepted(sid))
+	}
+	if p, _ := r.l.ReadPolicy(sid); !strings.HasPrefix(p.By, "anfsd (a tightening") || p.Approval != "" || p.Sha == "" {
+		t.Errorf("%+v", p)
+	}
+	if !strings.Contains(r.logs.String(), "tightened, in force without asking: merge=auto,install=person,push=person (was merge=auto,install=auto,push=person)") {
+		t.Errorf("%s", r.logs)
+	}
+	// inherited: the space says merge: auto, its parent now merge: person (the stricter stands)
+	in := sp("approvals: {merge: auto}")
+	space.ApplyPolicies([]*space.Space{in}, []space.PolicyRow{
+		{Space: "anfs", ID: sid, Field: "approvals.merge", Value: "person", From: "root", Declared: "auto"},
+		{Space: "anfs", ID: sid, Field: "approvals.install", Value: "person", From: "root"},
+	}, nil)
+	r.l.Spaces([]*space.Space{in})
+	if ps := pending(); len(ps) != 0 || r.l.Accepted(sid).String() != "merge=person,install=person,push=person" {
+		t.Fatalf("%+v %s", ps, r.l.Accepted(sid))
+	}
+	// a loosening asks; a tightening after it supersedes the request and is in force
+	r.l.Spaces([]*space.Space{sp("approvals: {push: auto}")})
+	ps := pending()
+	if len(ps) != 1 || ps[0].Now != "merge=person,install=person,push=auto" || !ps[0].Terminal || r.l.Accepted(sid)["push"] != "person" {
+		t.Fatalf("%+v %s", ps, r.l.Accepted(sid))
+	}
+	r.l.Spaces([]*space.Space{sp("")})
+	if a, _ := r.l.Store.Load(ps[0].ID); a.State != Expired || a.Reason != "superseded" || len(pending()) != 0 {
+		t.Errorf("%s %s %d", a.State, a.Reason, len(pending()))
+	}
+	// one step tightened, another loosened: asked
+	r.policy("merge=auto,install=person,push=person")
+	r.l.Spaces([]*space.Space{sp("approvals: {install: auto}")})
+	if ps := pending(); len(ps) != 1 || ps[0].Now != "merge=person,install=auto,push=person" || r.l.Accepted(sid).String() != "merge=auto,install=person,push=person" {
+		t.Errorf("%+v %s", ps, r.l.Accepted(sid))
+	}
 }
 
 // anfs inbox ask: a merge for a job worked in by hand, the person's, no run; approved, merged

@@ -163,9 +163,11 @@ applied, the stricter stands, and `anfsd rules` warns). anfsd keeps no cascade o
 the steps from `wsm policy ls --json` (the kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`)
 at each rule load, and each space's own `approvals:` when wsm cannot say (a warning). What is in force is the policy the person last accepted
 (`~/.local/state/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
-load a file that differs keeps the old policy in force and requests a `policy` approval, once per
-distinct content. A policy change, and a push under `push: person`, is answered only at a
-terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
+load a tightening (no step from `person` to `auto`: the space's own, or inherited when a space above
+it goes from `auto` to `person`) is in force at once, by `anfsd`, without asking (a policy only
+tightened needs no consent); a loosening keeps the old policy in force and requests a `policy`
+approval, once per distinct content. A policy change, and a push under `push: person`, is answered
+only at a terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
 `space.yml` is the person's anyway. **An answer arrives only through the inbox path**: `anfsd
 inbox answer` (the kernel's `anfs inbox`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
 the run's process group or session, a process below it), asks at the terminal for what needs one,

@@ -217,8 +217,8 @@ type Space struct {
 	Dispatcher string
 	// Approvals is what approvals: says (04), every step set; ApprovalsErr why it is invalid, and
 	// then Approvals is all person. Discover merges it down the spaces above it, tightened only
-	// (policies.go: a step the space leaves out is its parent's). Not in force until the person
-	// accepts it (internal/land).
+	// (policies.go: a step the space leaves out is its parent's). A tightening is in force at once,
+	// a loosening not until the person accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
 	// NotifyRules are rules:'s notify: person entries, enabled and valid (notify.go): none by

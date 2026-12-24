@@ -13,9 +13,13 @@ import (
 
 // The effective policy is not a space's file: it is the one the person last accepted, kept in
 // <PolicyDir>/<space id>.json. A space first seen gets all person. At each rule load the file's
-// approvals: is compared with it: equal, nothing; different, the accepted one stays in force and
-// a policy approval is requested (was, now) once per distinct content, a newer change superseding
-// it. A policy approval is always the person's and answered only at a terminal.
+// approvals: (down the spaces: internal/space's policies.go) is compared with it: equal, nothing;
+// a tightening (no step from person to auto: a parent's auto to person, inherited or the space's
+// own, an invalid approvals: read as all person), in force at once, by anfsd, a request for an
+// earlier change superseded (a policy only tightened needs no consent: anfs-30w1u); a loosening,
+// the accepted one stays in force and a policy approval is requested (was, now) once per distinct
+// content, a newer change superseding it. A policy approval is always the person's and answered
+// only at a terminal.
 
 // Policy is a policy file.
 type Policy struct {
@@ -116,6 +120,20 @@ func (l *Lander) comparePolicy(s *space.Space, all []*Approval) {
 		if pending != nil {
 			l.expire(pending, "superseded", "the file says what is in force again")
 		}
+		return
+	}
+	if inForce, _ := space.ParseApprovals(p.Approvals); s.Approvals.Tightens(inForce) {
+		if pending != nil {
+			l.expire(pending, "superseded", "a tightening, in force without asking: "+file)
+		}
+		was := p.Approvals
+		p = &Policy{Space: s.Path, SpaceID: s.ID, Approvals: file, By: actorAnfsd + " (a tightening: no consent needed)",
+			At: now(), File: s.File, Sha: fileSha(s.File)}
+		if err := l.writePolicy(p); err != nil {
+			l.logf("policy of %s: %v", s.Path, err)
+			return
+		}
+		l.logf("policy of %s: tightened, in force without asking: %s (was %s)", s.Path, file, was)
 		return
 	}
 	if pending != nil && pending.Now == file {

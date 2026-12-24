@@ -56,6 +56,17 @@ func (a Approvals) String() string {
 	return strings.Join(parts, ",")
 }
 
+// Tightens: a is b or stricter, no step auto that b has person (a step unset is person). A
+// policy only tightened needs no consent (anfs-30w1u): anfsd puts it in force without asking.
+func (a Approvals) Tightens(b Approvals) bool {
+	for _, s := range Steps {
+		if a[s] == PolicyAuto && b[s] != PolicyAuto {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseApprovals reads the canonical form back (a policy file's values).
 func ParseApprovals(s string) (Approvals, error) {
 	a := DefaultApprovals()
