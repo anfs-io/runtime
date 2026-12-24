@@ -98,7 +98,7 @@ type Approval struct {
 	Then     []string   `json:"then,omitempty"` // what they would run, as known now
 	Verify   *Verify    `json:"verify,omitempty"`
 
-	RequestedBy string  `json:"requested_by,omitempty"` // anfs inbox ask: who asked
+	RequestedBy string  `json:"requested_by,omitempty"` // agm message send --ask: who asked
 	Requested   string  `json:"requested"`
 	Answered    string  `json:"answered,omitempty"`
 	Ended       string  `json:"ended,omitempty"`
@@ -108,7 +108,7 @@ type Approval struct {
 	Result      string  `json:"result,omitempty"` // done
 	Event       string  `json:"event,omitempty"`  // the approval.requested event's id
 
-	// What the answer led to, for anfs inbox approve|refuse to report (agents/04 feedback):
+	// What the answer led to, for agm message answer to report (agents/04 feedback):
 	// NextID the approval requested after this one (the run's next step); Skipped the run's steps skipped after it;
 	// Settled when anfsd finished acting on the answer (this step, and the next step requested
 	// or the run ended), written last
@@ -117,7 +117,7 @@ type Approval struct {
 	Settled string   `json:"settled,omitempty"`
 }
 
-// Last8 is the id's last 8 characters (what anfs inbox shows and takes).
+// Last8 is the id's last 8 characters (what agm message shows and takes).
 func (a *Approval) Last8() string { return a.ID[len(a.ID)-8:] }
 
 // Store is ~/.local/state/anfsd/approvals: a directory per approval, like run records. OnSave,

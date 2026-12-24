@@ -1194,7 +1194,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	}
 	b.WriteString("; or write anywhere else. Merge, install and push are the person's.\n\n")
 	if len(r.Land) > 0 {
-		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (anfs inbox) and performs what is given: do not merge or install yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
+		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (agm message) and performs what is given: do not merge or install yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}
 	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENT_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")

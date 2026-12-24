@@ -12,7 +12,7 @@
 //
 // The first event of a space opens a window (10 s); what is still unanswered at its end is one
 // notification for the space ("anfs: merge kernel +3 (r-20261024-2)", or "anfs: 2 approvals
-// waiting"; the message "anfs inbox"), so 04's auto (approval.requested then approval.given at
+// waiting"; the message "agm message"), so 04's auto (approval.requested then approval.given at
 // once) gives none: an answer drops its request, which is logged. At most one a minute per space:
 // what comes meanwhile is counted into the next. A message is acked once its notification was
 // sent (or dropped), so a restart within the window delivers it again.
@@ -91,7 +91,7 @@ type Sink struct {
 type item struct {
 	id       string
 	approval string // approval.requested's subject: an answer to it drops the item
-	inbox    bool   // it waits in anfs inbox (an approval, a run.resolved outcome inbox)
+	inbox    bool   // it waits in agm message (an approval, a run.resolved outcome inbox)
 	what     string
 	msgs     []jetstream.Msg
 }
@@ -354,7 +354,7 @@ func (s *Sink) flush(scope string) {
 	}
 }
 
-// what an event is, in a notification: an approval as anfs inbox ls's STEP and WHAT, else the
+// what an event is, in a notification: an approval as agm message ls's STEP and WHAT, else the
 // short type and the subject
 func what(ev cloudevent.Event) string {
 	d := ev.Data
@@ -431,7 +431,7 @@ func text(name string, items []*item) (title, msg string) {
 	}
 	msg = "anfs event ls"
 	if inbox > 0 {
-		msg = "anfs inbox"
+		msg = "agm message ls --to person"
 	}
 	switch {
 	case len(items) == 1:

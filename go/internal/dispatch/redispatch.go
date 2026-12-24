@@ -19,7 +19,7 @@ type Request struct {
 	Rule  string `json:"rule"`  // one rule's name, or "" for every rule that matches
 	By    string `json:"by"`    // who asked (their actor)
 	Again bool   `json:"again"` // also when the rule already handled the event (a failed run's second try)
-	// Note is appended to the run's prompt (anfs inbox redispatch --note; anfsd's own after a
+	// Note is appended to the run's prompt (agm message answer <id> redispatch --note; anfsd's own after a
 	// failed verify:, the check's output)
 	Note string `json:"note,omitempty"`
 }

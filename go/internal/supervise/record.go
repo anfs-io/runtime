@@ -154,7 +154,7 @@ const (
 	OutcomeInbox        = "inbox"
 )
 
-// Unhandled says whether the record is work that waits on the person in anfs inbox (STEP
+// Unhandled says whether the record is work that waits on the person in agm message (STEP
 // dispatch), and what it is: rejected for stale, loop, queue or rate, still held, or an outcome
 // anfsd put in the inbox (a verify: that failed again, needs-decision). The caller takes only a
 // rule's newest record for an event, and leaves out the dismissed.

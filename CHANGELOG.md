@@ -7,6 +7,11 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **`agm message`, not `anfs inbox`** (anfs-iwpr3): the kernel's inbox moved into agm, so what
+  anfsd prints names it: `anfsd inbox`'s errors and hints, `anfsd dispatch`'s `land:` line, a
+  run's prompt footer, the outcome lines (`agm message show <id>; agm message answer <id>
+  approve`) and a notification's message (`agm message ls --to person`). Text only: the records,
+  the paths and the `anfsd inbox` command are unchanged.
 - **anfsd calls no `anfs bug`** (anfs-tu6kr): the command is gone from the kernel, and its calls
   with it. A post-merge failure is `tests.failed` only (no report filed or noted, no
   `reports.json`; its data loses `report` and `noted`); landing closes no report (an approval

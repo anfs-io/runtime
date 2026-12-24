@@ -51,7 +51,7 @@ func waitSettled(store land.Store, id string, wait time.Duration, stderr io.Writ
 			break
 		}
 		if tty && a != nil {
-			fmt.Fprintf(stderr, "\r\033[Kanfs inbox: anfsd is on %s (%ds)", current(store, a), int(time.Since(start).Seconds()))
+			fmt.Fprintf(stderr, "\r\033[Kagm message: anfsd is on %s (%ds)", current(store, a), int(time.Since(start).Seconds()))
 			drawn = true
 		}
 		time.Sleep(waitTick)
@@ -101,10 +101,10 @@ func outcome(store land.Store, runs supervise.Store, a *land.Approval) (lines []
 			if a.Terminal {
 				at = " (at a terminal, the id typed back)"
 			}
-			lines = append(lines, fmt.Sprintf("next: %s %s waits for you%s: anfs inbox show %s; anfs inbox approve %s", a.Step, whatOf(a), at, a.Last8(), a.Last8()))
+			lines = append(lines, fmt.Sprintf("next: %s %s waits for you%s: agm message show %s; agm message answer %s approve", a.Step, whatOf(a), at, a.Last8(), a.Last8()))
 			return lines, failed
 		default:
-			lines = append(lines, fmt.Sprintf("%s %s: %s (anfs inbox show %s)", a.Step, a.Last8(), a.State, a.Last8()))
+			lines = append(lines, fmt.Sprintf("%s %s: %s (agm message show %s)", a.Step, a.Last8(), a.State, a.Last8()))
 			return lines, failed
 		}
 		if a.NextID == "" {
@@ -162,7 +162,7 @@ func doneLines(a *land.Approval) []string {
 	return out
 }
 
-// what an approval is, as anfs inbox ls's WHAT
+// what an approval is, as agm message ls's WHAT
 func whatOf(a *land.Approval) string {
 	switch a.Step {
 	case space.StepMerge:
@@ -211,7 +211,7 @@ func report(cfg *config.Config, store land.Store, runs supervise.Store, id, verb
 		if a != nil {
 			step = current(store, a)
 		}
-		lines = []string{fmt.Sprintf("still running after %ds: %s (anfs inbox show %s; anfs bus logs anfsd; its log: %s)",
+		lines = []string{fmt.Sprintf("still running after %ds: %s (agm message show %s; anfs bus logs anfsd; its log: %s)",
 			int(wait.Seconds()), step, last8, filepath.Join(store.ApprovalDir(id), "step.log"))}
 	}
 	if asJSON {

@@ -67,7 +67,7 @@ func (l *Lander) finishDone(a *Approval, result string) {
 	l.settle(a)
 }
 
-// settle: anfsd is done with what the answer to a led to (written last: anfs inbox waits for it)
+// settle: anfsd is done with what the answer to a led to (written last: agm message waits for it)
 func (l *Lander) settle(a *Approval) {
 	a.Settled = now()
 	l.Store.Save(a)

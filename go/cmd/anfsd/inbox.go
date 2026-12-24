@@ -21,7 +21,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
 
-// anfsd inbox: the inbox path's plumbing (anfs/anfsd's anfs inbox runs it; agents/04, F6).
+// anfsd inbox: the inbox path's plumbing (anfs/anfsd's agm message runs it; agents/04, F6).
 //
 //	anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
 //	                   [--reason T] [--through install|push] [-y] [--json]
@@ -134,23 +134,23 @@ func answerer(o *opts) (*land.Answer, error) {
 // terminal (the toolkit API, -y, none to open)
 func atTerminal(what, last8 string, yes bool, stderr io.Writer) (int, bool) {
 	if os.Getenv("ANFS_RPC") != "" {
-		fmt.Fprintf(stderr, "anfs inbox: %s is answered only at a terminal (anfs inbox approve %s there)\n", what, last8)
+		fmt.Fprintf(stderr, "agm message: %s is answered only at a terminal (agm message answer %s approve there)\n", what, last8)
 		return exitTerminal, false
 	}
 	if yes {
-		fmt.Fprintf(stderr, "anfs inbox: -y does not answer %s: at a terminal, type the id back (anfs inbox approve %s)\n", what, last8)
+		fmt.Fprintf(stderr, "agm message: -y does not answer %s: at a terminal, type the id back (agm message answer %s approve)\n", what, last8)
 		return exitTerminal, false
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		fmt.Fprintf(stderr, "anfs inbox: %s is answered only at a terminal, and there is none\n", what)
+		fmt.Fprintf(stderr, "agm message: %s is answered only at a terminal, and there is none\n", what)
 		return exitTerminal, false
 	}
 	defer tty.Close()
 	fmt.Fprintf(tty, "%s is yours to give at this terminal. Type %s to approve it: ", what, last8)
 	line, _ := bufio.NewReader(tty).ReadString('\n')
 	if strings.TrimSpace(line) != last8 {
-		fmt.Fprintln(stderr, "anfs inbox: not given (the id was not typed back): nothing done")
+		fmt.Fprintln(stderr, "agm message: not given (the id was not typed back): nothing done")
 		return exitRefused, false
 	}
 	return 0, true
@@ -203,7 +203,7 @@ func answerCmd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if why := inRun(runs); why != "" {
-		fmt.Fprintf(stderr, "anfs inbox: refused: %s\n", why)
+		fmt.Fprintf(stderr, "agm message: refused: %s\n", why)
 		return exitRefused
 	}
 	ans, err := answerer(o)
@@ -222,19 +222,19 @@ func answerCmd(args []string, stdout, stderr io.Writer) int {
 	a, err := store.Find(id)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			fmt.Fprintf(stderr, "anfs inbox: no approval %s (anfs inbox ls --all)\n", id)
+			fmt.Fprintf(stderr, "agm message: no approval %s (agm message ls --to person --all)\n", id)
 			return 2
 		}
-		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
+		fmt.Fprintf(stderr, "agm message: %v\n", err)
 		return 2
 	}
 	if a.State != land.Requested {
-		fmt.Fprintf(stderr, "anfs inbox: %s is %s, not waiting\n", a.Last8(), a.State)
+		fmt.Fprintf(stderr, "agm message: %s is %s, not waiting\n", a.Last8(), a.State)
 		return exitRefused
 	}
 	if th := o.value("--through"); th != "" {
 		if verb != "approve" || a.Step != space.StepMerge || a.Run == "" || (th != space.StepInstall && th != space.StepPush) {
-			fmt.Fprintln(stderr, "anfs inbox: --through install|push gives a run's later steps with its merge")
+			fmt.Fprintln(stderr, "agm message: --through install|push gives a run's later steps with its merge")
 			return exitUsage
 		}
 		ans.Through = th
@@ -254,10 +254,10 @@ func answerCmd(args []string, stdout, stderr io.Writer) int {
 	}
 	if err := land.WriteAnswer(store.AnswerFile(a.ID), ans); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			fmt.Fprintf(stderr, "anfs inbox: %s is answered already\n", a.Last8())
+			fmt.Fprintf(stderr, "agm message: %s is answered already\n", a.Last8())
 			return exitRefused
 		}
-		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
+		fmt.Fprintf(stderr, "agm message: %v\n", err)
 		return 1
 	}
 	return report(cfg, store, runs, a.ID, verb, wait, o.flags["--json"], stdout, stderr)
@@ -274,7 +274,7 @@ func said(cfg *config.Config, id, verb string, asJSON bool, stdout, stderr io.Wr
 		return 0
 	}
 	if status == "sent" {
-		fmt.Fprintf(stderr, "%s: %s, anfsd told (anfs inbox show %s; anfs bus logs anfsd)\n", id[len(id)-8:], verb, id[len(id)-8:])
+		fmt.Fprintf(stderr, "%s: %s, anfsd told (agm message show %s; anfs bus logs anfsd)\n", id[len(id)-8:], verb, id[len(id)-8:])
 	} else {
 		fmt.Fprintf(stderr, "%s: %s, recorded: anfsd is not running, it acts on it at its start\n", id[len(id)-8:], verb)
 	}
@@ -289,30 +289,30 @@ func dismiss(cfg *config.Config, runs supervise.Store, q string, ans *land.Answe
 	for _, x := range recs {
 		if len(q) >= 8 && (x.ID == q || strings.HasSuffix(x.ID, q)) {
 			if r != nil {
-				fmt.Fprintf(stderr, "anfs inbox: %s names several runs: give more of the id\n", q)
+				fmt.Fprintf(stderr, "agm message: %s names several runs: give more of the id\n", q)
 				return 2
 			}
 			r = x
 		}
 	}
 	if r == nil {
-		fmt.Fprintf(stderr, "anfs inbox: no unhandled item %s (anfs inbox ls)\n", q)
+		fmt.Fprintf(stderr, "agm message: no unhandled item %s (agm message ls --to person)\n", q)
 		return 2
 	}
 	if _, ok := r.Unhandled(); !ok {
-		fmt.Fprintf(stderr, "anfs inbox: run %s is %s: not unhandled work\n", r.Last8(), r.State)
+		fmt.Fprintf(stderr, "agm message: run %s is %s: not unhandled work\n", r.Last8(), r.State)
 		return exitRefused
 	}
 	if _, err := os.Stat(filepath.Join(runs.RunDir(r.ID), "dismissed.json")); err == nil {
-		fmt.Fprintf(stderr, "anfs inbox: %s is dismissed already\n", r.Last8())
+		fmt.Fprintf(stderr, "agm message: %s is dismissed already\n", r.Last8())
 		return exitRefused
 	}
 	if err := land.WriteAnswer(land.DismissFile(runs, r.ID), ans); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			fmt.Fprintf(stderr, "anfs inbox: %s is dismissed already\n", r.Last8())
+			fmt.Fprintf(stderr, "agm message: %s is dismissed already\n", r.Last8())
 			return exitRefused
 		}
-		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
+		fmt.Fprintf(stderr, "agm message: %v\n", err)
 		return 1
 	}
 	return said(cfg, r.ID, "dismiss", asJSON, stdout, stderr)
@@ -334,7 +334,7 @@ func askCmd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if why := inRun(runs); why != "" {
-		fmt.Fprintf(stderr, "anfs inbox: refused: %s (a run's job lands by its rule's land:)\n", why)
+		fmt.Fprintf(stderr, "agm message: refused: %s (a run's job lands by its rule's land:)\n", why)
 		return exitRefused
 	}
 	ans, err := answerer(o)
@@ -346,7 +346,7 @@ func askCmd(args []string, stdout, stderr io.Writer) int {
 		Sources: cfg.Paths.Sources, Agm: cfg.Settings.Agm}
 	a, err := l.RequestManual(o.rest[0], o.value("--job"), o.values["--repo"], ans.Actor, o.value("--space"), o.value("--space-path"))
 	if err != nil {
-		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)
+		fmt.Fprintf(stderr, "agm message: %v\n", err)
 		return 1
 	}
 	if o.flags["--json"] {
@@ -354,7 +354,7 @@ func askCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, string(b))
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s: %s of %s requested in %s (anfs inbox show %s)\n", a.Last8(), a.Step, a.Job, a.Space, a.Last8())
+	fmt.Fprintf(stdout, "%s: %s of %s requested in %s (agm message show %s)\n", a.Last8(), a.Step, a.Job, a.Space, a.Last8())
 	return 0
 }
 

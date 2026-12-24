@@ -249,7 +249,7 @@ func TestInboxAnswerWait(t *testing.T) {
 	}()
 	c, out, e := inbox("answer", m.Last8(), "approve", "--wait", "5")
 	want := "merged kernel f98e452..6d5753b (fast-forward)\nby hand: ppm install anfs/anfsd -y (it restarts anfsd under anfsd: by hand)\n" +
-		"next: install anfs/pcm waits for you: anfs inbox show " + inst.Last8() + "; anfs inbox approve " + inst.Last8() + "\n"
+		"next: install anfs/pcm waits for you: agm message show " + inst.Last8() + "; agm message answer " + inst.Last8() + " approve" + "\n"
 	if c != 0 || out != want || strings.Contains(e, "\r") {
 		t.Errorf("%d\n%s\nwant\n%s\nstderr %q", c, out, want, e)
 	}
@@ -283,7 +283,7 @@ func TestInboxAnswerWait(t *testing.T) {
 	p := &land.Approval{ID: supervise.NewID(), Step: "merge", State: land.Requested, Space: "machine", SpaceID: "machine", Repos: []land.Repo{{Name: "kernel"}}}
 	store.Save(p)
 	c, out, _ = inbox("answer", p.Last8(), "approve", "--wait", "1")
-	if c != 0 || !strings.HasPrefix(out, "still running after 1s: the answer of merge "+p.Last8()+" (anfs inbox show "+p.Last8()+"; anfs bus logs anfsd") {
+	if c != 0 || !strings.HasPrefix(out, "still running after 1s: the answer of merge "+p.Last8()+" (agm message show "+p.Last8()+"; anfs bus logs anfsd") {
 		t.Errorf("%d %s", c, out)
 	}
 

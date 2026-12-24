@@ -121,7 +121,7 @@ type ruleRow struct {
 	ToolsFrom       string   `json:"tools_from"`
 	DisallowedTools []string `json:"disallowed_tools"`
 	// the space's approvals: as the files say, its own merged down the spaces above it (wsm policy
-	// ls; not what is in force: anfs inbox, the policy)
+	// ls; not what is in force: agm message, the policy)
 	Approvals      string `json:"approvals"`
 	ApprovalsError string `json:"approvals_error"`
 	// the space's post_merge: (a source's suite after its main moves), and why it is invalid
@@ -413,7 +413,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  job:     %s\n  cwd:     %s\n  env:     %s\n  passes:  %s (of anfsd's environment; nothing else)\n  command: %s\n",
 			job, row.Cwd, strings.Join(row.Env, " "), strings.Join(row.Passed, " "), shellJoin(row.Argv))
 		if len(row.Land) > 0 {
-			fmt.Fprintf(stdout, "  verify:  %s (in the job, after the run exits 0 with commits)\n  land:    %s (each an approval: anfs inbox)\n",
+			fmt.Fprintf(stdout, "  verify:  %s (in the job, after the run exits 0 with commits)\n  land:    %s (each an approval: agm message)\n",
 				shellJoin(row.Verify), strings.Join(row.Land, ", "))
 		}
 	}

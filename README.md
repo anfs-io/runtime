@@ -146,7 +146,7 @@ skipped (`run.completed`, data `landed`).
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
 branch moved, main diverged, the job gone, the run stopped (`agm run stop`), a newer policy.
 
-**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `anfs inbox` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `anfs inbox redispatch` take `--note`: the request's `note`, appended to the run's prompt.
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `agm message ls` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `agm message answer <id> redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
 **Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
 `person`), a policy (anfs-30w1u): a step a space leaves out is its parent space's, up to the root
@@ -161,11 +161,11 @@ tightened needs no consent); a loosening keeps the old policy in force and reque
 approval, once per distinct content. A policy change, and a push under `push: person`, is answered
 only at a terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
 `space.yml` is the person's anyway. **An answer arrives only through the inbox path**: `anfsd
-inbox answer` (the kernel's `anfs inbox`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
+inbox answer` (the kernel's `agm message answer`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
 the run's process group or session, a process below it), asks at the terminal for what needs one,
 writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
 `approval.given`/`.refused` with that actor, and acts. An `approval.*` line in any spool is a
-record, never an answer. With `--wait SECONDS` (the kernel's `anfs inbox approve|refuse` passes 60)
+record, never an answer. With `--wait SECONDS` (the kernel's `agm message answer` passes 60)
 `anfsd inbox answer` then reads the record until anfsd **settled** it and prints what happened per
 step (`merged kernel f98e452..6d5753b (fast-forward)`, `installed anfs/pcm`, `closed r-…`, the
 failure and its `step.log`), what is left by hand, and what follows (the next approval and its id,
@@ -184,11 +184,11 @@ held for the rate is released from that hold).
 the person per space, so a Claude session's prompt hook (anfs/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
 one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs",
 "approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge kernel +3 (r-1)","install anfs/pcm"]}}}`
-(compact, keys in that order; the first two items, oldest first, as `anfs inbox ls`'s STEP and
+(compact, keys in that order; the first two items, oldest first, as `agm message ls`'s STEP and
 WHAT; a request with no space under `machine`; a space with nothing waiting left out). anfsd rewrites
 it (temp file, rename) half a second after any approval or run record is saved and after each
 answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
-the records stay the inbox (`anfs inbox` reads them).
+the records stay the inbox (`agm message` reads them).
 
 **Notifications** (anfs-hgiui): off until a space turns them on. A space's `rules:` names the
 events it wants told to the person, `- {on: <event type>, notify: person}` (`on:` as a `wake:`
@@ -199,7 +199,7 @@ takes those rules' subjects, `anfs.*.anfs.notify.test`, and `anfs.*.anfs.approva
 names `approval.requested` (its answers drop what was answered in time). The first event of a
 space opens a 10 s window; what is still unanswered at its end is one notification for the space
 (`anfs: merge kernel +3`, `anfs: 2 approvals waiting`, `anfs:
-<short type> <subject>: <data.title>`; the message `anfs inbox` when one waits there, else `anfs event
+<short type> <subject>: <data.title>`; the message `agm message ls --to person` when one waits there, else `anfs event
 ls`), so an `auto` approval (requested, then given at once) is dropped, and the drop logged. An
 approval to someone else than the person is not told. At most one a minute per space: the rest
 are counted into the next. The delivery is the kernel's one notifier, `anfs notify --json --from anfsd
@@ -253,7 +253,7 @@ never for a log. `anfsd hooks serve` runs the receiver alone, beside a running a
 ```
 anfsd run          ship, record, dispatch, supervise, land, notify, follow podman until SIGTERM (launchd or
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
-                   reload); SIGUSR1 reads the inbox's answers (anfs inbox)
+                   reload); SIGUSR1 reads the inbox's answers (agm message)
 anfsd ship --once  ship what is pending, then exit
 anfsd rules [--json] [space.yml...]       the rules and their status (agm rules)
 anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --event FILE
@@ -263,10 +263,10 @@ anfsd validate FILE...|-                  every line against the profile: FILE:L
                    a spool file's scope and month too; exit 1 on an invalid line (anfs event validate)
 anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
                    [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]
-                                          an answer through the inbox path (anfs inbox); 77 when it
+                                          an answer through the inbox path (agm message); 77 when it
                                           needs a terminal and has none; --wait: what it led to
 anfsd inbox ask merge|install|push --job J [--repo R]... [--space ID [--space-path P]] [--json]
-                                          a request for a job worked in by hand (anfs inbox ask)
+                                          a request for a job worked in by hand (agm message send --to person --ask)
 anfsd version
 ```
 

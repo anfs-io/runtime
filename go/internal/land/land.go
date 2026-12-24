@@ -10,7 +10,7 @@
 // id>.json, the one the person last accepted (a space first seen gets all person).
 //
 // An answer arrives only through the inbox path: answer.json, made exclusively by anfsd inbox
-// answer (anfs inbox approve|refuse, the ui through its grant) outside any run, read here when
+// answer (agm message answer, the ui through its grant) outside any run, read here when
 // anfsd is woken (SIGUSR1) and at start. anfsd never acts on an approval.* event it reads: such a
 // line is a record. Every approval.* event is written here, the answer's actor set from the
 // answer, never copied from a line someone else wrote. Under policy auto anfsd answers itself
@@ -449,7 +449,7 @@ func (l *Lander) next(a *Approval) {
 	l.Runs.LandEnd(a.Run, supervise.Completed, "", "", "")
 }
 
-// RequestManual is anfs inbox ask: a step for a job a session worked in by hand, with no run,
+// RequestManual is agm message send --ask: a step for a job a session worked in by hand, with no run,
 // no rule and no verify:, always the person's. merge: the job's repos (or those named) with
 // commits; install: the installed packages the job's branches change since they were cut; push:
 // the origins' main as it is now. Its events are in the space the request was made from (sid and
@@ -477,7 +477,7 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		sort.Strings(names)
 	}
 	a := &Approval{ID: newID(), Step: step, Space: "machine", SpaceID: "machine", Job: job, JobDir: dir, RequestedBy: by,
-		Policy: space.PolicyPerson + " (a request: anfs inbox ask)"}
+		Policy: space.PolicyPerson + " (a request: agm message send --ask)"}
 	if sid != "" && sid != "machine" {
 		a.SpaceID, a.Space = sid, spath
 		if a.Space == "" {
@@ -492,7 +492,7 @@ func (l *Lander) RequestManual(step, job string, names []string, by, sid, spath 
 		pkgs, byHand := l.installs(a.Repos)
 		a.ByHand = byHand
 		for _, p := range pkgs {
-			a.Then = append(a.Then, "install (anfs inbox ask install): ppm install "+p+" -y")
+			a.Then = append(a.Then, "install (agm message send --to person --ask install): ppm install "+p+" -y")
 		}
 	case space.StepInstall:
 		for _, n := range names {

@@ -29,7 +29,7 @@ var Never = []string{"git push", "gh", "sudo", "launchctl", "systemctl", "anfs r
 // table: rpc.discover's x-anfs-grant), less those the rule's tools: open by name
 // (Bash(dsm new:*) opens `dsm new`; a bare Bash opens none). So what an agent may run is derived
 // from the commands' own declarations: a command renamed or added is denied until a rule names
-// it, never opened by a list here falling behind. anfs inbox answers approvals: a run never does
+// it, never opened by a list here falling behind. agm message answers approvals: a run never does
 // (it also refuses with ANFS_RUN set).
 func Denied(s Spec) []string {
 	out := append([]string{}, Never...)

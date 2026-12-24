@@ -136,7 +136,7 @@ func TestMatchCommand(t *testing.T) {
 		"command: claude -p --output-format stream-json --verbose --permission-mode manual --permission-prompts none --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config --tools Read,Grep,Glob --add-dir ",
 		"--max-budget-usd 2",
 		"  verify:  agm work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
-		"  land:    merge, install (each an approval: anfs inbox)",
+		"  land:    merge, install (each an approval: agm message)",
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
 		"anfs-dev/loop (invalid): invalid: ",

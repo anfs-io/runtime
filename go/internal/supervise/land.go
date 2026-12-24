@@ -300,7 +300,7 @@ func contains(l []string, s string) bool {
 // --- unhandled work (04, 3a) --------------------------------------------------------------------
 
 // ReleaseHeld takes the rule's run of the event held for its rate out of that hold (agm
-// redispatch on a delayed event, anfs inbox redispatch): it is marked redispatched by by, so it
+// redispatch on a delayed event, agm message answer <id> redispatch): it is marked redispatched by by, so it
 // skips the rate and stale, and enters its role's queue when that has room. The run's id, or ""
 // when the rule holds no such run.
 func (s *Supervisor) ReleaseHeld(spaceID, rule, eventID, by string) string {
@@ -326,5 +326,5 @@ func (s *Supervisor) ReleaseHeld(spaceID, rule, eventID, by string) string {
 	return found.ID
 }
 
-// Wake has the scheduler look again (a cancel marker written for a held run, anfs inbox dismiss).
+// Wake has the scheduler look again (a cancel marker written for a held run, agm message answer <id> dismiss).
 func (s *Supervisor) Wake() { s.signal() }

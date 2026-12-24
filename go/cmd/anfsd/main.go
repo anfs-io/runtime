@@ -3,7 +3,7 @@
 // dispatcher (the dispatch rules in the installed spaces' space.yml, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
-// anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
+// agm message, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
 // on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
@@ -14,13 +14,13 @@
 //
 //	anfsd run          all of it until SIGTERM (the launchd agent / systemd unit anfs/anfsd writes);
 //	                   SIGHUP (anfs bus reload) reads the rules and the API's method table again;
-//	                   SIGUSR1 (anfs inbox) has the lander read the answers
+//	                   SIGUSR1 (agm message) has the lander read the answers
 //	anfsd rpc          the toolkit API: check (does it serve it), serve (one server alone)
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
 //	anfsd rules        the rules and their status (agm rules reads --json)
 //	anfsd match        what the rules would do with an event, starting nothing (agm match)
 //	anfsd validate     events checked against the profile (anfs event validate runs it)
-//	anfsd inbox        the inbox path's plumbing: answer, request (anfs inbox runs it)
+//	anfsd inbox        the inbox path's plumbing: answer, request (agm message runs it)
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help
 //
@@ -92,7 +92,7 @@ Usage:
   anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE]
               [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS]
               [-y] [--json]
-                     an answer, through the inbox path (anfs inbox): refused inside a
+                     an answer, through the inbox path (agm message): refused inside a
                      run; policy, a person's push and --through push are typed back
                      at the terminal (77 without one); answer.json, then SIGUSR1.
                      --wait: until anfsd settled it, then what it led to per step
@@ -401,7 +401,7 @@ func daemon(logf func(string, ...any)) int {
 		go func() { defer wg.Done(); ns.Run(ctx, b) }()
 	}
 
-	// SIGHUP (anfs bus reload): the rules again; SIGUSR1 (anfs inbox): the answers
+	// SIGHUP (anfs bus reload): the rules again; SIGUSR1 (agm message): the answers
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP, syscall.SIGUSR1)
 	go func() {
