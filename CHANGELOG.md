@@ -7,6 +7,20 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The pause is the bus's** (anfs-1e99h Q2, Q3): dispatch's pause is a `dispatch.pause` key in
+  an owner's KV bucket (one bucket per owner: agm's for `agm pause|resume`, anfsd's own for the
+  breaker), never a file. `internal/kv` lists every bucket (again every 10 s and at each
+  reconnect) and watches each; the newest pause by its `since` holds, a pause winning a tie.
+  anfsd fails closed: until every bucket is read, while NATS is away, with no `dispatch.pause`
+  anywhere or one it cannot read, no run starts (what is queued waits). A change wakes the
+  scheduler. The flag file (`~/.local/state/anfsd/paused`) is neither read nor written;
+  `config.Paths.Paused` and `Supervisor.PauseFile` are gone (`Supervisor.Pause`, a `Pauser`).
+  `anfsd migrate` moves an older anfsd's flag into anfsd's bucket, reads it back and says what
+  the bus then holds (exit 1 when a newer resume wins); the file stays for the person.
+  `TestPauseWhileStoppedHoldsAfterStart` proves a pause written while anfsd is stopped holds
+  after its start. The stream's limits are as decided (90 days, 1 GiB, discard old: unchanged).
+  `bus.Generation`.
+
 - **No role on the wire** (anfs-5biq8, the person's decision on its leftovers; events 0.52.0
   retires `actorrole`): a run gets no `ANFS_AS`, `run.json` has no `role` or `address`,
   `run.submitted` no `role`, and anfsd's stamp writes `actor`, `actorspace` and `actorrun` only (a

@@ -208,6 +208,7 @@ func TestRenderCommand(t *testing.T) {
 // SIGTERM leaves anfsd with exit 0
 func TestRunDispatches(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+	resumed(t, srv, "pw")
 	h := home(t, srv, "pw")
 	f, e := env(t, h)
 	installSpace(t, f, h)
@@ -332,6 +333,7 @@ func TestRedispatchAndHeldIdle(t *testing.T) {
 		t.Skip("10 s idle")
 	}
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+	resumed(t, srv, "pw")
 	h := home(t, srv, "pw")
 	f, e := env(t, h)
 	dir := filepath.Join(h, "spaces", "anfs-dev")

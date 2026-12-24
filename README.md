@@ -100,9 +100,13 @@ full`). Held runs leave hold oldest first when the queue has room and the rule's
 start (one timer per rule while it holds runs), survive a restart (they are records), and are
 checked against `stale` again when they would start. `rate:` counts runs as they enter the queue.
 **Spend and the kill switches** (anfs-f03d; `supervise/guard.go`), checked by the scheduler before
-every start: the pause flag (`~/.local/state/anfsd/paused`, its first line who and why; `agm
-pause|resume`), which the breaker also writes after `ANFSD_BREAKER` (3) runs failing in a
-row; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
+every start: the pause, current state on the bus (anfs-1e99h; `internal/kv`): a
+`dispatch.pause` key in an owner's KV bucket (`agm pause|resume` write agm's; the breaker,
+after `ANFSD_BREAKER` (3) runs failing in a row, anfsd's own), `{"paused":…,"since":…,"by":…,
+"reason":…}`, the newest by `since` holding (a pause wins a tie). anfsd names no bucket but its
+own: it lists them all and watches each. It fails closed: NATS away, a bucket not read, no
+`dispatch.pause` anywhere or one it cannot read, and nothing starts. `anfsd migrate` moves an
+older anfsd's flag file (`~/.local/state/anfsd/paused`) into its bucket, leaving the file; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
 nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
 its rule's `budget_usd` is rejected `budget`, a run that starts gets the rest as
 `--max-budget-usd`); and the daily ceiling `ANFSD_DAILY_USD` (20): the last 24 h's spend plus the

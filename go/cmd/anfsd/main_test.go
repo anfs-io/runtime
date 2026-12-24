@@ -16,6 +16,7 @@ import (
 
 	"github.com/anfs-io/runtime/go/internal/bus"
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
+	"github.com/anfs-io/runtime/go/internal/kv"
 	"github.com/anfs-io/runtime/go/internal/recorder"
 	"github.com/anfs-io/runtime/go/internal/sessionwatch"
 	"github.com/anfs-io/runtime/go/internal/testfake"
@@ -46,6 +47,35 @@ func home(t *testing.T, srv *testnats.Server, pw string) string {
 	os.WriteFile(filepath.Join(ns, "port"), []byte(strconv.Itoa(srv.Port)+"\n"), 0o600)
 	os.WriteFile(filepath.Join(ns, "users/anfsd"), []byte(pw+"\n"), 0o600)
 	return h
+}
+
+// setPause writes dispatch.pause into bucket as its owner would (agm pause, agm resume: agm's
+// kv.sh): dispatch fails closed without one (anfs-1e99h)
+func setPause(t *testing.T, srv *testnats.Server, pw, bucket string, p kv.Pause) {
+	t.Helper()
+	b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: pw}, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := b.WaitConnected(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := b.JetStream().CreateOrUpdateKeyValue(ctx, kv.Config(bucket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := json.Marshal(p)
+	if _, err := st.Put(ctx, kv.PauseKey, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// resumed: agm resume's key, an hour ago (dispatch runs)
+func resumed(t *testing.T, srv *testnats.Server, pw string) {
+	setPause(t, srv, pw, "agm", kv.Pause{Paused: false, Since: time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), By: "shell:t"})
 }
 
 func build(t *testing.T) string {

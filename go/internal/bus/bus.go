@@ -289,6 +289,14 @@ func (b *Bus) Connected() bool {
 	}
 }
 
+// Generation counts the connections made (each reconnect bumps it): a watcher that started on one
+// knows to start again when it moves on (internal/kv).
+func (b *Bus) Generation() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.gen
+}
+
 // WaitConnected blocks until the connection is up or ctx is done.
 func (b *Bus) WaitConnected(ctx context.Context) error {
 	b.mu.Lock()

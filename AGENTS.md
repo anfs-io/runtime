@@ -24,6 +24,9 @@ go/internal/spool            the month files, complete lines past each cursor, c
 go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS (max_msg_size: 4095 + the
                              headers) and a hub's staging streams ANFS_SRC_<device> (its sources,
                              filtered by space here), publish with Nats-Msg-Id; testdata: anfs/nats's layer users
+go/internal/kv               the bus's current state (anfs-1e99h): every owner's KV bucket listed and watched
+                             (Ready fails closed), Get/Prefix across them, Put into anfsd's own; pause.go:
+                             dispatch.pause, the newest by since holds, FromFlag (anfsd migrate)
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
 go/internal/space            space.yml's anfsd: block (access, rules: notify: person rules in notify.go,
                              approvals, post_merge, dispatcher) and agm.coordinator (the space's one

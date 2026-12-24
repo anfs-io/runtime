@@ -19,6 +19,7 @@
 //	anfsd rules        the rules and their status (agm rules reads --json)
 //	anfsd match        what the rules would do with an event, starting nothing (agm match)
 //	anfsd validate     events checked against the profile (anfs validate events runs it)
+//	anfsd migrate      an older anfsd's files moved to the bus (the pause flag)
 //	anfsd inbox        the inbox path's plumbing: answer, request (agm message runs it)
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help
@@ -47,6 +48,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
 	"github.com/anfs-io/runtime/go/internal/hooks"
+	"github.com/anfs-io/runtime/go/internal/kv"
 	"github.com/anfs-io/runtime/go/internal/land"
 	"github.com/anfs-io/runtime/go/internal/notify"
 	"github.com/anfs-io/runtime/go/internal/podman"
@@ -100,6 +102,10 @@ Usage:
               [--space-path P]] [--json]
                      a step for a job worked in by hand: recorded and requested,
                      the person's to answer; its events in that space (else host)
+  anfsd migrate      what an older anfsd kept in files moved to the bus: the pause flag
+                     (~/.local/state/anfsd/paused) into anfsd's bucket as dispatch.pause,
+                     read back, and what the bus says of the pause; the flag stays for the
+                     person to remove. Exit 1 when the bus then says not paused
   anfsd hooks serve  the webhook receiver alone, in the foreground, until SIGTERM: what
                      anfsd run starts when ANFSD_HOOKS_PORT is set, for a trial beside
                      a running anfsd (its events go to the same spool, shipped by it)
@@ -166,6 +172,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return validateCmd(args[1:], os.Stdin, stdout, stderr)
 	case "inbox":
 		return inboxCmd(args[1:], os.Stdin, stdout, stderr)
+	case "migrate":
+		return migrateCmd(args[1:], stdout, stderr)
 	case "hooks":
 		return hooksCmd(args[1:], stdout, stderr)
 	case "rpc":
@@ -271,7 +279,6 @@ func daemon(logf func(string, ...any)) int {
 
 		RunEventsMax: cfg.Settings.RunEventsMax,
 		ClaudeBare:   cfg.Settings.ClaudeBare,
-		PauseFile:    cfg.Paths.Paused,
 		SpendFile:    filepath.Join(cfg.Paths.State, "dispatch.json"),
 		DailyUSD:     cfg.Settings.DailyUSD,
 		BreakAfter:   cfg.Settings.BreakAfter,
@@ -279,9 +286,33 @@ func daemon(logf func(string, ...any)) int {
 	if cfg.Settings.RunUnits == supervise.UnitsSystemd {
 		sup.Units = supervise.UnitsSystemd
 	}
-	logf("dispatch: daily ceiling %s, breaker %s, runs as %s%s", map[bool]string{true: fmt.Sprintf("%.2f USD", cfg.Settings.DailyUSD), false: "off"}[cfg.Settings.DailyUSD > 0],
-		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits,
-		map[bool]string{true: "; paused: " + sup.Paused(), false: ""}[sup.Paused() != ""])
+	// the bus's current state (anfs-1e99h): every owner's KV bucket watched; the pause is the
+	// newest dispatch.pause of them, failing closed (internal/kv)
+	view := &kv.View{Bus: b, Logf: logf}
+	sup.Pause = view
+	said := "-"
+	var saidMu sync.Mutex
+	view.OnChange = func() {
+		sup.Wake()
+		// a bucket being read is said once it is (one that cannot be is kv's own line)
+		if ok, _ := view.Ready(); !ok && b.Connected() {
+			return
+		}
+		p := view.Paused()
+		saidMu.Lock()
+		defer saidMu.Unlock()
+		if p == said {
+			return
+		}
+		said = p
+		if p == "" {
+			logf("dispatch: not paused (the bus's %s)", kv.PauseKey)
+		} else {
+			logf("dispatch: paused: %s", p)
+		}
+	}
+	logf("dispatch: daily ceiling %s, breaker %s, runs as %s; paused until the bus's %s says otherwise", map[bool]string{true: fmt.Sprintf("%.2f USD", cfg.Settings.DailyUSD), false: "off"}[cfg.Settings.DailyUSD > 0],
+		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits, kv.PauseKey)
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm}
 	sup.Lander = lander
@@ -302,8 +333,13 @@ func daemon(logf func(string, ...any)) int {
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
 		return d.RedispatchNow(dispatch.Request{Event: string(line), Rule: rule, By: by, Again: true, Note: note})
 	}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); view.Run(ctx) }()
 	if err := sup.Start(ctx); err != nil {
 		logf("runs: %v", err)
+		stop()
+		wg.Wait()
 		return 1
 	}
 	d.Reload(ctx)
@@ -312,7 +348,6 @@ func daemon(logf func(string, ...any)) int {
 	sched.Start(ctx)
 	lander.Start(ctx)
 	summary.Start(ctx)
-	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}

@@ -56,10 +56,10 @@ type Supervisor struct {
 	// Redispatch is the dispatcher's: a verify: that failed for the first time is redispatched
 	// through it (outcome.go); nil: such a run goes to the inbox
 	Redispatch RedispatchFunc
-	// The kill switches (guard.go, anfs-f03d): the pause flag's file ("" none), the daily
-	// ceiling in USD (ANFSD_DAILY_USD; 0 none), the failures in a row that pause dispatch
-	// (ANFSD_BREAKER; 0 none)
-	PauseFile string
+	// The kill switches (guard.go, anfs-f03d): the pause (the bus's, internal/kv: nil, none),
+	// the daily ceiling in USD (ANFSD_DAILY_USD; 0 none), the failures in a row that pause
+	// dispatch (ANFSD_BREAKER; 0 none)
+	Pause Pauser
 	// SpendFile is where the spend is written for anfs bus status (guard.go, writeSpend:
 	// $ANFSD_STATE_HOME/dispatch.json; "" none)
 	SpendFile  string

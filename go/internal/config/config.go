@@ -38,9 +38,7 @@ type Paths struct {
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
-	// Paused is dispatch's pause flag (agm pause; the breaker): no run starts while it is
-	Paused  string // $XDG_STATE_HOME/anfsd/paused
-	Sources string
+	Sources      string
 	// Work is agm's jobs, a standard with no setting (core's anfs_work_home): <Work>/<job>/
 	Work string // $ANFS_DATA_HOME/work ($XDG_DATA_HOME/anfs/work)
 	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
@@ -228,7 +226,6 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Approvals = filepath.Join(p.State, "approvals")
 	p.Policy = filepath.Join(p.State, "policy")
 	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
-	p.Paused = filepath.Join(p.State, "paused")
 	anfsData := filepath.Join(data, "anfs")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		anfsData = v

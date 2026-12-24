@@ -3,9 +3,10 @@ package supervise
 // The kill switches (anfs-f03d; anfs-3cvx decision 7: in anfsd, no proxy). Checked by the
 // scheduler before every start, so they hold runs back without dropping them:
 //
-//   - the pause flag: a file (ANFSD_STATE_HOME/paused, one line: who paused and why). While it
-//     is there no run starts; what is queued waits. agm pause writes it, resume removes
-//     it and sends SIGHUP (a reload wakes the scheduler). The circuit breaker writes it too.
+//   - the pause: current state on the bus (internal/kv, anfs-1e99h): the newest dispatch.pause
+//     of the owners' buckets. While it says paused, or cannot be read (fail closed), no run
+//     starts; what is queued waits. agm pause and agm resume write agm's; a change wakes the
+//     scheduler (the view's OnChange). The circuit breaker writes anfsd's own.
 //   - the circuit breaker: BreakAfter runs failing in a row on this machine (exit, timeout, spawn,
 //     job) pause dispatch. A completed run resets the count; so does a resume.
 //   - the budget per event: what every run of one event cost (retries and redispatches included:
@@ -28,7 +29,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/anfs-io/runtime/go/internal/harness"
@@ -43,31 +43,28 @@ type spend struct {
 	usd   float64
 }
 
-// Paused is the pause flag's line ("" when dispatch is not paused).
-func (s *Supervisor) Paused() string {
-	if s.PauseFile == "" {
-		return ""
-	}
-	b, err := os.ReadFile(s.PauseFile)
-	if err != nil {
-		return ""
-	}
-	line := strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0])
-	if line == "" {
-		line = "paused"
-	}
-	return line
+// Pauser is the pause (internal/kv's View): Paused is "" while runs may start, else why not;
+// Pause pauses dispatch (the breaker).
+type Pauser interface {
+	Paused() string
+	Pause(by, why string) error
 }
 
-// Pause writes the pause flag (unless it is there): since <time> by <who>: <why>.
-func (s *Supervisor) Pause(by, why string) bool {
-	if s.PauseFile == "" || s.Paused() != "" {
+// Paused is why no run may start now ("" when they may).
+func (s *Supervisor) Paused() string {
+	if s.Pause == nil {
+		return ""
+	}
+	return s.Pause.Paused()
+}
+
+// pause pauses dispatch (unless it is paused): since now, by who, why.
+func (s *Supervisor) pause(by, why string) bool {
+	if s.Pause == nil || s.Paused() != "" {
 		return false
 	}
-	os.MkdirAll(filepath.Dir(s.PauseFile), 0o700)
-	line := fmt.Sprintf("since %s by %s: %s\n", now(), by, why)
-	if err := os.WriteFile(s.PauseFile, []byte(line), 0o600); err != nil {
-		s.Logf("dispatch: the pause flag not written: %v", err)
+	if err := s.Pause.Pause(by, why); err != nil {
+		s.Logf("dispatch: the pause not written: %v", err)
 		return false
 	}
 	s.Logf("dispatch paused by %s: %s", by, why)
@@ -237,7 +234,7 @@ func (s *Supervisor) breaker(r *Record, state, reason string) {
 	n := s.fails
 	s.mu.Unlock()
 	if n >= s.BreakAfter {
-		if s.Pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm resume", n, r.ID, r.Rule, reason)) {
+		if s.pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm resume", n, r.ID, r.Rule, reason)) {
 			s.mu.Lock()
 			s.fails = 0
 			s.mu.Unlock()

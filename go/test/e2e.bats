@@ -69,6 +69,9 @@ CONF
   [[ "$url" == nats://* ]] || { cat "$BATS_TEST_TMPDIR/nats.log"; false; }
   echo "${url##*:}" > "$NS/port"
   export NATS_URL="$url" NATS_USER=admin NATS_PASSWORD=adminpw
+  # dispatch fails closed without a pause key on the bus (anfs-1e99h): agm resume's, an hour ago
+  nats kv add agm --history=1 >/dev/null
+  nats kv put agm dispatch.pause "{\"paused\":false,\"since\":\"$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)\",\"by\":\"shell:e2e\"}" >/dev/null
   ANFSD_PID=""
 }
 

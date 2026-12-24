@@ -142,9 +142,6 @@ func TestPathsAndSettings(t *testing.T) {
 	if (runtime.GOOS == "linux") != (err == nil) {
 		t.Errorf("ANFSD_RUN_UNITS=systemd on %s: %v", runtime.GOOS, err)
 	}
-	if p.Paused != filepath.Join(home, ".local/state/anfsd/paused") {
-		t.Errorf("paused %s", p.Paused)
-	}
 	if p.Runs != filepath.Join(home, ".local/state/anfsd/runs") {
 		t.Errorf("runs %s", p.Runs)
 	}

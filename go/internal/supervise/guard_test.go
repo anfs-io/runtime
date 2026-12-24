@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -25,12 +26,27 @@ func (r *rig) stays(id string, d time.Duration) {
 	}
 }
 
-// the pause flag: nothing starts while it is there, what is queued waits (not dropped); removed
-// and the scheduler woken (SIGHUP's reload does SetConcurrency), the run starts
-func TestPauseFlagHoldsRuns(t *testing.T) {
+// a pause in memory (internal/kv's View on the bus is the daemon's)
+type memPause struct {
+	mu   sync.Mutex
+	line string
+}
+
+func (m *memPause) Paused() string { m.mu.Lock(); defer m.mu.Unlock(); return m.line }
+func (m *memPause) Pause(by, why string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.line = "since now by " + by + ": " + why
+	return nil
+}
+func (m *memPause) set(line string) { m.mu.Lock(); m.line = line; m.mu.Unlock() }
+
+// the pause: nothing starts while it holds, what is queued waits (not dropped); lifted and the
+// scheduler woken (the view's OnChange), the run starts
+func TestPauseHoldsRuns(t *testing.T) {
 	r := newRig(t, 2)
-	r.sup.PauseFile = filepath.Join(t.TempDir(), "paused")
-	os.WriteFile(r.sup.PauseFile, []byte("since now by person: looking at the spend\n"), 0o600)
+	p := &memPause{line: "since now by person: looking at the spend"}
+	r.sup.Pause = p
 	r.start()
 	rc := rec("r", "claude", "")
 	r.submit(rc)
@@ -38,19 +54,21 @@ func TestPauseFlagHoldsRuns(t *testing.T) {
 	if !strings.Contains(r.logs.String(), "dispatch paused (since now by person: looking at the spend): 1 runs wait") {
 		t.Errorf("log:\n%s", r.logs)
 	}
-	os.Remove(r.sup.PauseFile)
-	r.sup.SetConcurrency(sid, 1)
+	p.set("")
+	r.sup.Wake()
 	r.waitState(rc.ID, Completed, 10*time.Second)
 	if !strings.Contains(r.logs.String(), "dispatch resumed") {
 		t.Errorf("log:\n%s", r.logs)
 	}
 }
 
-// the breaker: BreakAfter failures in a row write the pause flag; the next run waits; a failed
-// run with a budget and no figure from its harness is charged its allowance (estimated)
+// the breaker: BreakAfter failures in a row pause dispatch (the bus's pause, anfsd's own); the
+// next run waits; a failed run with a budget and no figure from its harness is charged its
+// allowance (estimated)
 func TestBreakerPauses(t *testing.T) {
 	r := newRig(t, 1)
-	r.sup.PauseFile = filepath.Join(t.TempDir(), "paused")
+	p := &memPause{}
+	r.sup.Pause = p
 	r.sup.BreakAfter = 2
 	r.f.Mode("exit 3")
 	r.start()
@@ -62,9 +80,8 @@ func TestBreakerPauses(t *testing.T) {
 		ids = append(ids, rc.ID)
 		r.waitState(rc.ID, Failed, 10*time.Second)
 	}
-	b, err := os.ReadFile(r.sup.PauseFile)
-	if err != nil || !strings.Contains(string(b), "by anfsd: breaker: 2 runs failed in a row, the last "+ids[1]) {
-		t.Fatalf("pause flag %q %v\nlog:\n%s", b, err, r.logs)
+	if l := p.Paused(); !strings.Contains(l, "by anfsd: breaker: 2 runs failed in a row, the last "+ids[1]) {
+		t.Fatalf("pause %q\nlog:\n%s", l, r.logs)
 	}
 	d, _ := r.sup.Store.Load(ids[0])
 	if d.CostUSD != 0.25 || !d.CostEstimated {
