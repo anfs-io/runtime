@@ -37,10 +37,10 @@ func TestInboxAnswers(t *testing.T) {
 	r.origin("kernel", "pcm")
 	r.start()
 	r.f.Setenv(t)
-	if out, err := exec.Command(r.f.Agm, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
+	if out, err := exec.Command(r.f.Agm, "job", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	wt := filepath.Join(r.f.Work, "hand-1", "kernel")
+	wt := filepath.Join(r.f.Jobs, "hand-1", "kernel")
 	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "by hand")
 	a, err := r.l.RequestManual("", "merge", "hand-1", nil, "shell:t", "", "")
 	if err != nil {
@@ -94,7 +94,7 @@ func TestInboxAnswers(t *testing.T) {
 	has(t, r.evs("actor"), "approval.given actor=shell:person")
 
 	// a dismissal of unhandled work, the same way
-	rej := &supervise.Record{ID: supervise.NewID(), Rule: "x", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "stale"}
+	rej := &supervise.Record{ID: supervise.NewID(), Route: "x", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "stale"}
 	r.sup.Store.Save(rej)
 	line := inboxLine(t, cloudevent.New{Type: "message.answered", Subject: rej.ID, Actor: "shell:person", Host: "this",
 		Data: map[string]string{"kind": "unhandled", "verb": "dismiss", "via": "ui", "reason": "old"}}, "")
@@ -116,10 +116,10 @@ func TestInboxAsk(t *testing.T) {
 	r.origin("kernel", "pcm")
 	r.start()
 	r.f.Setenv(t)
-	if out, err := exec.Command(r.f.Agm, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
+	if out, err := exec.Command(r.f.Agm, "job", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	gitIn(t, filepath.Join(r.f.Work, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
+	gitIn(t, filepath.Join(r.f.Jobs, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
 	id := supervise.NewID()
 	line := inboxLine(t, cloudevent.New{Scope: sid, SpacePath: "anfs", Type: "message.sent", Subject: id, Actor: "claude:5a52abcd", Host: "this",
 		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1", "repos": "kernel"}}, "")

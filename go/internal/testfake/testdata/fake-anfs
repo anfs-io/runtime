@@ -1,9 +1,9 @@
 #!/bin/sh
-# A fake anfs for anfsd's tests (jobs are fake-agm's: agm work): anfs notify (below); anfs
+# A fake anfs for anfsd's tests (jobs are fake-agm's: agm job): anfs notify (below); anfs
 # __rpctable (a small method table: the denials). Every other call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
-export FAKE_LOG FAKE_CTL FAKE_WORK
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
+export FAKE_LOG FAKE_CTL FAKE_JOBS
 # the method table (anfs __rpctable, the denials: a read, not logged): a few of each grant, and
 # the forwarders
 if [ "$1" = __rpctable ]; then
@@ -13,7 +13,7 @@ if [ "$1" = __rpctable ]; then
  {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
  {"name":"anfs.source.add","x-anfs-tool":"anfs","x-anfs-command":"source add","x-anfs-grant":"write","params":[]},
  {"name":"anfs.source.ls","x-anfs-tool":"anfs","x-anfs-command":"source ls","x-anfs-grant":"read","params":[]},
- {"name":"agm.work.run","x-anfs-tool":"agm","x-anfs-command":"work run","x-anfs-grant":"write","params":[]},
+ {"name":"agm.job.run","x-anfs-tool":"agm","x-anfs-command":"job run","x-anfs-grant":"write","params":[]},
  {"name":"anfs.setup","x-anfs-tool":"anfs","x-anfs-command":"setup","x-anfs-grant":"terminal","params":[]}]},
  "bins":{},"aliases":{"package":"ppm"},"watch":[]}
 JSON

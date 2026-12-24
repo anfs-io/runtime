@@ -122,7 +122,7 @@ func parseApprovals(n *yaml.Node) (Approvals, error) {
 
 // checkLand: steps of Steps, merge first, each once, in Steps' order; a job to land; verify:
 // required (the check anfsd runs before it asks), and only with land:
-func checkLand(r *Rule, land, verify []string, env Env) error {
+func checkLand(r *Route, land, verify []string, env Env) error {
 	if len(land) == 0 {
 		if len(verify) > 0 {
 			return errors.New("verify: is land:'s check: a rule without land: has none")

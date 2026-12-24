@@ -60,7 +60,7 @@ type Lander struct {
 	// Summary is the inbox's summary.json (agents/06b), poked after each Process (a dismissal
 	// renames a file and saves no record); nil: none
 	Summary *Summary
-	// Agm is the agm program (agm work path: a job a session worked in by hand); "" is agm on PATH
+	// Agm is the agm program (agm job path: a job a session worked in by hand); "" is agm on PATH
 	Agm string
 	// Host is this host's name: an answer or an ask written on another is not acted on
 	Host string
@@ -127,7 +127,7 @@ func newID() string { return uuid.Must(uuid.NewV7()).String() }
 func (l *Lander) emit(a *Approval, typ string, by *Answer, data map[string]string) string {
 	d := map[string]string{"step": a.Step}
 	if a.Run != "" {
-		d["run"], d["rule"], d["job"] = a.Run, a.Rule, a.Job
+		d["run"], d["rule"], d["job"] = a.Run, a.Route, a.Job
 	} else if a.Job != "" {
 		d["job"] = a.Job
 	}
@@ -287,7 +287,7 @@ func (l *Lander) Hand(r *supervise.Record) error {
 }
 
 func fromRun(r *supervise.Record, step string) *Approval {
-	a := &Approval{ID: newID(), Step: step, Space: r.Space, SpaceID: r.SpaceID, Run: r.ID, Rule: r.Rule, Job: r.Job,
+	a := &Approval{ID: newID(), Step: step, Space: r.Space, SpaceID: r.SpaceID, Run: r.ID, Route: r.Route, Job: r.Job,
 		JobDir: r.Cwd, Trigger: r.Event, TriggerType: r.EventType}
 	return a
 }
@@ -402,7 +402,7 @@ func (l *Lander) next(a *Approval) {
 	for len(steps) > 0 {
 		step := steps[0]
 		steps = steps[1:]
-		b := &Approval{ID: newID(), Step: step, Space: a.Space, SpaceID: a.SpaceID, Run: a.Run, Rule: a.Rule, Job: a.Job,
+		b := &Approval{ID: newID(), Step: step, Space: a.Space, SpaceID: a.SpaceID, Run: a.Run, Route: a.Route, Job: a.Job,
 			JobDir: a.JobDir, Trigger: a.Trigger, TriggerType: a.TriggerType, Next: steps}
 		accepted := l.Accepted(a.SpaceID)
 		b.Policy = accepted[step]
@@ -462,7 +462,7 @@ func (l *Lander) RequestManual(id, step, job string, names []string, by, sid, sp
 	if agm == "" {
 		agm = "agm"
 	}
-	o, err := l.out(time.Minute, "", agm, "work", "path", job)
+	o, err := l.out(time.Minute, "", agm, "job", "path", job)
 	if err != nil {
 		return nil, fmt.Errorf("no job %s: %v", job, err)
 	}
@@ -772,13 +772,13 @@ func (l *Lander) Dismiss(id string, ans *Answer) error {
 	}
 	reason := harness.Cut(ans.Reason, 500)
 	l.emitEvent(r.SpaceID, r.Space, "inbox.dismissed", r.ID, ans, map[string]string{
-		"run": r.ID, "rule": r.Rule, "trigger": r.Event, "reason": reason, "via": ans.Via})
+		"run": r.ID, "rule": r.Route, "trigger": r.Event, "reason": reason, "via": ans.Via})
 	if r.State == supervise.Submitted {
 		os.WriteFile(filepath.Join(l.RunStore.RunDir(id), "cancel"), []byte(ans.Actor+"\n"), 0o600)
 		if l.Runs != nil {
 			l.Runs.Wake()
 		}
 	}
-	l.logf("run %s (%s): dismissed by %s", r.ID, r.Rule, ans.Actor)
+	l.logf("run %s (%s): dismissed by %s", r.ID, r.Route, ans.Actor)
 	return nil
 }

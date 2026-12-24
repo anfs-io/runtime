@@ -85,10 +85,10 @@ func FromRow(r Installed, env Env) *Space {
 }
 
 // Rules is every rule of the spaces, in order.
-func Rules(spaces []*Space) []*Rule {
-	var out []*Rule
+func Rules(spaces []*Space) []*Route {
+	var out []*Route
 	for _, s := range spaces {
-		out = append(out, s.Rules...)
+		out = append(out, s.Routes...)
 	}
 	return out
 }

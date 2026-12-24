@@ -351,7 +351,7 @@ func (p *Runner) execute(ctx context.Context, c Conf, req request, dir string, r
 		return fail("scratch: " + err.Error())
 	}
 	defer os.RemoveAll(scratch)
-	tree := filepath.Join(scratch, filepath.Base(c.Source)) // named for its label, as agm work names a worktree
+	tree := filepath.Join(scratch, filepath.Base(c.Source)) // named for its label, as agm job names a worktree
 	origin := filepath.Join(p.Sources, c.Source)
 	for _, argv := range [][]string{
 		{"git", "clone", "-q", "--shared", "--no-checkout", origin, tree},
@@ -696,7 +696,7 @@ func (p *Runner) cmd(argv ...string) (string, error) {
 	for _, kv := range p.env() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_JOB", "ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)

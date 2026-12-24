@@ -224,7 +224,7 @@ func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
 		if r.Event == "" {
 			continue
 		}
-		k := r.SpaceID + "/" + r.Rule + "|" + r.Event
+		k := r.SpaceID + "/" + r.Route + "|" + r.Event
 		if _, ok := newest[k]; !ok {
 			keys = append(keys, k)
 		}
@@ -249,7 +249,7 @@ func unhandled(runs []*supervise.Record, rs supervise.Store) []pending {
 			at = r.Submitted
 		}
 		out = append(out, pending{sid: scopeOf(r.SpaceID), space: r.Space, at: at,
-			item: "dispatch " + r.EventType + subj + " for " + r.Rule + " " + what})
+			item: "dispatch " + r.EventType + subj + " for " + r.Route + " " + what})
 	}
 	return out
 }

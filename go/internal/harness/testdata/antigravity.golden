@@ -12,7 +12,7 @@ Fix it.\n\n---\nfooter
 --add-dir
 /state/runs/r1/events
 --add-dir
-/tmp/anfs-work-501-3
+/tmp/anfs-job-501-3
 --model
 m1
 --print-timeout

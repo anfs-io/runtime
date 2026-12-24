@@ -86,7 +86,7 @@ func TestEveryKey(t *testing.T) {
 			t.Errorf("access[%d] = %v, want %v", i, s.Access[i], a)
 		}
 	}
-	r := s.Rules[0]
+	r := s.Routes[0]
 	if r.Status != StatusOK || r.Reason != "" {
 		t.Fatalf("status %s: %s", r.Status, r.Reason)
 	}
@@ -111,7 +111,7 @@ anfsd:
   routes:
     - {name: r, on: {type: report.created}, wake: coordinator, prompt: hi}
 `), "x", "/x", env(t))
-	r := s.Rules[0]
+	r := s.Routes[0]
 	if r.Status != StatusOK || r.Timeout != time.Hour || r.Stale != 24*time.Hour || r.Rate != (Rate{20, time.Hour}) ||
 		r.Retries != 0 || r.Job != nil || r.Concurrency() != 1 || r.Queue() != 10 || !r.Enabled || r.Overflow != "delay" || r.Hold != 20 {
 		t.Errorf("%s %s %+v %+v", r.Status, r.Reason, r, s.Coordinator)
@@ -135,22 +135,22 @@ anfsd:
 	if s.Coordinator == nil || s.Coordinator.Harness != "claude" {
 		t.Errorf("coordinator: %+v", s.Coordinator)
 	}
-	if s.Rules[0].Status != StatusOK {
-		t.Errorf("%s %s", s.Rules[0].Status, s.Rules[0].Reason)
+	if s.Routes[0].Status != StatusOK {
+		t.Errorf("%s %s", s.Routes[0].Status, s.Routes[0].Reason)
 	}
 }
 
-func rule(t *testing.T, extraTop, ruleYAML string, e Env) *Rule {
+func rule(t *testing.T, extraTop, ruleYAML string, e Env) *Route {
 	t.Helper()
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "prompts"), 0o755)
 	os.WriteFile(filepath.Join(dir, "prompts/p.md"), []byte("A report: {{subject}}\n"), 0o644)
 	y := "id: abcde23456\nagm:\n  coordinator: {harness: claude}\nanfsd:\n" + extraTop + "  routes:\n    - " + ruleYAML + "\n"
 	s := Parse([]byte(y), "sp", dir, e)
-	if len(s.Rules) == 0 {
+	if len(s.Routes) == 0 {
 		t.Fatalf("no rule from %s", y)
 	}
-	return s.Rules[0]
+	return s.Routes[0]
 }
 
 func TestInvalid(t *testing.T) {
@@ -220,12 +220,12 @@ func TestMissingPrograms(t *testing.T) {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	r = rule(t, "", `{name: r, on: {type: report.created}, wake: coordinator, prompt: x, job: {name: j, repos: [core]}}`, env(t, "agm"))
-	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs agm work") || !strings.Contains(r.Reason, "ppm install anfs/agm") {
+	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "job: needs agm job") || !strings.Contains(r.Reason, "ppm install anfs/agm") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// both missing: both said
 	r = rule(t, "", `{name: r, on: {type: report.created}, wake: coordinator, prompt: x, job: {name: j, repos: [core]}}`, env(t, "agm", "claude"))
-	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "agm work") {
+	if r.Status != StatusUnavailable || !strings.Contains(r.Reason, "claude is not on") || !strings.Contains(r.Reason, "agm job") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// wrong in itself: invalid, whatever this machine has
@@ -235,10 +235,10 @@ func TestMissingPrograms(t *testing.T) {
 	}
 	// disabled: disabled, the missing program a warning
 	r = rule(t, "", `{name: r, on: {type: report.created}, wake: coordinator, prompt: x, enabled: false, job: {name: j, repos: [core]}}`, env(t, "agm"))
-	if r.Status != StatusDisabled || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "unavailable here: job: needs agm work") {
+	if r.Status != StatusDisabled || len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "unavailable here: job: needs agm job") {
 		t.Errorf("%s %v", r.Status, r.Warnings)
 	}
-	// job: none needs no agm work
+	// job: none needs no agm job
 	r = rule(t, "", `{name: r, on: {type: report.created}, wake: coordinator, prompt: x, job: none}`, env(t, "agm"))
 	if r.Status != StatusOK || r.Job != nil {
 		t.Errorf("%s %s", r.Status, r.Reason)
@@ -278,10 +278,10 @@ func TestStatuses(t *testing.T) {
 // bare; never a skip
 func TestTools(t *testing.T) {
 	e := env(t)
-	parse := func(coordTools, ruleTools string) *Rule {
+	parse := func(coordTools, ruleTools string) *Route {
 		dir := t.TempDir()
 		y := "id: abcde23456\nagm:\n  coordinator: {harness: claude" + coordTools + "}\nanfsd:\n  routes:\n    - {name: r, on: {type: x.y}, wake: coordinator, prompt: x" + ruleTools + "}\n"
-		return Parse([]byte(y), "sp", dir, e).Rules[0]
+		return Parse([]byte(y), "sp", dir, e).Routes[0]
 	}
 	r := parse("", "")
 	if r.Status != StatusOK || strings.Join(r.Tools, " ") != "Read Grep Glob" || r.ToolsFrom != "default" || r.DisallowedTools != nil {
@@ -329,24 +329,24 @@ anfsd:
     - {name: t, on: {type: source.updated, space: "*"}, wake: coordinator, prompt: x}
 `), "sp", "/sp", env(t))
 	got := []string{}
-	for _, r := range s.Rules {
+	for _, r := range s.Routes {
 		got = append(got, r.Name+"="+r.Status)
 	}
 	if strings.Join(got, " ") != "r=ok r=invalid s=invalid t=ok" {
 		t.Errorf("%v", got)
 	}
-	if !strings.Contains(s.Rules[1].Reason, "named twice") {
-		t.Error(s.Rules[1].Reason)
+	if !strings.Contains(s.Routes[1].Reason, "named twice") {
+		t.Error(s.Routes[1].Reason)
 	}
 	// no id: every rule invalid
 	s = Parse([]byte("agm: {coordinator: {harness: claude}}\nanfsd: {routes: [{name: r, on: {type: x.y}, wake: coordinator, prompt: x}]}\n"), "sp", "/sp", env(t))
-	if s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, "no id:") {
-		t.Errorf("%s %s", s.Rules[0].Status, s.Rules[0].Reason)
+	if s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, "no id:") {
+		t.Errorf("%s %s", s.Routes[0].Status, s.Routes[0].Reason)
 	}
 	// a bad coordinator makes its wake: rules invalid; its notify: rules still load
 	s = Parse([]byte("id: abcde23456\nagm: {coordinator: {harness: claude, concurrency: 0}}\nanfsd: {routes: [{name: r, on: {type: x.y}, wake: coordinator, prompt: x}, {on: run.failed, notify: person}]}\n"), "sp", "/sp", env(t))
-	if s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, "concurrency is at least 1") || len(s.NotifyRules) != 1 {
-		t.Errorf("%s %s / %d", s.Rules[0].Status, s.Rules[0].Reason, len(s.NotifyRules))
+	if s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, "concurrency is at least 1") || len(s.NotifyRules) != 1 {
+		t.Errorf("%s %s / %d", s.Routes[0].Status, s.Routes[0].Reason, len(s.NotifyRules))
 	}
 }
 
@@ -356,7 +356,7 @@ func ev(scope, typ, subject string, data map[string]string) cloudevent.Event {
 
 func TestMatching(t *testing.T) {
 	s := Parse([]byte(full), "anfs-dev", "/spaces/anfs-dev", env(t))
-	r := s.Rules[0]
+	r := s.Routes[0]
 	ok := map[string]string{"to": "file", "package": "core/pcm", "title": "t"}
 	cases := []struct {
 		e    cloudevent.Event
@@ -409,7 +409,7 @@ func TestFilterSubject(t *testing.T) {
 		{"cnfs.partitia.report.filed", "", "anfs.abcde23456.cnfs.partitia.report.filed"},
 		{"lgat.escrow.*.settled", "*", "anfs.*.lgat.escrow.>"},
 	} {
-		r := &Rule{Space: s, On: On{Type: c.typ, Space: c.space}}
+		r := &Route{Space: s, On: On{Type: c.typ, Space: c.space}}
 		if got := r.FilterSubject(); got != c.want {
 			t.Errorf("%s: %s, want %s", c.typ, got, c.want)
 		}
@@ -498,7 +498,7 @@ EOF
 	if s.Coordinator == nil || s.Coordinator.Harness != "claude" {
 		t.Errorf("coordinator %+v", s.Coordinator)
 	}
-	if b := spaces[1]; b.Err != nil || b.ID != "bbbbb23456" || len(b.Rules) != 0 || b.Coordinator != nil || b.Approvals.String() != "merge=person,install=person,push=person" {
+	if b := spaces[1]; b.Err != nil || b.ID != "bbbbb23456" || len(b.Routes) != 0 || b.Coordinator != nil || b.Approvals.String() != "merge=person,install=person,push=person" {
 		t.Errorf("bare: %v %+v", b.Err, b)
 	}
 	if _, err := Discover(t.Context(), filepath.Join(bin, "nope"), env(t)); err == nil {
@@ -613,19 +613,19 @@ func TestDispatcherNone(t *testing.T) {
 	e := env(t)
 	yml := "id: abcde23456\nagm: {coordinator: {harness: claude}}\nanfsd:\n  %s\n  routes:\n    - {name: r, on: {type: report.created}, wake: coordinator, prompt: hi}\n    - {name: bad, on: {type: run.failed}, wake: coordinator, prompt: hi}\n"
 	s := Parse([]byte(fmt.Sprintf(yml, "dispatcher: none")), "x", "/x", e)
-	if s.Dispatcher != DispatcherNone || s.Rules[0].Status != StatusOff || s.Rules[0].Reason != "anfsd.dispatcher: none" || s.Rules[0].Loaded() ||
-		s.Rules[1].Status != StatusInvalid {
-		t.Errorf("%s %+v %+v", s.Dispatcher, s.Rules[0], s.Rules[1])
+	if s.Dispatcher != DispatcherNone || s.Routes[0].Status != StatusOff || s.Routes[0].Reason != "anfsd.dispatcher: none" || s.Routes[0].Loaded() ||
+		s.Routes[1].Status != StatusInvalid {
+		t.Errorf("%s %+v %+v", s.Dispatcher, s.Routes[0], s.Routes[1])
 	}
-	if s := Parse([]byte(fmt.Sprintf(yml, "dispatcher: anfsd")), "x", "/x", e); s.Rules[0].Status != StatusOK {
-		t.Errorf("%+v", s.Rules[0])
+	if s := Parse([]byte(fmt.Sprintf(yml, "dispatcher: anfsd")), "x", "/x", e); s.Routes[0].Status != StatusOK {
+		t.Errorf("%+v", s.Routes[0])
 	}
-	if s := Parse([]byte(fmt.Sprintf(yml, "")), "x", "/x", e); s.Dispatcher != DispatcherAnfsd || s.Rules[0].Status != StatusOK {
-		t.Errorf("%s %+v", s.Dispatcher, s.Rules[0])
+	if s := Parse([]byte(fmt.Sprintf(yml, "")), "x", "/x", e); s.Dispatcher != DispatcherAnfsd || s.Routes[0].Status != StatusOK {
+		t.Errorf("%s %+v", s.Dispatcher, s.Routes[0])
 	}
 	s = Parse([]byte(fmt.Sprintf(yml, "dispatcher: firstmate")), "x", "/x", e)
-	if s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, `anfsd.dispatcher: "firstmate" is anfsd or none`) {
-		t.Errorf("%+v", s.Rules[0])
+	if s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, `anfsd.dispatcher: "firstmate" is anfsd or none`) {
+		t.Errorf("%+v", s.Routes[0])
 	}
 }
 
@@ -648,13 +648,13 @@ anfsd:
 	}
 	// none: all person, no land
 	s := parse("", "")
-	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Rules[0].Land != nil {
-		t.Fatalf("%v %v %v", s.ApprovalsErr, s.Approvals, s.Rules[0].Land)
+	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Routes[0].Land != nil {
+		t.Fatalf("%v %v %v", s.ApprovalsErr, s.Approvals, s.Routes[0].Land)
 	}
 	// some auto; land and verify (templates rendered per argument)
 	s = parse("approvals: {merge: auto, push: person}", `      land: [merge, install]
       verify: [anfs, work, run, "{{job}}", core, --, sh, -c, 'bats "packages/${1#core/}/tests"', sh, "{{data.package}}"]`)
-	r := s.Rules[0]
+	r := s.Routes[0]
 	if s.ApprovalsErr != nil || s.Approvals.String() != "merge=auto,install=person,push=person" || r.Status != StatusOK {
 		t.Fatalf("%v %v %s %s", s.ApprovalsErr, s.Approvals, r.Status, r.Reason)
 	}
@@ -675,8 +675,8 @@ anfsd:
 	// an invalid anfsd.approvals is all person, said, and the rules still load
 	for _, bad := range []string{"approvals: {merge: yes}", "approvals: {deploy: auto}", "approvals: [merge]"} {
 		s = parse(bad, "")
-		if s.ApprovalsErr == nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Rules[0].Status != StatusOK {
-			t.Errorf("%s: %v %v %s", bad, s.ApprovalsErr, s.Approvals, s.Rules[0].Status)
+		if s.ApprovalsErr == nil || s.Approvals.String() != "merge=person,install=person,push=person" || s.Routes[0].Status != StatusOK {
+			t.Errorf("%s: %v %v %s", bad, s.ApprovalsErr, s.Approvals, s.Routes[0].Status)
 		}
 	}
 	// invalid rules
@@ -696,7 +696,7 @@ anfsd:
 		"      land: [merge, install, push]\n      verify: [true]": "",
 	} {
 		s := Parse([]byte(fmt.Sprintf(base, "", rule)), "anfs-dev", "/s", env(t, "nosuch"))
-		r := s.Rules[0]
+		r := s.Routes[0]
 		if want == "" {
 			if r.Status != StatusOK {
 				t.Errorf("%s: %s %s", rule, r.Status, r.Reason)
@@ -714,7 +714,7 @@ anfsd:
   routes:
     - {name: x, on: {type: report.created}, wake: coordinator, job: none, prompt: x, land: [merge], verify: ["true"]}
 `), "anfs-dev", "/s", env(t))
-	if r := s.Rules[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "land: needs a job") {
+	if r := s.Routes[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "land: needs a job") {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 	// a rule on run.auth-required would start runs
@@ -724,7 +724,7 @@ anfsd:
   routes:
     - {name: x, on: {type: run.auth-required}, wake: coordinator, prompt: x}
 `), "anfs-dev", "/s", env(t))
-	if r := s.Rules[0]; r.Status != StatusInvalid {
+	if r := s.Routes[0]; r.Status != StatusInvalid {
 		t.Errorf("%s %s", r.Status, r.Reason)
 	}
 }
@@ -761,8 +761,8 @@ func TestNotifyRules(t *testing.T) {
 			t.Errorf("warnings %q: want %q", s.Warnings, want)
 		}
 	}
-	if len(s.Warnings) != 3 || len(s.Rules) != 0 {
-		t.Errorf("warnings %q, rules %d", s.Warnings, len(s.Rules))
+	if len(s.Warnings) != 3 || len(s.Routes) != 0 {
+		t.Errorf("warnings %q, rules %d", s.Warnings, len(s.Routes))
 	}
 	ev := cloudevent.Event{Type: "io.anfs.report.created", Scope: "abcde23456", Data: map[string]string{"package": "core/pcm"}}
 	if !s.NotifyRules[1].Matches(ev, "anfs-dev") {
@@ -855,12 +855,12 @@ func TestJobRepos(t *testing.T) {
 // TestRulesRenamed: anfsd.rules is refused, naming anfsd.routes (anfs-gptfs); no route loads
 func TestRulesRenamed(t *testing.T) {
 	s := Parse([]byte("id: abcde23456\nagm: {coordinator: {harness: claude}}\nanfsd:\n  rules:\n    - {name: r, on: x.y, wake: coordinator, prompt: x}\n"), "x", "/x", env(t))
-	if s.Err == nil || !strings.Contains(s.Err.Error(), "anfsd.rules: is anfsd.routes now (rename the key)") || len(s.Rules) != 0 {
-		t.Errorf("%v %d", s.Err, len(s.Rules))
+	if s.Err == nil || !strings.Contains(s.Err.Error(), "anfsd.rules: is anfsd.routes now (rename the key)") || len(s.Routes) != 0 {
+		t.Errorf("%v %d", s.Err, len(s.Routes))
 	}
 }
 
-func TestRules(t *testing.T) {
+func TestRoutes(t *testing.T) {
 	const head = "id: abcde23456\nagm: {coordinator: {harness: claude}}\nanfsd:\n"
 	p := func(body string) *Space { return Parse([]byte(head+body), "x", "/x", env(t)) }
 	s := p(`  routes:
@@ -868,13 +868,13 @@ func TestRules(t *testing.T) {
     - {name: bare, on: report.*, wake: coordinator, prompt: x, enabled: false}
     - {on: run.waiting, notify: person}
 `)
-	if s.Err != nil || len(s.Warnings) != 0 || len(s.Rules) != 2 || len(s.NotifyRules) != 1 {
-		t.Fatalf("%v %v %d %d", s.Err, s.Warnings, len(s.Rules), len(s.NotifyRules))
+	if s.Err != nil || len(s.Warnings) != 0 || len(s.Routes) != 2 || len(s.NotifyRules) != 1 {
+		t.Fatalf("%v %v %d %d", s.Err, s.Warnings, len(s.Routes), len(s.NotifyRules))
 	}
-	if r := s.Rules[0]; r.Status != StatusOK || r.Space.Path != "x" || r.On.Data["to"] != "file" {
+	if r := s.Routes[0]; r.Status != StatusOK || r.Space.Path != "x" || r.On.Data["to"] != "file" {
 		t.Errorf("%+v", r)
 	}
-	if r := s.Rules[1]; r.Status != StatusDisabled || r.On.Type != "report.*" {
+	if r := s.Routes[1]; r.Status != StatusDisabled || r.On.Type != "report.*" {
 		t.Errorf("%+v", r)
 	}
 	for body, want := range map[string]string{
@@ -884,15 +884,15 @@ func TestRules(t *testing.T) {
 		"  routes: {a: b}\n": "anfsd.routes: is a list of routes",
 	} {
 		s = p(body)
-		if len(s.Rules) != 1 || s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, want) {
-			t.Errorf("%s: want %q, got %+v", body, want, s.Rules)
+		if len(s.Routes) != 1 || s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, want) {
+			t.Errorf("%s: want %q, got %+v", body, want, s.Routes)
 		}
 	}
 }
 
 // a rule's run is the coordinator's headless work (anfs-5biq8): its harness, model and budget_usd
 // unless the rule gives its own; concurrency and queue are the coordinator's
-func TestRuleOverCoordinator(t *testing.T) {
+func TestRouteOverCoordinator(t *testing.T) {
 	y := `id: abcde23456
 agm:
   coordinator: {harness: claude, model: sonnet, budget_usd: 2, concurrency: 3, queue: 4}
@@ -902,7 +902,7 @@ anfsd:
     - {name: over, on: {type: x.y}, wake: coordinator, model: opus, budget_usd: 7, prompt: x}
 `
 	s := Parse([]byte(y), "anfs", "/sp", env(t))
-	own, over := s.Rules[0], s.Rules[1]
+	own, over := s.Routes[0], s.Routes[1]
 	if own.Status != StatusOK || own.Harness != "claude" || own.Model != "sonnet" || own.BudgetUSD != 2 || own.Concurrency() != 3 || own.Queue() != 4 {
 		t.Errorf("own: %s %s %+v", own.Status, own.Reason, own)
 	}
@@ -934,8 +934,8 @@ func TestOldKeysRefused(t *testing.T) {
 			t.Errorf("%s: %v, want %q", key, s.Err, now)
 			continue
 		}
-		if len(s.Rules) != 1 || s.Rules[0].Status != StatusInvalid || s.Rules[0].Loaded() || len(s.NotifyRules) != 0 {
-			t.Errorf("%s: %+v", key, s.Rules)
+		if len(s.Routes) != 1 || s.Routes[0].Status != StatusInvalid || s.Routes[0].Loaded() || len(s.NotifyRules) != 0 {
+			t.Errorf("%s: %+v", key, s.Routes)
 		}
 		// nothing of the old key is read
 		if s.Approvals.String() != "merge=person,install=person,push=person" || s.Dispatcher != DispatcherAnfsd || s.PostMerge != nil || len(s.Access) != 0 {
@@ -966,7 +966,7 @@ func TestAnfsdBlock(t *testing.T) {
 		"  colour: red\n":                                              "anfsd.colour: not a key of anfsd's (approvals, access, routes, post_merge, dispatcher)",
 	} {
 		s := p(block + "  routes: [{name: r, on: x.y, wake: coordinator, prompt: x}]\n")
-		if s.Err == nil || s.Err.Error() != want || s.Rules[0].Status != StatusInvalid {
+		if s.Err == nil || s.Err.Error() != want || s.Routes[0].Status != StatusInvalid {
 			t.Errorf("%s: %v, want %q", block, s.Err, want)
 		}
 	}
@@ -974,14 +974,14 @@ func TestAnfsdBlock(t *testing.T) {
 		t.Errorf("a list: %v", s.Err)
 	}
 	for _, y := range []string{"id: abcde23456\nanfsd:\n", "id: abcde23456\nanfsd: {}\n", "id: abcde23456\nanfsd: {routes: null, approvals: null}\n"} {
-		if s := Parse([]byte(y), "x", "/x", e); s.Err != nil || len(s.Rules) != 0 || s.ApprovalsErr != nil {
+		if s := Parse([]byte(y), "x", "/x", e); s.Err != nil || len(s.Routes) != 0 || s.ApprovalsErr != nil {
 			t.Errorf("%q: %v %v", y, s.Err, s.ApprovalsErr)
 		}
 	}
 	// agm: not a map: no coordinator, so every wake: rule is invalid, saying so
 	s := Parse([]byte("id: abcde23456\nagm: [x]\nanfsd: {routes: [{name: r, on: x.y, wake: coordinator, prompt: x}]}\n"), "x", "/x", e)
-	if s.Err != nil || s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, "agm: is a map") {
-		t.Errorf("%v %+v", s.Err, s.Rules[0])
+	if s.Err != nil || s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, "agm: is a map") {
+		t.Errorf("%v %+v", s.Err, s.Routes[0])
 	}
 }
 
@@ -995,19 +995,19 @@ func TestCoordinator(t *testing.T) {
 	}
 	s := p("{wake: [report.created, approval.requested], window: 5s, arm: hooks}")
 	c := s.Coordinator
-	if s.Err != nil || c == nil || c.Err() != nil || c.Harness != "claude" || c.Concurrency != 1 || c.Queue != DefaultQueue || s.Rules[0].Status != StatusOK {
-		t.Fatalf("%v %+v %+v", s.Err, c, s.Rules[0])
+	if s.Err != nil || c == nil || c.Err() != nil || c.Harness != "claude" || c.Concurrency != 1 || c.Queue != DefaultQueue || s.Routes[0].Status != StatusOK {
+		t.Fatalf("%v %+v %+v", s.Err, c, s.Routes[0])
 	}
 	s = p("{harness: none, wake: [report.created], window: 5s, arm: task}")
 	if s.Coordinator != nil || s.Err != nil {
 		t.Errorf("none: %v %+v", s.Err, s.Coordinator)
 	}
-	if r := s.Rules[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "the space has no coordinator (agm.coordinator)") {
+	if r := s.Routes[0]; r.Status != StatusInvalid || !strings.Contains(r.Reason, "the space has no coordinator (agm.coordinator)") {
 		t.Errorf("a rule waking none: %s %s", r.Status, r.Reason)
 	}
 	// no agm.coordinator at all: the same
 	s = Parse([]byte("id: abcde23456\nanfsd:\n  routes:\n    - {name: r, on: x.y, wake: coordinator, prompt: x}\n"), "x", "/x", e)
-	if r := s.Rules[0]; s.Coordinator != nil || r.Status != StatusInvalid || !strings.Contains(r.Reason, "the space has no coordinator") {
+	if r := s.Routes[0]; s.Coordinator != nil || r.Status != StatusInvalid || !strings.Contains(r.Reason, "the space has no coordinator") {
 		t.Errorf("absent: %s %s", r.Status, r.Reason)
 	}
 	for in, want := range map[string]string{
@@ -1024,14 +1024,14 @@ func TestCoordinator(t *testing.T) {
 		"{disallowed_tools: [\"Bash()\"]}": "disallowed_tools",
 	} {
 		s := p(in)
-		if c := s.Coordinator; c == nil || c.Err() == nil || !strings.Contains(c.Err().Error(), want) || s.Rules[0].Status != StatusInvalid {
+		if c := s.Coordinator; c == nil || c.Err() == nil || !strings.Contains(c.Err().Error(), want) || s.Routes[0].Status != StatusInvalid {
 			t.Errorf("%s: %+v, want %q", in, c, want)
 		}
 	}
 	// agm.agents is gone: refused, never read (its roles are no coordinator)
 	s = Parse([]byte("id: abcde23456\nagm: {agents: {coordinator: {harness: claude}, m: {harness: claude}}}\nanfsd:\n  routes:\n    - {name: r, on: x.y, wake: coordinator, prompt: x}\n    - {on: run.failed, notify: person}\n"), "x", "/x", e)
-	if s.Coordinator != nil || s.Rules[0].Status != StatusInvalid || !strings.Contains(s.Rules[0].Reason, "agm.agents: is gone") || !strings.Contains(s.Rules[0].Reason, "agm.coordinator") || len(s.NotifyRules) != 1 {
-		t.Errorf("agm.agents: %+v %s %s", s.Coordinator, s.Rules[0].Status, s.Rules[0].Reason)
+	if s.Coordinator != nil || s.Routes[0].Status != StatusInvalid || !strings.Contains(s.Routes[0].Reason, "agm.agents: is gone") || !strings.Contains(s.Routes[0].Reason, "agm.coordinator") || len(s.NotifyRules) != 1 {
+		t.Errorf("agm.agents: %+v %s %s", s.Coordinator, s.Routes[0].Status, s.Routes[0].Reason)
 	}
 }
 

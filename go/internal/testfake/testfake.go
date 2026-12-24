@@ -1,6 +1,6 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
-// anfs notify and the method table), a fake agm (testdata/fake-agm: agm work
+// anfs notify and the method table), a fake agm (testdata/fake-agm: agm job
 // path, new and env, a rule's job:), a fake wsm that prints a fixed
 // `wsm ls --json` (WsmRow: a space's row as wsm makes it, its blocks as sections), and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
@@ -35,7 +35,7 @@ type Fakes struct {
 	Agm  string // the fake agm (a script of its own in Bin: a test may write another over it)
 	Log  string // what the fakes record ($FAKE_LOG)
 	Ctl  string // what they are told ($FAKE_CTL)
-	Work string // the jobs ($FAKE_WORK)
+	Jobs string // the jobs ($FAKE_JOBS)
 	Home string
 }
 
@@ -50,8 +50,8 @@ func New(t testing.TB) *Fakes {
 	t.Helper()
 	root := t.TempDir()
 	f := &Fakes{Bin: filepath.Join(root, "bin"), Log: filepath.Join(root, "log"), Ctl: filepath.Join(root, "ctl"),
-		Work: filepath.Join(root, "work"), Home: filepath.Join(root, "home")}
-	for _, d := range []string{f.Bin, f.Log, f.Ctl, f.Work, f.Home} {
+		Jobs: filepath.Join(root, "jobs"), Home: filepath.Join(root, "home")}
+	for _, d := range []string{f.Bin, f.Log, f.Ctl, f.Jobs, f.Home} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func (f *Fakes) Path() string { return f.Bin + ":/usr/bin:/bin:/usr/sbin:/sbin" 
 func (f *Fakes) Env() []string {
 	return []string{
 		"PATH=" + f.Path(), "HOME=" + f.Home,
-		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_WORK=" + f.Work,
+		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_JOBS=" + f.Jobs,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENT_LOG=off", "ANFS_LOG=off",
 	}
 }
@@ -247,7 +247,7 @@ func (f *Fakes) AnfsCalls() []string {
 	return strings.Split(s, "\n")
 }
 
-// Origin makes the fake anfs's work new take repo as a worktree of the git repository at path
+// Origin makes the fake agm's job new take repo as a worktree of the git repository at path
 // (landing tests: the origin a merge lands in).
 func (f *Fakes) Origin(repo, path string) {
 	os.MkdirAll(filepath.Join(f.Ctl, "origins"), 0o755)

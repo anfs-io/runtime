@@ -41,7 +41,7 @@ type rawNotify struct {
 }
 
 // rule is the wake: rule's matching, for the same on:
-func (n *NotifyRule) rule() *Rule { return &Rule{On: n.On, Space: n.Space} }
+func (n *NotifyRule) rule() *Route { return &Route{On: n.On, Space: n.Space} }
 
 // Matches says whether the event is one the rule tells the person of (Rule.Matches).
 func (n *NotifyRule) Matches(e cloudevent.Event, spacePath string) bool {

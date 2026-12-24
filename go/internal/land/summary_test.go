@@ -27,27 +27,27 @@ func TestComputeSummary(t *testing.T) {
 	}
 	runs := []*supervise.Record{
 		// rejected for stale: work; the oldest of anfs-dev
-		{ID: "r1", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e1", EventType: "report.created", Subject: "r-1",
+		{ID: "r1", Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e1", EventType: "report.created", Subject: "r-1",
 			State: supervise.Rejected, Reason: "stale", Submitted: "2026-10-24T09:30:00.000Z", Ended: "2026-10-24T09:31:00.000Z"},
 		// held for the rate, then a newer record of the same event completed: not work
-		{ID: "r2", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.created",
+		{ID: "r2", Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.created",
 			State: supervise.Submitted, Held: "rate", Submitted: "2026-10-24T09:00:00.000Z"},
-		{ID: "r3", Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.created",
+		{ID: "r3", Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.created",
 			State: supervise.Completed, Submitted: "2026-10-24T09:10:00.000Z"},
 		// held: work, in cnfs
-		{ID: "r4", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e3", EventType: "report.created", Subject: "r-9",
+		{ID: "r4", Route: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e3", EventType: "report.created", Subject: "r-9",
 			State: supervise.Submitted, Held: "queue", Submitted: "2026-10-24T12:00:00.000Z"},
 		// rejected and dismissed: not work
-		{ID: "r5", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e4", EventType: "report.created",
+		{ID: "r5", Route: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e4", EventType: "report.created",
 			State: supervise.Rejected, Reason: "loop", Submitted: "2026-10-24T07:00:00.000Z"},
 		// a verify: that failed again (outcomes): work; one redispatched: not
-		{ID: "r7", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e6", EventType: "report.created", Subject: "r-8",
+		{ID: "r7", Route: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e6", EventType: "report.created", Subject: "r-8",
 			State: supervise.Failed, Reason: "verify", Outcome: supervise.OutcomeInbox, OutcomeDetail: "verify failed again: exit 3",
 			Submitted: "2026-10-24T12:30:00.000Z", Ended: "2026-10-24T12:40:00.000Z"},
-		{ID: "r8", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e7", EventType: "report.created",
+		{ID: "r8", Route: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e7", EventType: "report.created",
 			State: supervise.Failed, Reason: "verify", Outcome: supervise.OutcomeRedispatched, Submitted: "2026-10-24T12:30:00.000Z"},
 		// rejected as invalid: not work
-		{ID: "r6", Rule: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e5", EventType: "report.created",
+		{ID: "r6", Route: "triage", Space: "cnfs", SpaceID: "cnfs234567", Event: "e5", EventType: "report.created",
 			State: supervise.Rejected, Reason: "invalid", Submitted: "2026-10-24T07:00:00.000Z"},
 	}
 	os.MkdirAll(rs.RunDir("r5"), 0o700)
@@ -130,7 +130,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	}
 
 	// unhandled work, then dismissed through the inbox path
-	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e9",
+	rej := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e9",
 		EventType: "report.created", Subject: "r-2", State: supervise.Rejected, Reason: "rate", Submitted: now(), Ended: now()}
 	r.sup.Store.Save(rej)
 	waitSummary(t, sum.Path, `"unhandled":1`, `dispatch report.created r-2 for fix-core-report (rate)`)
@@ -138,7 +138,7 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
 
 	// a held run that starts (a redispatch released it) leaves by itself
-	held := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e10",
+	held := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e10",
 		EventType: "report.created", State: supervise.Submitted, Held: "rate", Submitted: now()}
 	r.sup.Store.Save(held)
 	waitSummary(t, sum.Path, `(held: rate)`)
@@ -174,7 +174,7 @@ func TestSummaryExpiry(t *testing.T) {
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
 	waitSummary(t, sum.Path, `"items":["merge kernel +2"]`)
-	gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
+	gitIn(t, filepath.Join(r.f.Jobs, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
 	r.l.Wake()
 	r.waitRun(rc.ID, supervise.Failed, "")
 	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)

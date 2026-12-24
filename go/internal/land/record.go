@@ -75,7 +75,7 @@ type Approval struct {
 	Terminal bool `json:"terminal"`
 
 	Run         string `json:"run,omitempty"`
-	Rule        string `json:"rule,omitempty"`
+	Route       string `json:"route,omitempty"`
 	Job         string `json:"job,omitempty"`
 	JobDir      string `json:"job_dir,omitempty"`
 	Trigger     string `json:"trigger,omitempty"` // the event that started the run

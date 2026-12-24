@@ -39,7 +39,7 @@ type Supervisor struct {
 	Events  string // the spool: run.* go there like every event
 	MaxRuns int    // host-wide (ANFSD_MAX_RUNS)
 	Anfs    string // the anfs program (anfs __rpctable: the write methods)
-	Agm     string // the agm program (agm work new|path|env: a rule's job:)
+	Agm     string // the agm program (agm job new|path|env: a rule's job:)
 	Grace   time.Duration
 	Check   time.Duration // the adopted runs' check
 	// RetryDelay is the wait before a retry (attempt 1, 2): 30 s, then 2 min
@@ -120,11 +120,11 @@ type adoptee struct {
 // (roles are retired, anfs-5biq8: one pool per space).
 func PoolKey(spaceID string) string { return spaceID + "/coordinator" }
 
-// RuleKey is <space id>/<rule>.
-func RuleKey(spaceID, rule string) string { return spaceID + "/" + rule }
+// RouteKey is <space id>/<rule>.
+func RouteKey(spaceID, rule string) string { return spaceID + "/" + rule }
 
-func (r *Record) poolKey() string { return PoolKey(r.SpaceID) }
-func (r *Record) ruleKey() string { return RuleKey(r.SpaceID, r.Rule) }
+func (r *Record) poolKey() string  { return PoolKey(r.SpaceID) }
+func (r *Record) routeKey() string { return RouteKey(r.SpaceID, r.Route) }
 
 // NewID is a run id (UUIDv7).
 func NewID() string { return uuid.Must(uuid.NewV7()).String() }
@@ -186,7 +186,7 @@ func (s *Supervisor) Open() error {
 		switch r.State {
 		case Submitted:
 			if r.Held != "" {
-				s.held[r.ruleKey()] = append(s.held[r.ruleKey()], r) // ids sort by time: the order holds
+				s.held[r.routeKey()] = append(s.held[r.routeKey()], r) // ids sort by time: the order holds
 			} else {
 				s.queue = append(s.queue, r)
 			}
@@ -224,7 +224,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 	for _, r := range s.working {
 		if s.alive(r) {
 			s.adopted[r.ID] = &adoptee{r: r}
-			s.Logf("run %s (%s) adopted: pid %d", r.ID, r.Rule, r.Pid)
+			s.Logf("run %s (%s) adopted: pid %d", r.ID, r.Route, r.Pid)
 			if _, err := os.Stat(s.Store.SpoolDir(r.ID)); err == nil {
 				s.drain(r)
 				s.watchSpool(r)
@@ -258,7 +258,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 func (s *Supervisor) Wait() { s.wg.Wait() }
 
 func (s *Supervisor) index(r *Record) {
-	k := r.ruleKey() + "|" + r.Event
+	k := r.routeKey() + "|" + r.Event
 	s.byEvent[k] = r.ID
 	if !(r.State == Rejected && (r.Reason == "queue" || r.Reason == "rate")) {
 		s.handled[k] = true
@@ -275,12 +275,12 @@ func (s *Supervisor) index(r *Record) {
 		when = r.Submitted
 	}
 	if t, err := time.Parse(time.RFC3339, when); err == nil && when != "" {
-		s.starts[r.ruleKey()] = append(s.starts[r.ruleKey()], t)
+		s.starts[r.routeKey()] = append(s.starts[r.routeKey()], t)
 	}
-	if s.runsOf[r.ruleKey()] == nil {
-		s.runsOf[r.ruleKey()] = map[string]bool{}
+	if s.runsOf[r.routeKey()] == nil {
+		s.runsOf[r.routeKey()] = map[string]bool{}
 	}
-	s.runsOf[r.ruleKey()][r.Last8()] = true
+	s.runsOf[r.routeKey()][r.Last8()] = true
 }
 
 // Seen says whether the rule already has a record for the event, a rejection included: a NATS
@@ -288,7 +288,7 @@ func (s *Supervisor) index(r *Record) {
 func (s *Supervisor) Seen(spaceID, rule, eventID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.byEvent[RuleKey(spaceID, rule)+"|"+eventID]
+	_, ok := s.byEvent[RouteKey(spaceID, rule)+"|"+eventID]
 	return ok
 }
 
@@ -297,7 +297,7 @@ func (s *Supervisor) Seen(spaceID, rule, eventID string) bool {
 func (s *Supervisor) Handled(spaceID, rule, eventID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.handled[RuleKey(spaceID, rule)+"|"+eventID]
+	return s.handled[RouteKey(spaceID, rule)+"|"+eventID]
 }
 
 // Unended says whether the rule has a run for the event that has not ended (queued, held,
@@ -305,14 +305,14 @@ func (s *Supervisor) Handled(spaceID, rule, eventID string) bool {
 func (s *Supervisor) Unended(spaceID, rule, eventID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.unended[RuleKey(spaceID, rule)+"|"+eventID]
+	return s.unended[RouteKey(spaceID, rule)+"|"+eventID]
 }
 
 // Held is how many runs the rule holds, and why the newest is held (rate or queue).
 func (s *Supervisor) Held(spaceID, rule string) (int, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := s.held[RuleKey(spaceID, rule)]
+	h := s.held[RouteKey(spaceID, rule)]
 	if len(h) == 0 {
 		return 0, ""
 	}
@@ -324,7 +324,7 @@ func (s *Supervisor) Starts(spaceID, rule string, since time.Time) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
-	for _, t := range s.starts[RuleKey(spaceID, rule)] {
+	for _, t := range s.starts[RouteKey(spaceID, rule)] {
 		if !t.Before(since) {
 			n++
 		}
@@ -340,7 +340,7 @@ func (s *Supervisor) IsRunOf(spaceID, rule, actor string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.runsOf[RuleKey(spaceID, rule)][last8]
+	return s.runsOf[RouteKey(spaceID, rule)][last8]
 }
 
 // Full says whether a run of the space's coordinator would have to wait beyond its queue: no free
@@ -439,12 +439,12 @@ func (s *Supervisor) Submit(r *Record, eventLine []byte, prompt, detail string) 
 	s.mu.Lock()
 	s.index(r)
 	if r.Held != "" {
-		s.held[r.ruleKey()] = append(s.held[r.ruleKey()], r)
+		s.held[r.routeKey()] = append(s.held[r.routeKey()], r)
 	} else {
 		s.queue = append(s.queue, r)
 	}
 	s.mu.Unlock()
-	data := map[string]string{"rule": r.Rule, "harness": r.Harness, "event": r.Event}
+	data := map[string]string{"rule": r.Route, "harness": r.Harness, "event": r.Event}
 	if r.Job != "" {
 		data["job"] = r.Job
 	}
@@ -466,7 +466,7 @@ func (s *Supervisor) inheritJob(r *Record) {
 		return
 	}
 	s.mu.Lock()
-	prev := s.byEvent[r.ruleKey()+"|"+r.Event]
+	prev := s.byEvent[r.routeKey()+"|"+r.Event]
 	s.mu.Unlock()
 	if prev == "" {
 		return
@@ -486,7 +486,7 @@ func (s *Supervisor) Reject(r *Record, eventLine []byte, reason, detail string) 
 	s.mu.Lock()
 	s.index(r)
 	s.mu.Unlock()
-	data := map[string]string{"rule": r.Rule, "reason": reason, "event": r.Event}
+	data := map[string]string{"rule": r.Route, "reason": reason, "event": r.Event}
 	if detail != "" {
 		data["detail"] = harness.Cut(detail, 500)
 	}
@@ -634,7 +634,7 @@ func (s *Supervisor) execute(r *Record) {
 	spec := harness.Spec{
 		Harness: r.Harness, Model: r.Model, BudgetUSD: budgetFor(r), Args: r.Args,
 		Tools: r.Tools, DisallowedTools: r.DisallowedTools, Writes: writes,
-		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: dir, Timeout: r.TimeoutDur(),
+		Name: r.Route + ":" + r.Last8(), Cwd: cwd, RunDir: dir, Timeout: r.TimeoutDur(),
 		Write: write, Read: read, Spool: spoolDir, Bare: s.ClaudeBare,
 		Home: getEnv(env, "HOME"), Secrets: harness.Secrets(getEnv(env, "HOME"), getEnv(env, "XDG_STATE_HOME")),
 	}
@@ -701,12 +701,12 @@ func (s *Supervisor) execute(r *Record) {
 	r.Exit, r.Reason, r.Detail = nil, "", ""
 	s.save(r)
 	s.watchSpool(r)
-	data := map[string]string{"rule": r.Rule, "harness": r.Harness, "attempt": strconv.Itoa(r.Attempt)}
+	data := map[string]string{"rule": r.Route, "harness": r.Harness, "attempt": strconv.Itoa(r.Attempt)}
 	if r.Job != "" {
 		data["job"], data["branch"] = r.Job, r.Job
 	}
 	s.emit(r, "run.working", data)
-	s.Logf("run %s (%s) working: pid %d in %s", r.ID, r.Rule, r.Pid, cwd)
+	s.Logf("run %s (%s) working: pid %d in %s", r.ID, r.Route, r.Pid, cwd)
 
 	done := make(chan int, 1)
 	go func() {
@@ -733,7 +733,7 @@ func (s *Supervisor) execute(r *Record) {
 			return
 		case <-deadline.C:
 			timedOut = true
-			s.Logf("run %s (%s): timeout after %s, SIGTERM to its %s", r.ID, r.Rule, r.Timeout, map[bool]string{true: "unit", false: "group"}[r.Unit != ""])
+			s.Logf("run %s (%s): timeout after %s, SIGTERM to its %s", r.ID, r.Route, r.Timeout, map[bool]string{true: "unit", false: "group"}[r.Unit != ""])
 			s.killRun(r, syscall.SIGTERM)
 			kill = time.After(s.Grace)
 		case <-kill:
@@ -753,7 +753,7 @@ func (s *Supervisor) killLater(pgid int) {
 	time.AfterFunc(s.Grace, func() { syscall.Kill(-pgid, syscall.SIGKILL) })
 }
 
-// prepare: the job (made by agm work new, or this run's own from an earlier try), its variables
+// prepare: the job (made by agm job new, or this run's own from an earlier try), its variables
 // and directory; with job: none the space's directory and a TMPDIR in the run's directory. The
 // environment starts from the allow-list (runEnv), and git is told to ask nobody.
 func (s *Supervisor) prepare(r *Record) (env []string, cwd, tmp, reason string, err error) {
@@ -765,29 +765,29 @@ func (s *Supervisor) prepare(r *Record) (env []string, cwd, tmp, reason string, 
 		}
 		return gitNoCredentials(append(env, "TMPDIR="+tmp)), r.SpaceDir, tmp, "", nil
 	}
-	path, rc, _ := s.agm("work", "path", r.Job)
+	path, rc, _ := s.agm("job", "path", r.Job)
 	if rc == 0 && !r.JobMade {
-		return nil, "", "", "job", fmt.Errorf("a job %s exists that this run did not make (agm work list)", r.Job)
+		return nil, "", "", "job", fmt.Errorf("a job %s exists that this run did not make (agm job list)", r.Job)
 	}
 	if rc != 0 {
-		_, rc, msg := s.agm(append([]string{"work", "new", r.Job}, r.Repos...)...)
+		_, rc, msg := s.agm(append([]string{"job", "new", r.Job}, r.Repos...)...)
 		if rc != 0 {
-			return nil, "", "", "job", fmt.Errorf("agm work new %s %s: %s", r.Job, strings.Join(r.Repos, " "), msg)
+			return nil, "", "", "job", fmt.Errorf("agm job new %s %s: %s", r.Job, strings.Join(r.Repos, " "), msg)
 		}
 		r.JobMade = true
 		s.save(r)
-		if path, rc, msg = s.agm("work", "path", r.Job); rc != 0 {
-			return nil, "", "", "job", fmt.Errorf("agm work path %s: %s", r.Job, msg)
+		if path, rc, msg = s.agm("job", "path", r.Job); rc != 0 {
+			return nil, "", "", "job", fmt.Errorf("agm job path %s: %s", r.Job, msg)
 		}
 	}
 	cwd = strings.TrimSpace(path)
-	out, rc, msg := s.agm("work", "env", r.Job)
+	out, rc, msg := s.agm("job", "env", r.Job)
 	if rc != 0 {
-		return nil, "", "", "job", fmt.Errorf("agm work env %s: %s", r.Job, msg)
+		return nil, "", "", "job", fmt.Errorf("agm job env %s: %s", r.Job, msg)
 	}
 	vars, err := ParseEnv(out)
 	if err != nil {
-		return nil, "", "", "job", fmt.Errorf("agm work env %s: %v", r.Job, err)
+		return nil, "", "", "job", fmt.Errorf("agm job env %s: %v", r.Job, err)
 	}
 	for k, v := range vars {
 		env = setEnv(env, k, v)
@@ -833,7 +833,7 @@ func (s *Supervisor) agm(args ...string) (string, int, string) {
 	return out.String(), rc, msg
 }
 
-// ParseEnv reads `agm work env`'s lines: `unset ...` and `export NAME=VALUE`, the value as bash's
+// ParseEnv reads `agm job env`'s lines: `unset ...` and `export NAME=VALUE`, the value as bash's
 // printf %q writes it (backslash escapes, or $'...').
 func ParseEnv(out string) (map[string]string, error) {
 	vars := map[string]string{}
@@ -947,7 +947,7 @@ func (s *Supervisor) finishDead(r *Record, timedOut bool) {
 func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by string) {
 	s.drainFinal(r)
 	r.State, r.Reason, r.Detail, r.Exit, r.By, r.Ended, r.Step = state, reason, detail, exit, by, now(), ""
-	data := map[string]string{"rule": r.Rule}
+	data := map[string]string{"rule": r.Route}
 	if r.Job != "" {
 		data["job"] = r.Job
 	}
@@ -1000,11 +1000,11 @@ func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by 
 	}
 	s.save(r)
 	s.emit(r, "run."+state, data)
-	s.Logf("run %s (%s) %s%s", r.ID, r.Rule, state, map[bool]string{true: " (" + reason + ")", false: ""}[reason != ""])
+	s.Logf("run %s (%s) %s%s", r.ID, r.Route, state, map[bool]string{true: " (" + reason + ")", false: ""}[reason != ""])
 	s.breaker(r, state, reason)
 	if !retry {
 		s.mu.Lock()
-		delete(s.unended, r.ruleKey()+"|"+r.Event)
+		delete(s.unended, r.routeKey()+"|"+r.Event)
 		s.mu.Unlock()
 		return
 	}
@@ -1012,7 +1012,7 @@ func (s *Supervisor) end(r *Record, state, reason, detail string, exit *int, by 
 	r.Attempt++
 	r.State, r.Ended, r.Pid, r.Pgid, r.PsStart = Submitted, "", 0, 0, ""
 	s.save(r)
-	s.Logf("run %s (%s): retry %d of %d in %s", r.ID, r.Rule, r.Attempt-1, r.Retries, delay)
+	s.Logf("run %s (%s): retry %d of %d in %s", r.ID, r.Route, r.Attempt-1, r.Retries, delay)
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -1155,7 +1155,7 @@ func (s *Supervisor) watchAdopted() {
 			}
 			switch {
 			case a.termSent.IsZero() && time.Since(started) > r.TimeoutDur():
-				s.Logf("run %s (%s): timeout after %s, SIGTERM to its group", r.ID, r.Rule, r.Timeout)
+				s.Logf("run %s (%s): timeout after %s, SIGTERM to its group", r.ID, r.Route, r.Timeout)
 				s.killRun(r, syscall.SIGTERM)
 				a.termSent = time.Now()
 			case !a.termSent.IsZero() && time.Since(a.termSent) > s.Grace:
@@ -1176,10 +1176,10 @@ func (s *Supervisor) watchAdopted() {
 func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec harness.Spec) string {
 	var b strings.Builder
 	b.WriteString("\n\n---\n\n")
-	fmt.Fprintf(&b, "You are the coordinator of space %s, doing headless work started by anfsd's dispatch (rule %s, run %s), with nobody watching.\n\n", r.Space, r.Rule, r.ID)
+	fmt.Fprintf(&b, "You are the coordinator of space %s, doing headless work started by anfsd's dispatch (rule %s, run %s), with nobody watching.\n\n", r.Space, r.Route, r.ID)
 	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT):\n\n%s\n\n", eventLine)
 	if r.Job != "" {
-		fmt.Fprintf(&b, "Your job is %s (agm work job %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))
+		fmt.Fprintf(&b, "Your job is %s (agm job show %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))
 	} else {
 		fmt.Fprintf(&b, "You have no job: you work in the space's directory %s, read-only.\n\n", cwd)
 	}

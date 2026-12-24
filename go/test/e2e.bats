@@ -210,7 +210,7 @@ ids() {
 
 @test "dispatch: a report.created line in the spool is a run, its run.* in the stream" {
   local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs"
-  mkdir -p "$bin" "$sp/prompts" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
+  mkdir -p "$bin" "$sp/prompts" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/jobs"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$fakes/fake-agm" "$bin/agm"
@@ -260,7 +260,7 @@ YML
   # the fake harness ran in the job with its actor; the commit counted
   grep -q '^ANFS_ACTOR=claude:' "$BATS_TEST_TMPDIR"/log/claude.*/env
   ! grep -q '^ANFS_AS=' "$BATS_TEST_TMPDIR"/log/claude.*/env
-  grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/agm.log"
+  grep -q 'job new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/agm.log"
   run nats stream get ANFS --last-for anfs.abcde23456.anfs.run.completed --json
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
   # the trigger's trace context reached the run (anfs-f03d)
@@ -297,7 +297,7 @@ stream_events() {
 
 @test "a run's own events: stamped with its identity on the bus; a forged actor marked; its environment the allow-list" {
   local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
-  mkdir -p "$bin" "$sp" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/work"
+  mkdir -p "$bin" "$sp" "$BATS_TEST_TMPDIR/log" "$BATS_TEST_TMPDIR/ctl" "$BATS_TEST_TMPDIR/jobs"
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$(command -v bash)" "$bin/bash"     # the kernel's lib needs bash 5; nothing else of the person's

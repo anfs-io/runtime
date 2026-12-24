@@ -72,7 +72,7 @@ type Dispatcher struct {
 
 	mu     sync.Mutex
 	spaces []*space.Space
-	rules  []*space.Rule // loaded
+	rules  []*space.Route // loaded
 	paths  map[string]string
 	reload chan struct{}
 }
@@ -97,7 +97,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 		d.logf("rules not read: %v (the last ones stay)", err)
 		return err
 	}
-	var loaded []*space.Rule
+	var loaded []*space.Route
 	paths := map[string]string{}
 	invalid, disabled, off, unavailable := 0, 0, 0, 0
 	for _, s := range spaces {
@@ -113,7 +113,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 		for _, w := range s.Warnings {
 			d.logf("space %s: %s", s.Path, w)
 		}
-		for _, r := range s.Rules {
+		for _, r := range s.Routes {
 			switch {
 			case r.Loaded():
 				loaded = append(loaded, r)
@@ -148,18 +148,18 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 }
 
 // Rules are the loaded rules.
-func (d *Dispatcher) Rules() []*space.Rule {
+func (d *Dispatcher) Routes() []*space.Route {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return append([]*space.Rule(nil), d.rules...)
+	return append([]*space.Route(nil), d.rules...)
 }
 
 // Filters are the consumer's filter subjects: each rule's, and source.updated; one covered by
 // another is left out, and filters that overlap otherwise become anfs.> (NATS refuses them).
-func (d *Dispatcher) Filters() []string { return Filters(d.Rules()) }
+func (d *Dispatcher) Filters() []string { return Filters(d.Routes()) }
 
 // Filters (see Dispatcher.Filters).
-func Filters(rules []*space.Rule) []string {
+func Filters(rules []*space.Route) []string {
 	set := map[string]bool{SourceUpdated: true}
 	for _, r := range rules {
 		set[r.FilterSubject()] = true
@@ -173,7 +173,7 @@ func Filters(rules []*space.Rule) []string {
 
 // Decision is what one rule does with one event (Handle, and anfsd match without starting).
 type Decision struct {
-	Rule    *space.Rule
+	Route   *space.Route
 	Match   bool
 	Action  string // submitted, held, rejected, duplicate, disabled (match only)
 	Reason  string // a rejection's, or why it is held (rate, queue)
@@ -211,7 +211,7 @@ func (d *Dispatcher) Handle(line []byte) ([]Decision, error) {
 		}
 	}
 	var out []Decision
-	for _, r := range d.Rules() {
+	for _, r := range d.Routes() {
 		dec := d.Decide(r, ev, line, false)
 		if !dec.Match || dec.Action == "duplicate" {
 			continue
@@ -234,8 +234,8 @@ func (d *Dispatcher) Handle(line []byte) ([]Decision, error) {
 
 // Decide is what a rule would do with an event, without recording anything. dry also decides for
 // a rule that is not loaded (disabled), for anfsd match.
-func (d *Dispatcher) Decide(r *space.Rule, ev cloudevent.Event, line []byte, dry bool) Decision {
-	dec := Decision{Rule: r}
+func (d *Dispatcher) Decide(r *space.Route, ev cloudevent.Event, line []byte, dry bool) Decision {
+	dec := Decision{Route: r}
 	if !r.Matches(ev, d.SpacePath(ev.Scope)) {
 		dec.Matched = whyNot(r, ev, d.SpacePath(ev.Scope))
 		return dec
@@ -299,12 +299,12 @@ func (d *Dispatcher) Decide(r *space.Rule, ev cloudevent.Event, line []byte, dry
 }
 
 // record is the run a rule would start for an event, and its rendered prompt
-func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
+func (d *Dispatcher) record(dec *Decision, r *space.Route, ev cloudevent.Event) {
 	sid := r.Space.ID
 	id := supervise.NewID()
 	vars := space.Vars{Event: ev, Space: r.Space.Path, Run: id}
 	rec := &supervise.Record{
-		ID: id, Rule: r.Name, Space: r.Space.Path, SpaceID: sid, SpaceDir: r.Space.Dir,
+		ID: id, Route: r.Name, Space: r.Space.Path, SpaceID: sid, SpaceDir: r.Space.Dir,
 		Event: ev.ID, EventType: ev.Short(), Subject: ev.Subject, Actor: ev.Actor,
 		Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
 		Args: r.Args, Tools: r.Tools, DisallowedTools: r.DisallowedTools, Concurrency: r.Concurrency(), Timeout: r.Timeout.String(), Retries: r.Retries,
@@ -330,7 +330,7 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 	dec.Prompt = space.Render(r.Prompt, vars)
 }
 
-func whyNot(r *space.Rule, ev cloudevent.Event, spacePath string) string {
+func whyNot(r *space.Route, ev cloudevent.Event, spacePath string) string {
 	if !space.SpecMatches(r.On.Space, r.Space, ev.Scope, spacePath) {
 		want := r.On.Space
 		if want == "" {
@@ -365,7 +365,7 @@ func whyNot(r *space.Rule, ev cloudevent.Event, spacePath string) string {
 	return ""
 }
 
-// a job name agm work takes: a branch name with no /, not main
+// a job name agm job takes: a branch name with no /, not main
 func validJob(n string) bool {
 	if n == "" || n == "main" || n == "master" || strings.HasPrefix(n, "-") || strings.HasSuffix(n, "-") && strings.Trim(n, "-") == "" {
 		return false

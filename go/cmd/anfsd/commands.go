@@ -103,9 +103,9 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 	return out, nil
 }
 
-// ruleRow is a route as --json gives it (agm dispatch route list reads it)
-type ruleRow struct {
-	Rule     string   `json:"route"`
+// routeRow is a route as --json gives it (agm dispatch route list reads it)
+type routeRow struct {
+	Route    string   `json:"route"`
 	Status   string   `json:"status"`
 	Space    string   `json:"space"`
 	SpaceID  string   `json:"space_id"`
@@ -133,7 +133,7 @@ type ruleRow struct {
 	File           string              `json:"file"`
 }
 
-func onString(r *space.Rule) string {
+func onString(r *space.Route) string {
 	parts := []string{r.On.Type}
 	if r.On.Subject != "" {
 		parts = append(parts, "subject="+r.On.Subject)
@@ -152,8 +152,8 @@ func onString(r *space.Rule) string {
 	return strings.Join(parts, " ")
 }
 
-func rowOf(r *space.Rule) ruleRow {
-	row := ruleRow{Rule: r.Name, Status: r.Status, Space: r.Space.Path, SpaceID: r.Space.ID, On: onString(r),
+func rowOf(r *space.Route) routeRow {
+	row := routeRow{Route: r.Name, Status: r.Status, Space: r.Space.Path, SpaceID: r.Space.ID, On: onString(r),
 		Harness: r.Harness, Enabled: r.Enabled, Reason: r.Reason, Warnings: r.Warnings, File: r.Space.File,
 		Overflow: r.Overflow, Hold: r.Hold, Land: append([]string{}, r.Land...), Verify: append([]string{}, r.Verify...),
 		Approvals: r.Space.Approvals.String()}
@@ -177,7 +177,7 @@ func rowOf(r *space.Rule) ruleRow {
 	return row
 }
 
-func rulesCmd(args []string, stdout, stderr io.Writer) int {
+func routesCmd(args []string, stdout, stderr io.Writer) int {
 	o, err := parseOpts(args, []string{"--json"}, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
@@ -188,12 +188,12 @@ func rulesCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
 		return 1
 	}
-	rows := []ruleRow{}
+	rows := []routeRow{}
 	for _, s := range spaces {
-		if s.Err != nil && len(s.Rules) == 0 && len(o.rest) > 0 {
+		if s.Err != nil && len(s.Routes) == 0 && len(o.rest) > 0 {
 			fmt.Fprintf(stderr, "anfsd routes: %s: %v\n", s.File, s.Err)
 		}
-		for _, r := range s.Rules {
+		for _, r := range s.Routes {
 			rows = append(rows, rowOf(r))
 		}
 	}
@@ -209,7 +209,7 @@ func rulesCmd(args []string, stdout, stderr io.Writer) int {
 		if r.Reason != "" {
 			st += ": " + r.Reason
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Rule, st, r.Space, r.On, dash(r.Harness), ToolsText(r.Tools, r.ToolsFrom))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.Route, st, r.Space, r.On, dash(r.Harness), ToolsText(r.Tools, r.ToolsFrom))
 	}
 	tw.Flush()
 	return 0
@@ -237,7 +237,7 @@ func dash(s string) string {
 
 // matchRow is one rule's answer to an event
 type matchRow struct {
-	Rule    string   `json:"rule"`
+	Route   string   `json:"route"`
 	Status  string   `json:"status"` // the rule's
 	Space   string   `json:"space"`
 	Result  string   `json:"result"` // no match, submit, hold, reject, duplicate, disabled, unavailable, off, invalid
@@ -350,8 +350,8 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	d.Reload(context.Background())
 	rows := []matchRow{}
 	for _, s := range spaces {
-		for _, r := range s.Rules {
-			row := matchRow{Rule: r.Name, Status: r.Status, Space: s.Path, Harness: r.Harness, Repos: []string{}, Argv: []string{}, Env: []string{}, Passed: []string{},
+		for _, r := range s.Routes {
+			row := matchRow{Route: r.Name, Status: r.Status, Space: s.Path, Harness: r.Harness, Repos: []string{}, Argv: []string{}, Env: []string{}, Passed: []string{},
 				Land: append([]string{}, r.Land...), Verify: []string{}}
 			if r.Status == space.StatusInvalid {
 				row.Result, row.Why = "invalid", r.Reason
@@ -387,7 +387,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				}
 			}
 			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "unavailable" || row.Result == "reject") {
-				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare, planWrites(), cfg.Paths.Work)
+				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare, planWrites(), cfg.Paths.Jobs)
 			}
 			rows = append(rows, row)
 		}
@@ -399,7 +399,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "event: %s %s in %s by %s\n", ev.Short(), dash(ev.Subject), dash(d.SpacePath(ev.Scope)+map[bool]string{true: "", false: " (" + ev.Scope + ")"}[d.SpacePath(ev.Scope) != ""]), ev.Actor)
 	for _, row := range rows {
-		fmt.Fprintf(stdout, "\n%s/%s (%s): %s", row.Space, row.Rule, row.Status, row.Result)
+		fmt.Fprintf(stdout, "\n%s/%s (%s): %s", row.Space, row.Route, row.Status, row.Result)
 		if row.Why != "" {
 			fmt.Fprintf(stdout, ": %s", row.Why)
 		}
@@ -409,7 +409,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		job := "none (the space's directory, read-only)"
 		if row.Job != "" {
-			job = "agm work new " + row.Job + " " + strings.Join(row.Repos, " ")
+			job = "agm job new " + row.Job + " " + strings.Join(row.Repos, " ")
 		}
 		fmt.Fprintf(stdout, "  job:     %s\n  cwd:     %s\n  env:     %s\n  passes:  %s (of anfsd's environment; nothing else)\n  command: %s\n",
 			job, row.Cwd, strings.Join(row.Env, " "), strings.Join(row.Passed, " "), shellJoin(row.Argv))
@@ -433,16 +433,16 @@ var planWrites = sync.OnceValue(func() []string {
 })
 
 // fillPlan: the job, the cwd, the harness's command line as the supervisor would build it (the
-// job's directory as agm work names it: <work>/<job>, work the work home, config's Paths.Work;
+// job's directory as agm job names it: <jobs>/<job>, jobs the jobs home, config's Paths.Jobs;
 // the prompt cut)
-func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string, work string) {
+func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string, jobs string) {
 	r := dec.Record
 	row.Job, row.Repos, row.Prompt = r.Job, append([]string{}, r.Repos...), dec.Prompt
 	row.Verify = append([]string{}, r.Verify...)
 	cwd := r.SpaceDir
 	tmp := "<run dir>/tmp"
 	if r.Job != "" {
-		cwd = filepath.Join(work, r.Job)
+		cwd = filepath.Join(jobs, r.Job)
 		tmp = "<the job's TMPDIR>"
 	}
 	row.Cwd = cwd
@@ -453,7 +453,7 @@ func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writ
 	read := append([]string{r.SpaceDir}, r.Read...)
 	spec := harness.Spec{Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD, Args: r.Args,
 		Tools: r.Tools, DisallowedTools: r.DisallowedTools,
-		Name: r.Rule + ":" + r.Last8(), Cwd: cwd, RunDir: "<run dir>", Timeout: r.TimeoutDur(), Write: write, Read: read,
+		Name: r.Route + ":" + r.Last8(), Cwd: cwd, RunDir: "<run dir>", Timeout: r.TimeoutDur(), Write: write, Read: read,
 		Spool: "<run dir>/events", Bare: bare, Home: os.Getenv("HOME"),
 		Secrets: harness.Secrets(os.Getenv("HOME"), os.Getenv("XDG_STATE_HOME")), Writes: writes}
 	spec.Prompt = dec.Prompt + supervise.Footer(r, cwd, line, write, read, spec)

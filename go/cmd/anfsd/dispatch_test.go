@@ -41,7 +41,7 @@ anfsd:
       prompt_file: prompts/report-created.md
       timeout: 2h
       land: [merge, install]
-      verify: [agm, work, run, "{{job}}", core, --, packages/anfs/tests/all]
+      verify: [agm, job, run, "{{job}}", core, --, packages/anfs/tests/all]
     - name: off
       enabled: false
       on: {type: report.created}
@@ -76,7 +76,7 @@ func writeSpace(t *testing.T, f *testfake.Fakes, dir, yml string) {
 	f.Wsm(`[` + testfake.WsmRow(t, filepath.Base(dir), dir) + `,{"space":"other","status":"ok","dir":null,"id":null}]`)
 }
 
-func TestRulesCommand(t *testing.T) {
+func TestRoutesCommand(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
 	dir := installSpace(t, f, f.Home)
@@ -84,13 +84,13 @@ func TestRulesCommand(t *testing.T) {
 	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
-	var rows []ruleRow
+	var rows []routeRow
 	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
 	got := []string{}
 	for _, r := range rows {
-		got = append(got, r.Space+"/"+r.Rule+"="+r.Status)
+		got = append(got, r.Space+"/"+r.Route+"="+r.Status)
 	}
 	if strings.Join(got, " ") != "anfs-dev/fix-core-report=ok anfs-dev/off=disabled anfs-dev/loop=invalid" {
 		t.Errorf("%v", got)
@@ -100,7 +100,7 @@ func TestRulesCommand(t *testing.T) {
 		t.Errorf("%+v", rows)
 	}
 	// 04: land:, verify: as written, the file's anfsd.approvals (all person: it has none)
-	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "agm work run {{job}} core -- packages/anfs/tests/all" ||
+	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "agm job run {{job}} core -- packages/anfs/tests/all" ||
 		rows[0].Approvals != "merge=person,install=person,push=person" || rows[0].ApprovalsError != "" || len(rows[1].Land) != 0 {
 		t.Errorf("%+v", rows[0])
 	}
@@ -144,10 +144,10 @@ func TestMatchCommand(t *testing.T) {
 	for _, want := range []string{
 		"event: report.created r-20261023-9 in anfs-dev by shell",
 		"anfs-dev/fix-core-report (ok): submit",
-		"job:     agm work new fix-r-20261023-9 core",
+		"job:     agm job new fix-r-20261023-9 core",
 		"command: claude -p --output-format stream-json --verbose --permission-mode manual --permission-prompts none --settings '<run dir>/claude.json' --setting-sources= --strict-mcp-config --tools Read,Grep,Glob --add-dir ",
 		"--max-budget-usd 2",
-		"  verify:  agm work run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
+		"  verify:  agm job run fix-r-20261023-9 core -- packages/anfs/tests/all (in the job, after the run exits 0 with commits)",
 		"  land:    merge, install (each an approval: agm message)",
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
@@ -464,7 +464,7 @@ anfsd:
 }
 
 // anfsd.dispatcher: none (02d): rules says off, match says off and why
-func TestRulesAndMatchOff(t *testing.T) {
+func TestRoutesAndMatchOff(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
 	dir := installSpace(t, f, f.Home)
@@ -473,7 +473,7 @@ func TestRulesAndMatchOff(t *testing.T) {
 	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
-	var rows []ruleRow
+	var rows []routeRow
 	json.Unmarshal(out.Bytes(), &rows)
 	if len(rows) != 3 || rows[0].Status != "off" || rows[0].Reason != "anfsd.dispatcher: none" || rows[2].Status != "invalid" ||
 		rows[0].Overflow != "delay" || rows[0].Hold != 20 {

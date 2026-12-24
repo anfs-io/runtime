@@ -52,7 +52,7 @@ func TestRunPostMerge(t *testing.T) {
 	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
-	var rows []ruleRow
+	var rows []routeRow
 	json.Unmarshal(out.Bytes(), &rows)
 	if len(rows) == 0 || strings.Join(rows[0].PostMerge["anfs/kernel"], " ") != "packages/anfs/tests/all --rerun" || rows[0].PostMergeError != "" {
 		t.Errorf("rules: %s", out.String())

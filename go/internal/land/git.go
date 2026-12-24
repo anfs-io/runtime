@@ -63,7 +63,7 @@ func (l *Lander) env() []string {
 	for _, kv := range src {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_JOB", "ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)
@@ -99,7 +99,7 @@ func (l *Lander) isAncestor(origin, a, b string) bool {
 	return err == nil
 }
 
-// jobRepo is one repo of a job's .job.yml (agm work)
+// jobRepo is one repo of a job's .job.yml (agm job)
 type jobRepo struct {
 	Name   string `yaml:"name"`
 	Origin string `yaml:"origin"`
@@ -107,7 +107,7 @@ type jobRepo struct {
 	Main   string `yaml:"main"`
 }
 
-// readJob: the job directory's .job.yml (agm work writes it: each repo's origin and main)
+// readJob: the job directory's .job.yml (agm job writes it: each repo's origin and main)
 func readJob(dir string) (map[string]jobRepo, error) {
 	b, err := os.ReadFile(filepath.Join(dir, ".job.yml"))
 	if err != nil {

@@ -85,7 +85,7 @@ func JobName(t string, v Vars) string {
 // Matches says whether the event is one the rule acts on: its type, subject and data globs, and
 // its space (the rule's own unless on.space names others). spacePath is the event's space's path
 // ("" when it is not a known space; "machine" for the machine scope).
-func (r *Rule) Matches(e cloudevent.Event, spacePath string) bool {
+func (r *Route) Matches(e cloudevent.Event, spacePath string) bool {
 	if ok, _ := path.Match(r.On.Type, e.Short()); !ok {
 		return false
 	}
@@ -129,7 +129,7 @@ func SpecMatches(spec string, own *Space, scope, spacePath string) bool {
 // are matched in Go). The subject is the type without io. (SPEC.md §5), so an anfs short type
 // gets its namespace back (source.* is anfs.<id>.anfs.source.>) and another namespace's has it
 // already (cnfs.* is anfs.<id>.cnfs.>); a glob whose first token is a wildcard is anfs.<id>.>.
-func (r *Rule) FilterSubject() string {
+func (r *Route) FilterSubject() string {
 	scope := r.Space.ID
 	if r.On.Space != "" {
 		scope = "*"

@@ -87,7 +87,7 @@ func filed(t *testing.T, r *rig, subject, actor string, age time.Duration) []byt
 func actions(ds []Decision) string {
 	var s []string
 	for _, d := range ds {
-		a := d.Rule.Name + ":" + d.Action
+		a := d.Route.Name + ":" + d.Action
 		if d.Reason != "" {
 			a += "(" + d.Reason + ")"
 		}
@@ -98,7 +98,7 @@ func actions(ds []Decision) string {
 
 func TestLoadAndFilters(t *testing.T) {
 	r := newRig(t, spaceYML)
-	if rules := r.d.Rules(); len(rules) != 1 || rules[0].Name != "fix-core-report" {
+	if rules := r.d.Routes(); len(rules) != 1 || rules[0].Name != "fix-core-report" {
 		t.Fatalf("loaded %v", rules)
 	}
 	if got := strings.Join(r.d.Filters(), " "); got != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated" {
@@ -114,10 +114,10 @@ func TestLoadAndFilters(t *testing.T) {
 		{[]string{"anfs.a.cnfs.>", "anfs.a.cnfs.partitia.report.filed"}, []string{"anfs.a.cnfs.>"}},
 		{[]string{"anfs.*.cnfs.x.y", "anfs.a.>"}, []string{"anfs.>"}},
 	} {
-		var rules []*space.Rule
+		var rules []*space.Route
 		for _, s := range c.in {
 			parts := strings.SplitN(s, ".", 3)
-			ru := &space.Rule{Space: &space.Space{ID: parts[1]}, On: space.On{Type: strings.ReplaceAll(strings.TrimPrefix(parts[2], "anfs."), ">", "*")}}
+			ru := &space.Route{Space: &space.Space{ID: parts[1]}, On: space.On{Type: strings.ReplaceAll(strings.TrimPrefix(parts[2], "anfs."), ">", "*")}}
 			if parts[1] == "*" {
 				ru.Space.ID, ru.On.Space = "zzzzz23456", "lgat/"
 			}
@@ -299,8 +299,8 @@ func TestDecideDry(t *testing.T) {
 	r := newRig(t, spaceYML)
 	sp := r.d.spaces[0]
 	ev, _ := cloudevent.Parse(filed(t, r, "r-9", "shell:me", 0))
-	var off *space.Rule
-	for _, ru := range sp.Rules {
+	var off *space.Route
+	for _, ru := range sp.Routes {
 		if ru.Name == "off" {
 			off = ru
 		}
@@ -309,7 +309,7 @@ func TestDecideDry(t *testing.T) {
 		t.Errorf("%+v", d)
 	}
 	ev2, _ := cloudevent.Parse(event(t, sid, "report.created", "r-9", "shell:me", r.now, map[string]string{"to": "file", "package": "stack/go"}))
-	if d := r.d.Decide(sp.Rules[0], ev2, nil, true); d.Match || d.Matched != "data.package: stack/go is not core/*" {
+	if d := r.d.Decide(sp.Routes[0], ev2, nil, true); d.Match || d.Matched != "data.package: stack/go is not core/*" {
 		t.Errorf("%+v", d)
 	}
 	if recs, _ := r.sup.Store.All(); len(recs) != 0 {
@@ -317,7 +317,7 @@ func TestDecideDry(t *testing.T) {
 	}
 	// the trigger's trace context is the run's (anfs-f03d: TRACEPARENT)
 	ev.TraceParent, ev.TraceState = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "anfs=1"
-	if d := r.d.Decide(sp.Rules[0], ev, nil, true); d.Record == nil || d.Record.TraceParent != ev.TraceParent || d.Record.TraceState != "anfs=1" {
+	if d := r.d.Decide(sp.Routes[0], ev, nil, true); d.Record == nil || d.Record.TraceParent != ev.TraceParent || d.Record.TraceState != "anfs=1" {
 		t.Errorf("%+v", d.Record)
 	}
 }
@@ -338,16 +338,16 @@ func TestUnavailableRule(t *testing.T) {
 		Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
 	d.Reload(context.Background())
 	all := strings.Join(logs, "\n")
-	if !strings.Contains(all, "rule anfs-dev/fix-core-report unavailable here, not loaded: job: needs agm work") || !strings.Contains(all, " unavailable, ") {
+	if !strings.Contains(all, "rule anfs-dev/fix-core-report unavailable here, not loaded: job: needs agm job") || !strings.Contains(all, " unavailable, ") {
 		t.Errorf("%s", all)
 	}
-	for _, ru := range d.Rules() {
+	for _, ru := range d.Routes() {
 		if ru.Name == "fix-core-report" {
 			t.Errorf("loaded")
 		}
 	}
 	ev, _ := cloudevent.Parse(event(t, sid, "report.created", "r-9", "shell:me", time.Now(), map[string]string{"to": "file", "package": "core/pcm"}))
-	if dec := d.Decide(sp.Rules[0], ev, nil, true); dec.Action != space.StatusUnavailable {
+	if dec := d.Decide(sp.Routes[0], ev, nil, true); dec.Action != space.StatusUnavailable {
 		t.Errorf("%+v", dec)
 	}
 }
@@ -426,7 +426,7 @@ type consumerInfo struct{ filters []string }
 func request(t *testing.T, dir string, line []byte, rule string, again bool) {
 	t.Helper()
 	os.MkdirAll(dir, 0o700)
-	b, _ := json.Marshal(Request{Event: strings.TrimSpace(string(line)), Rule: rule, By: "shell:person", Again: again})
+	b, _ := json.Marshal(Request{Event: strings.TrimSpace(string(line)), Route: rule, By: "shell:person", Again: again})
 	if err := os.WriteFile(filepath.Join(dir, supervise.NewID()+".json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -510,8 +510,8 @@ func TestDispatcherNone(t *testing.T) {
 	c := &cancelLog{Supervisor: r.sup}
 	r.d.Sup = c
 	r.d.Reload(context.Background())
-	if len(r.d.Rules()) != 0 || strings.Join(r.d.Filters(), " ") != SourceUpdated {
-		t.Errorf("rules %v filters %v", r.d.Rules(), r.d.Filters())
+	if len(r.d.Routes()) != 0 || strings.Join(r.d.Filters(), " ") != SourceUpdated {
+		t.Errorf("rules %v filters %v", r.d.Routes(), r.d.Filters())
 	}
 	if ds, _ := r.d.Handle(filed(t, r, "r-1", "shell:me", 0)); len(ds) != 0 {
 		t.Errorf("%s", actions(ds))
@@ -562,7 +562,7 @@ func TestRedispatchNow(t *testing.T) {
 	a := filed(t, r, "r-1", "shell:me", 0)
 	ds, _ := r.d.Handle(a)
 	first := ds[0].Record
-	if _, err := r.d.RedispatchNow(Request{Event: string(a), Rule: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"}); err == nil ||
+	if _, err := r.d.RedispatchNow(Request{Event: string(a), Route: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"}); err == nil ||
 		!strings.Contains(err.Error(), "refused: it has a run for this event that has not ended") {
 		t.Errorf("unended: %v", err)
 	}
@@ -570,7 +570,7 @@ func TestRedispatchNow(t *testing.T) {
 	first.State = supervise.Failed
 	r.sup.Store.Save(first)
 	r.sup.Open()
-	id, err := r.d.RedispatchNow(Request{Event: string(a), Rule: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"})
+	id, err := r.d.RedispatchNow(Request{Event: string(a), Route: "fix-core-report", By: "anfsd", Again: true, Note: "the check failed:\nboom"})
 	if err != nil || id == "" || id == first.ID {
 		t.Fatalf("%q %v", id, err)
 	}

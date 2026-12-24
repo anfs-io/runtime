@@ -126,7 +126,7 @@ const trigger = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001
 // a run of a rule with land:, submitted
 func (r *rig) submit(land []string, verify []string, repos ...string) *supervise.Record {
 	r.t.Helper()
-	rc := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
+	rc := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
 		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
 		Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
@@ -488,7 +488,7 @@ func TestRefused(t *testing.T) {
 	if gitIn(t, kernel, "rev-parse", "main") != base {
 		t.Error("merged")
 	}
-	if _, err := os.Stat(filepath.Join(r.f.Work, "fix-r-1", "kernel")); err != nil {
+	if _, err := os.Stat(filepath.Join(r.f.Jobs, "fix-r-1", "kernel")); err != nil {
 		t.Error("the job went")
 	}
 	has(t, r.evs("actor", "reason", "by"), "approval.refused actor=shell:person reason=not this way", "run.canceled actor=anfsd by=shell:person reason=refused")
@@ -505,13 +505,13 @@ func TestExpiry(t *testing.T) {
 		state  string
 	}{
 		"moved": {func(r *rig, kernel string) {
-			gitIn(r.t, filepath.Join(r.f.Work, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
+			gitIn(r.t, filepath.Join(r.f.Jobs, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
 		}, "moved", supervise.Failed},
 		"diverged": {func(r *rig, kernel string) { gitIn(r.t, kernel, "commit", "-q", "--allow-empty", "-m", "elsewhere") }, "diverged", supervise.Failed},
 		"gone": {func(r *rig, kernel string) {
-			gitIn(r.t, kernel, "worktree", "remove", "--force", filepath.Join(r.f.Work, "fix-r-1", "kernel"))
+			gitIn(r.t, kernel, "worktree", "remove", "--force", filepath.Join(r.f.Jobs, "fix-r-1", "kernel"))
 			gitIn(r.t, kernel, "branch", "-q", "-D", "fix-r-1")
-			os.RemoveAll(filepath.Join(r.f.Work, "fix-r-1"))
+			os.RemoveAll(filepath.Join(r.f.Jobs, "fix-r-1"))
 		}, "gone", supervise.Failed},
 		"canceled": {func(r *rig, kernel string) {
 			os.WriteFile(filepath.Join(r.sup.Store.RunDir(r.approvalRun()), "cancel"), []byte("shell:stopper\n"), 0o600)
@@ -910,10 +910,10 @@ func TestRequestManual(t *testing.T) {
 	}
 	// a job with a commit, made by the fake anfs
 	r.f.Setenv(t)
-	if out, err := exec.Command(r.f.Agm, "work", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
+	if out, err := exec.Command(r.f.Agm, "job", "new", "hand-1", "kernel").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	wt := filepath.Join(r.f.Work, "hand-1", "kernel")
+	wt := filepath.Join(r.f.Jobs, "hand-1", "kernel")
 	os.WriteFile(filepath.Join(wt, "packages", "pcm", "bin"), []byte("new\n"), 0o644)
 	gitIn(t, wt, "commit", "-q", "-am", "by hand")
 	if _, err := r.l.RequestManual("", "install", "hand-1", nil, "shell:t", "", ""); err != nil {
@@ -978,7 +978,7 @@ func TestRequestManual(t *testing.T) {
 func TestDismiss(t *testing.T) {
 	r := newRig(t)
 	r.start()
-	rej := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "01a169de-e9bb-7000-8000-000000000001",
+	rej := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "01a169de-e9bb-7000-8000-000000000001",
 		EventType: "report.created", Subject: "r-1", State: supervise.Rejected, Reason: "stale"}
 	r.sup.Store.Save(rej)
 	if err := r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", Reason: "old news", At: now()}); err != nil {
@@ -990,12 +990,12 @@ func TestDismiss(t *testing.T) {
 	if err := r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()}); err == nil || !strings.Contains(err.Error(), "dismissed already") {
 		t.Errorf("twice: %v", err)
 	}
-	forged := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "loop"}
+	forged := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Rejected, Reason: "loop"}
 	r.sup.Store.Save(forged)
 	if err := r.l.Dismiss(forged.ID, &Answer{Verb: "dismiss", Actor: "anfsd", Via: "auto", At: now()}); err == nil {
 		t.Error("anfsd's dismissal taken")
 	}
-	done := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Completed}
+	done := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e", State: supervise.Completed}
 	r.sup.Store.Save(done)
 	if err := r.l.Dismiss(done.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()}); err == nil || !strings.Contains(err.Error(), "not unhandled work") {
 		t.Errorf("completed: %v", err)

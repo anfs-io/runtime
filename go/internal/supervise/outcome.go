@@ -84,7 +84,7 @@ func (s *Supervisor) verifyFailed(r *Record, exit *int, detail string, interrupt
 		line, err := os.ReadFile(s.Store.RunDir(r.ID) + "/event.json")
 		next := ""
 		if err == nil {
-			next, err = s.Redispatch(line, r.Rule, AutoBy, s.redispatchNote(r, detail))
+			next, err = s.Redispatch(line, r.Route, AutoBy, s.redispatchNote(r, detail))
 		}
 		if err == nil {
 			r.Outcome, r.OutcomeDetail, r.Next = OutcomeRedispatched, harness.Cut("verify failed: "+detail, 400), next
@@ -104,7 +104,7 @@ func (s *Supervisor) verifyFailed(r *Record, exit *int, detail string, interrupt
 func (s *Supervisor) autoRedispatched(r *Record) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.auto[r.ruleKey()+"|"+r.Event]
+	return s.auto[r.routeKey()+"|"+r.Event]
 }
 
 // redispatchNote: what the next run is told, the verify: output's tail
@@ -141,7 +141,7 @@ func tailLines(path string, n int) []string {
 // resolved emits the notice: run.resolved, data outcome, the verdict and reason, the next run,
 // the detail
 func (s *Supervisor) resolved(r *Record) {
-	data := map[string]string{"rule": r.Rule, "outcome": r.Outcome, "detail": harness.Cut(r.OutcomeDetail, 500)}
+	data := map[string]string{"rule": r.Route, "outcome": r.Outcome, "detail": harness.Cut(r.OutcomeDetail, 500)}
 	if r.Job != "" {
 		data["job"] = r.Job
 	}
@@ -155,5 +155,5 @@ func (s *Supervisor) resolved(r *Record) {
 		data["next"] = r.Next
 	}
 	s.emit(r, "run.resolved", data)
-	s.Logf("run %s (%s): %s: %s", r.ID, r.Rule, r.Outcome, r.OutcomeDetail)
+	s.Logf("run %s (%s): %s: %s", r.ID, r.Route, r.Outcome, r.OutcomeDetail)
 }

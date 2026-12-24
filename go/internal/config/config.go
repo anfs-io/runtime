@@ -39,8 +39,8 @@ type Paths struct {
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
 	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
 	Sources      string
-	// Work is agm's jobs, a standard with no setting (core's anfs_work_home): <Work>/<job>/
-	Work string // $ANFS_DATA_HOME/work ($XDG_DATA_HOME/anfs/work)
+	// Jobs is agm's jobs, a standard with no setting (core's anfs_jobs_home): <Jobs>/<job>/
+	Jobs string // $ANFS_DATA_HOME/jobs ($XDG_DATA_HOME/anfs/jobs)
 	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
 	AnfsRPC string // $ANFS_STATE_HOME/rpc ($XDG_STATE_HOME/anfs/rpc)
 	// its unix sockets on Linux: rpc.sock (read), rpc-write.sock (write)
@@ -79,7 +79,7 @@ type Settings struct {
 	DailyUSD   float64
 	BreakAfter int
 	RunUnits   string
-	// Agm is the agm program (ANFSD_AGM, agm): a rule's job: runs it (agm work new|path|env)
+	// Agm is the agm program (ANFSD_AGM, agm): a rule's job: runs it (agm job new|path|env)
 	Agm string
 	// Schedule is ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
 	// meta.schedule, internal/schedule (anfs-qn379)
@@ -231,7 +231,7 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 		anfsData = v
 	}
 	p.Sources = filepath.Join(anfsData, "sources")
-	p.Work = filepath.Join(anfsData, "work")
+	p.Jobs = filepath.Join(anfsData, "jobs")
 	p.AnfsRPC = filepath.Join(state, "anfs", "rpc")
 	if v := getenv("ANFS_STATE_HOME"); v != "" {
 		p.AnfsRPC = filepath.Join(v, "rpc")

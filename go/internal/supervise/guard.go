@@ -240,7 +240,7 @@ func (s *Supervisor) breaker(r *Record, state, reason string) {
 	n := s.fails
 	s.mu.Unlock()
 	if n >= s.BreakAfter {
-		if s.pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm dispatch resume", n, r.ID, r.Rule, reason)) {
+		if s.pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm dispatch resume", n, r.ID, r.Route, reason)) {
 			s.mu.Lock()
 			s.fails = 0
 			s.mu.Unlock()

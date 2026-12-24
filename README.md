@@ -36,7 +36,7 @@ read by one parser here (anfs-98gdy: a block per package; anfsd reads its own bl
 file for `anfsd routes <space.yml>`; the shape before the blocks, `rules:`, `approvals:`, `agents:`
 and the rest at the top, `dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate
 <space>`, never read), matched against the stream through the durable consumer `anfsd-dispatch`,
-and each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
+and each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm job`
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states).
 
@@ -277,7 +277,7 @@ anfsd version
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
+--json`, `agm job new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
 land `git` and `ppm install` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

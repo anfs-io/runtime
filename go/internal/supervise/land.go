@@ -57,7 +57,7 @@ func (s *Supervisor) complete(r *Record, exit *int) {
 	}
 	r.Step = "verify"
 	s.save(r)
-	s.emit(r, "run.working", map[string]string{"rule": r.Rule, "job": r.Job, "step": "verify"})
+	s.emit(r, "run.working", map[string]string{"rule": r.Route, "job": r.Job, "step": "verify"})
 	if ok, detail := s.verify(r); !ok {
 		s.verifyFailed(r, exit, detail, false)
 		return
@@ -102,7 +102,7 @@ func (s *Supervisor) verify(r *Record) (bool, string) {
 		f.Close()
 		return false, err.Error()
 	}
-	s.Logf("run %s (%s): verify: %s", r.ID, r.Rule, strings.Join(r.Verify, " "))
+	s.Logf("run %s (%s): verify: %s", r.ID, r.Route, strings.Join(r.Verify, " "))
 	done := make(chan int, 1)
 	go func() {
 		c.Wait()
@@ -204,7 +204,7 @@ func (s *Supervisor) LandWorking(id, step string) error {
 	}
 	r.State, r.Step = Working, step
 	s.save(r)
-	s.emit(r, "run.working", map[string]string{"rule": r.Rule, "job": r.Job, "step": step})
+	s.emit(r, "run.working", map[string]string{"rule": r.Route, "job": r.Job, "step": step})
 	return nil
 }
 
@@ -219,8 +219,8 @@ func (s *Supervisor) LandWaiting(id, step, approval string) error {
 		r.Approvals = append(r.Approvals, approval)
 	}
 	s.save(r)
-	s.emit(r, "run."+AuthRequired, map[string]string{"rule": r.Rule, "job": r.Job, "step": step, "approval": approval})
-	s.Logf("run %s (%s): %s waits on approval %s", r.ID, r.Rule, step, approval)
+	s.emit(r, "run."+AuthRequired, map[string]string{"rule": r.Route, "job": r.Job, "step": step, "approval": approval})
+	s.Logf("run %s (%s): %s waits on approval %s", r.ID, r.Route, step, approval)
 	return nil
 }
 
@@ -246,7 +246,7 @@ func (s *Supervisor) LandEnd(id, state, reason, detail, by string) error {
 		return errors.New("a landing run ends completed, failed or canceled")
 	}
 	r.State, r.Reason, r.Detail, r.By, r.Ended, r.Step = state, reason, detail, by, now(), ""
-	data := map[string]string{"rule": r.Rule}
+	data := map[string]string{"rule": r.Route}
 	if r.Job != "" {
 		data["job"] = r.Job
 	}
@@ -281,9 +281,9 @@ func (s *Supervisor) LandEnd(id, state, reason, detail, by string) error {
 	}
 	s.save(r)
 	s.emit(r, "run."+state, data)
-	s.Logf("run %s (%s) %s%s", r.ID, r.Rule, state, map[bool]string{true: " (" + reason + ")", false: ""}[reason != ""])
+	s.Logf("run %s (%s) %s%s", r.ID, r.Route, state, map[bool]string{true: " (" + reason + ")", false: ""}[reason != ""])
 	s.mu.Lock()
-	delete(s.unended, r.ruleKey()+"|"+r.Event)
+	delete(s.unended, r.routeKey()+"|"+r.Event)
 	s.mu.Unlock()
 	return nil
 }
@@ -306,7 +306,7 @@ func contains(l []string, s string) bool {
 func (s *Supervisor) ReleaseHeld(spaceID, rule, eventID, by string) string {
 	s.mu.Lock()
 	var found *Record
-	for _, r := range s.held[RuleKey(spaceID, rule)] {
+	for _, r := range s.held[RouteKey(spaceID, rule)] {
 		// held for the rate and not redispatched already: a run held for its queue waits for
 		// the queue either way
 		if r.Event == eventID && r.Held == "rate" && r.RedispatchBy == "" {

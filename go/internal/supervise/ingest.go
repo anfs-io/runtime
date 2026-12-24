@@ -320,6 +320,6 @@ func (s *Supervisor) drainRecent(recs []*Record) {
 		}
 		s.drainFinal(r)
 		s.save(r)
-		s.Logf("run %s (%s): %d events from its spool after its end", r.ID, r.Rule, r.EventsIngested)
+		s.Logf("run %s (%s): %d events from its spool after its end", r.ID, r.Route, r.EventsIngested)
 	}
 }

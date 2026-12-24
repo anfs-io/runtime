@@ -16,7 +16,7 @@ none
 Read,Grep,Glob,Edit,Write,Bash
 --allowedTools
 Bash(git commit:*)
-Bash(agm work run:*)
+Bash(agm job run:*)
 --disallowedTools
 WebFetch
 --bare
@@ -27,7 +27,7 @@ WebFetch
 --add-dir
 /spaces/anfs-dev
 --add-dir
-/tmp/anfs-work-501-3
+/tmp/anfs-job-501-3
 --model
 m1
 --max-budget-usd
@@ -49,16 +49,16 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "Read(//home/u/.local/share/anfs/sources/**)",
       "Read(//notes/anfs/**)",
       "Read(//spaces/anfs-dev/**)",
-      "Read(//tmp/anfs-work-501-3/**)",
+      "Read(//tmp/anfs-job-501-3/**)",
       "Read(//work/fix-r-1/**)",
       "Edit(//notes/anfs/**)",
       "Write(//notes/anfs/**)",
-      "Edit(//tmp/anfs-work-501-3/**)",
-      "Write(//tmp/anfs-work-501-3/**)",
+      "Edit(//tmp/anfs-job-501-3/**)",
+      "Write(//tmp/anfs-job-501-3/**)",
       "Edit(//work/fix-r-1/**)",
       "Write(//work/fix-r-1/**)",
       "Bash(git commit:*)",
-      "Bash(agm work run:*)"
+      "Bash(agm job run:*)"
     ],
     "deny": [
       "Bash(git push)",
@@ -110,7 +110,7 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
       "allowWrite": [
         "/notes/anfs",
         "/state/runs/r1/events",
-        "/tmp/anfs-work-501-3",
+        "/tmp/anfs-job-501-3",
         "/work/fix-r-1"
       ],
       "denyRead": [

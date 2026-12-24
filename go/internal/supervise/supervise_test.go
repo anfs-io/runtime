@@ -78,7 +78,7 @@ func (r *rig) start() {
 
 // a record as the dispatcher makes it
 func rec(rule, h, job string, repos ...string) *Record {
-	return &Record{ID: NewID(), Rule: rule, Space: "anfs-dev", SpaceID: sid, SpaceDir: "/tmp", Event: NewID(),
+	return &Record{ID: NewID(), Route: rule, Space: "anfs-dev", SpaceID: sid, SpaceDir: "/tmp", Event: NewID(),
 		EventType: "report.created", Subject: "r-1", Actor: "shell:t",
 		Harness: h, Job: job, Repos: repos, Concurrency: 1, Timeout: "1m"}
 }
@@ -148,9 +148,9 @@ func TestLifecycleWithJob(t *testing.T) {
 	rc := rec("fix-core-report", "claude", "fix-r-1", "core", "stack")
 	r.submit(rc)
 	done := r.waitState(rc.ID, Completed, 10*time.Second)
-	// agm work new with the rendered name and the repos; path and env read
+	// agm job new with the rendered name and the repos; path and env read
 	calls := strings.Join(r.f.AgmCalls(), "\n")
-	if !strings.Contains(calls, "work new fix-r-1 core stack") || !strings.Contains(calls, "work env fix-r-1") {
+	if !strings.Contains(calls, "job new fix-r-1 core stack") || !strings.Contains(calls, "job env fix-r-1") {
 		t.Errorf("agm calls:\n%s", calls)
 	}
 	starts := r.f.Starts()
@@ -158,8 +158,8 @@ func TestLifecycleWithJob(t *testing.T) {
 		t.Fatalf("starts %+v", starts)
 	}
 	s := starts[0]
-	job := filepath.Join(r.f.Work, "fix-r-1")
-	if s.Cwd != job && !strings.HasSuffix(s.Cwd, "/work/fix-r-1") {
+	job := filepath.Join(r.f.Jobs, "fix-r-1")
+	if s.Cwd != job && !strings.HasSuffix(s.Cwd, "/jobs/fix-r-1") {
 		t.Errorf("cwd %s", s.Cwd)
 	}
 	if s.Stdin != "" {
@@ -168,14 +168,14 @@ func TestLifecycleWithJob(t *testing.T) {
 	runDir := r.sup.Store.RunDir(rc.ID)
 	for k, v := range map[string]string{
 		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_RUN": rc.ID,
-		"ANFS_EVENT": filepath.Join(runDir, "event.json"), "ANFS_WORK_JOB": "fix-r-1", "ANFS_WORK_NUMBER": "7",
+		"ANFS_EVENT": filepath.Join(runDir, "event.json"), "ANFS_JOB_NAME": "fix-r-1", "ANFS_JOB_NUMBER": "7",
 		"TMPDIR": job + "/.tmp", "ROUNDTRIP_SRC_ROOT": "/a path",
 	} {
 		if s.Env[k] != v {
 			t.Errorf("env %s=%q, want %q", k, s.Env[k], v)
 		}
 	}
-	for _, k := range []string{"ANFS_WORK", "FAKE_CTL", "GIT_CONFIG_GLOBAL"} {
+	for _, k := range []string{"ANFS_JOB", "FAKE_CTL", "GIT_CONFIG_GLOBAL"} {
 		if _, ok := s.Env[k]; ok {
 			t.Errorf("%s reached the run (not in the allow-list)", k)
 		}
@@ -284,12 +284,12 @@ func TestRetryReusesTheJob(t *testing.T) {
 	}
 	n := 0
 	for _, c := range r.f.AgmCalls() {
-		if strings.HasPrefix(c, "work new") {
+		if strings.HasPrefix(c, "job new") {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Errorf("work new %d times: %v", n, r.f.AgmCalls())
+		t.Errorf("job new %d times: %v", n, r.f.AgmCalls())
 	}
 	got := strings.Join(r.events_("reason", "retry"), "\n")
 	if got != "run.submitted\nrun.working\nrun.failed reason=exit retry=1 of 1\nrun.working\nrun.completed" {
@@ -299,7 +299,7 @@ func TestRetryReusesTheJob(t *testing.T) {
 
 func TestForeignJobFails(t *testing.T) {
 	r := newRig(t, 2)
-	os.MkdirAll(filepath.Join(r.f.Work, "fix-r-3"), 0o755)
+	os.MkdirAll(filepath.Join(r.f.Jobs, "fix-r-3"), 0o755)
 	r.start()
 	rc := rec("fix", "claude", "fix-r-3", "core")
 	rc.Retries = 2
@@ -308,10 +308,10 @@ func TestForeignJobFails(t *testing.T) {
 	if done.Reason != "job" || !strings.Contains(done.Detail, "exists that this run did not make") || len(r.f.Starts()) != 0 {
 		t.Errorf("%+v", done)
 	}
-	// agm work new failing is a job failure too
+	// agm job new failing is a job failure too
 	r.f.Touch("x", "")
 	rc2 := rec("fix", "claude", "bad", "core")
-	os.WriteFile(filepath.Join(r.f.Work, "bad"), []byte("a file in the way"), 0o644)
+	os.WriteFile(filepath.Join(r.f.Jobs, "bad"), []byte("a file in the way"), 0o644)
 	r.submit(rc2)
 	if d := r.waitState(rc2.ID, Failed, 5*time.Second); d.Reason != "job" {
 		t.Errorf("%+v", d)
@@ -563,7 +563,7 @@ func TestGuardsBookkeeping(t *testing.T) {
 }
 
 func TestParseEnv(t *testing.T) {
-	v, err := ParseEnv("unset ANFS_WORK ANFS_WORK_SAID\nexport A=plain\nexport B=/a\\ b\\'c\nexport C=$'x\\ny'\n")
+	v, err := ParseEnv("unset ANFS_JOB ANFS_JOB_SAID\nexport A=plain\nexport B=/a\\ b\\'c\nexport C=$'x\\ny'\n")
 	if err != nil || v["A"] != "plain" || v["B"] != "/a b'c" || v["C"] != "x\ny" {
 		t.Errorf("%v %q", err, v)
 	}
@@ -587,7 +587,7 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 	r.sup.Env = append(r.sup.Env,
 		"SSH_AUTH_SOCK=/tmp/agent.sock", "GH_TOKEN=gh1", "GITHUB_TOKEN=gh2", "AWS_SECRET_ACCESS_KEY=aws",
 		"ANTHROPIC_API_KEY=sk-ant", "CLAUDE_CODE_OAUTH_TOKEN=oat", "ANFSD_MAX_RUNS=9", "ANFS_SOURCES_HOME=/srcs",
-		"ANFS_WORK=job", "ANFS_EVENT_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
+		"ANFS_JOB=job", "ANFS_EVENT_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
 		"FAKE_LOG="+r.f.Log)
 	r.start()
 	c := rec("r", "claude", "")
@@ -615,9 +615,9 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT": true,
 		"ANFS_EVENT_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
 		"GIT_CONFIG_VALUE_0": true, "GIT_CONFIG_KEY_1": true, "GIT_CONFIG_VALUE_1": true,
-		// set by the shell the wrapper and the fake run in, or by the job (agm work env)
+		// set by the shell the wrapper and the fake run in, or by the job (agm job env)
 		"PWD": true, "SHLVL": true, "OLDPWD": true, "_": true,
-		"ANFS_WORK_JOB": true, "ANFS_WORK_NUMBER": true, "ROUNDTRIP_SRC_ROOT": true,
+		"ANFS_JOB_NAME": true, "ANFS_JOB_NUMBER": true, "ROUNDTRIP_SRC_ROOT": true,
 		// the harness's own
 		"OPENCODE_CONFIG_CONTENT": true, "ANTHROPIC_API_KEY": true, "CLAUDE_CODE_OAUTH_TOKEN": true,
 		"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": true, "OPENCODE_DISABLE_PROJECT_CONFIG": true, "OPENCODE_DISABLE_CLAUDE_CODE": true,

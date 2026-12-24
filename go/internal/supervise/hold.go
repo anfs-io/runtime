@@ -59,7 +59,7 @@ func (s *Supervisor) releaseHeld() {
 			s.starts[k] = append(s.starts[k], now)
 			s.queue = append(s.queue, r)
 			s.save(r)
-			s.Logf("run %s (%s): no longer held, queued", r.ID, r.Rule)
+			s.Logf("run %s (%s): no longer held, queued", r.ID, r.Route)
 		}
 		list = kept
 		if len(list) == 0 {

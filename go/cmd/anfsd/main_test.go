@@ -93,7 +93,7 @@ func build(t *testing.T) string {
 func env(t *testing.T, h string) (*testfake.Fakes, []string) {
 	f := testfake.New(t)
 	// a run's environment is an allow-list (02d): the fakes find their directories beside HOME
-	for name, d := range map[string]string{"log": f.Log, "ctl": f.Ctl, "work": f.Work} {
+	for name, d := range map[string]string{"log": f.Log, "ctl": f.Ctl, "jobs": f.Jobs} {
 		os.Symlink(d, filepath.Join(filepath.Dir(h), name))
 	}
 	// the toolkit API is TestRunServesTheToolkitAPI's: never this machine's port or sockets

@@ -7,6 +7,14 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **`agm job`, and route for rule** (anfs-gptfs part B; anfs-wro23 Q15; nothing in production,
+  no alias): a route's `job:` runs `agm job new|path|env` (was `agm work`), the lander asks
+  `agm job path` for a job worked in by hand; the jobs are `$XDG_DATA_HOME/anfs/jobs` (`config.Paths.Jobs`, was `Work`);
+  `ANFS_JOB` and `ANFS_JOB_SAID` are cut from a run's environment (were `ANFS_WORK*`). The Go
+  names follow `anfsd.routes`: `space.Route`, `Space.Routes`, `Dispatcher.Routes`, `routesCmd`,
+  `RouteKey`; the run record's, an approval's, a redispatch request's and `anfsd match --json`'s
+  field `rule` is `route`. The events' data keep `rule` (the event spec's REGISTRY.md).
+
 - **The inbox is the bus's** (anfs-1e99h; the person: `anfsd inbox` goes, no compatibility):
   `agm message answer` writes `message.answered` and `agm message send --ask` `message.sent`
   (kind approval), consumed by anfsd's durable consumer `anfsd-inbox`

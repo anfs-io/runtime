@@ -116,7 +116,7 @@ type On struct {
 	Space   string            `json:"space,omitempty"` // a space spec; empty: the rule's own space
 }
 
-// Job is the agm work job a run gets; nil is job: none (the space's directory, read-only).
+// Job is the agm job a run gets; nil is job: none (the space's directory, read-only).
 type Job struct {
 	Name  string   `json:"name"`
 	Repos []string `json:"repos"`
@@ -142,7 +142,7 @@ func (r Rate) String() string {
 
 // Rule is one of anfsd.routes that wakes the space's coordinator (wake: coordinator): its run is the
 // coordinator's headless work.
-type Rule struct {
+type Route struct {
 	Name       string
 	Enabled    bool
 	On         On
@@ -181,16 +181,16 @@ type Rule struct {
 }
 
 // Key is the rule's identity across spaces: <space id>/<name>.
-func (r *Rule) Key() string { return r.Space.ID + "/" + r.Name }
+func (r *Route) Key() string { return r.Space.ID + "/" + r.Name }
 
 // Loaded says whether the dispatcher acts on it.
-func (r *Rule) Loaded() bool {
+func (r *Route) Loaded() bool {
 	return r.Status == StatusOK || r.Status == StatusUnenforced || r.Status == StatusPartial
 }
 
 // Concurrency and Queue are the space's coordinator's (one pool per space): 1 and DefaultQueue
 // when the space has none (its rules are invalid then).
-func (r *Rule) Concurrency() int {
+func (r *Route) Concurrency() int {
 	if c := r.Space.Coordinator; c != nil {
 		return c.Concurrency
 	}
@@ -198,7 +198,7 @@ func (r *Rule) Concurrency() int {
 }
 
 // Queue: see Concurrency.
-func (r *Rule) Queue() int {
+func (r *Route) Queue() int {
 	if c := r.Space.Coordinator; c != nil {
 		return c.Queue
 	}
@@ -214,7 +214,7 @@ type Space struct {
 	Access []Access
 	// Coordinator is agm.coordinator; nil when the space has none (no entry, or harness: none)
 	Coordinator *Coordinator
-	Rules       []*Rule
+	Routes      []*Route
 	Err         error // the file could not be read or parsed: no rule loads
 	// Dispatcher is anfsd.dispatcher, who acts on the space's rules: anfsd, or none (its rules are
 	// shown, off)
@@ -452,7 +452,7 @@ func parse(s *Space, b []byte, env Env) *Space {
 		s.parseCoordinator(nullNil(coord))
 	}
 	// anfsd.routes (anfs-hgiui decision 12; anfs-gptfs: was rules:): on:, then wake: coordinator or notify:
-	s.parseRules(nullNil(a["routes"]), env, accessErr, agmErr)
+	s.parseRoutes(nullNil(a["routes"]), env, accessErr, agmErr)
 	return s
 }
 
@@ -660,7 +660,7 @@ func harnessList() string {
 	return strings.Join(h, ", ")
 }
 
-type rawRule struct {
+type rawRoute struct {
 	Name       string    `yaml:"name"`
 	Enabled    *bool     `yaml:"enabled"`
 	On         yaml.Node `yaml:"on"`
@@ -697,13 +697,13 @@ func notifyRule(n *yaml.Node) bool {
 	return has["notify"] && !has["wake"]
 }
 
-// parseRules reads anfsd.routes into s.Rules (a wake: rule) and s.NotifyRules (notify.go)
-func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
+// parseRoutes reads anfsd.routes into s.Routes (a wake: rule) and s.NotifyRules (notify.go)
+func (s *Space) parseRoutes(n *yaml.Node, env Env, accessErr, agmErr error) {
 	if n == nil {
 		return
 	}
 	if n.Kind != yaml.SequenceNode {
-		s.Rules = append(s.Rules, &Rule{Name: "routes", Space: s, Status: StatusInvalid, Reason: "anfsd.routes: is a list of routes"})
+		s.Routes = append(s.Routes, &Route{Name: "routes", Space: s, Status: StatusInvalid, Reason: "anfsd.routes: is a list of routes"})
 		return
 	}
 	seen := map[string]bool{}
@@ -712,9 +712,9 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
 			s.parseNotifyRule(e, i)
 			continue
 		}
-		r := &Rule{Space: s, Enabled: true}
-		s.Rules = append(s.Rules, r)
-		err := s.parseRule(r, e, env)
+		r := &Route{Space: s, Enabled: true}
+		s.Routes = append(s.Routes, r)
+		err := s.parseRoute(r, e, env)
 		if err == nil && r.Name != "" && seen[r.Name] {
 			err = fmt.Errorf("rule %s is named twice in this space", r.Name)
 		}
@@ -759,8 +759,8 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
 	}
 }
 
-func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
-	var raw rawRule
+func (s *Space) parseRoute(r *Route, n *yaml.Node, env Env) error {
+	var raw rawRoute
 	if err := strictDecode(n, &raw); err != nil {
 		return err
 	}
@@ -872,7 +872,7 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 			return err
 		}
 		if err := env.lookPath("agm"); err != nil {
-			r.missing = append(r.missing, "job: needs agm work (agm, from the package anfs/agm), not on anfsd's PATH: ppm install anfs/agm, or job: none")
+			r.missing = append(r.missing, "job: needs agm job (agm, from the package anfs/agm), not on anfsd's PATH: ppm install anfs/agm, or job: none")
 		}
 		r.Job = &j
 	}

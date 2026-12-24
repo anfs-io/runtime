@@ -16,7 +16,7 @@ import (
 // as the dispatcher's RedispatchNow would).
 
 func (r *rig) record(land, verify, repos []string) *supervise.Record {
-	return &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
+	return &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
 		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
 		Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
@@ -112,7 +112,7 @@ func TestOutcomeVerifyFailsTwice(t *testing.T) {
 		}
 	}
 	// the second run worked in the first's job: two runs' commits on its branch
-	if n := gitIn(t, filepath.Join(r.f.Work, "fix-r-1", "kernel"), "rev-list", "--count", "main..HEAD"); n != "4" {
+	if n := gitIn(t, filepath.Join(r.f.Jobs, "fix-r-1", "kernel"), "rev-list", "--count", "main..HEAD"); n != "4" {
 		t.Errorf("%s commits", n)
 	}
 	has(t, r.evs("reason"), "run.failed reason=verify")

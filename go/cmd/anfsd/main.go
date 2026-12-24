@@ -155,7 +155,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		return shipOnce(stdout, logf)
 	case "routes":
-		return rulesCmd(args[1:], stdout, stderr)
+		return routesCmd(args[1:], stdout, stderr)
 	case "match":
 		return matchCmd(args[1:], os.Stdin, stdout, stderr)
 	case "validate":
@@ -338,7 +338,7 @@ func daemon(logf func(string, ...any)) int {
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
-		return d.RedispatchNow(dispatch.Request{Event: string(line), Rule: rule, By: by, Again: true, Note: note})
+		return d.RedispatchNow(dispatch.Request{Event: string(line), Route: rule, By: by, Again: true, Note: note})
 	}
 	var wg sync.WaitGroup
 	wg.Add(1)

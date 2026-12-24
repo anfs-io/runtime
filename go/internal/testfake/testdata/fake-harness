@@ -9,8 +9,8 @@
 # A run's environment is an allow-list (agents/02d): FAKE_* do not reach it, so they default to
 # the directories beside $HOME (testfake.New's layout: <root>/home, <root>/log, <root>/ctl).
 started_env=$(env)  # as the run got it, before the defaults below
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_WORK:=${HOME%/*}/work}"
-export FAKE_LOG FAKE_CTL FAKE_WORK
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
+export FAKE_LOG FAKE_CTL FAKE_JOBS
 n=$(basename "$0")
 d="$FAKE_LOG/$n.$$"
 mkdir -p "$d"

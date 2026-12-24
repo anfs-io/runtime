@@ -42,7 +42,7 @@ func Ended(state string) bool {
 // Record is run.json: everything about a run, written temp file + rename on each change.
 type Record struct {
 	ID        string   `json:"id"`
-	Rule      string   `json:"rule"`
+	Route     string   `json:"route"`
 	Space     string   `json:"space"`    // the rule's space path
 	SpaceID   string   `json:"space_id"` // its id: the scope of the run's events
 	SpaceDir  string   `json:"space_dir"`

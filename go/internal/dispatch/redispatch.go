@@ -16,7 +16,7 @@ import (
 // Request is one agm session create --event request: <state>/anfsd/redispatch/<uuid>.json.
 type Request struct {
 	Event string `json:"event"` // the event's line, as in the log
-	Rule  string `json:"rule"`  // one rule's name, or "" for every rule that matches
+	Route string `json:"route"` // one rule's name, or "" for every rule that matches
 	By    string `json:"by"`    // who asked (their actor)
 	Again bool   `json:"again"` // also when the rule already handled the event (a failed run's second try)
 	// Note is appended to the run's prompt (agm message answer <id> redispatch --note; anfsd's own after a
@@ -104,32 +104,32 @@ func (d *Dispatcher) redispatch(q Request) ([]string, []string) {
 	var out, ids []string
 	named := false
 	for _, s := range spaces {
-		for _, r := range s.Rules {
-			if q.Rule != "" && r.Name != q.Rule {
+		for _, r := range s.Routes {
+			if q.Route != "" && r.Name != q.Route {
 				continue
 			}
 			named = true
 			if r.Status == space.StatusInvalid {
-				if q.Rule != "" {
+				if q.Route != "" {
 					out = append(out, fmt.Sprintf("%s/%s: refused: invalid (%s)", s.Path, r.Name, r.Reason))
 				}
 				continue
 			}
 			if !r.Matches(ev, d.SpacePath(ev.Scope)) {
-				if q.Rule != "" {
+				if q.Route != "" {
 					out = append(out, fmt.Sprintf("%s/%s: does not match: %s", s.Path, r.Name, whyNot(r, ev, d.SpacePath(ev.Scope))))
 				}
 				continue
 			}
-			said, id := d.redispatchRule(r, ev, line, q)
+			said, id := d.redispatchRoute(r, ev, line, q)
 			out = append(out, fmt.Sprintf("%s/%s: %s", s.Path, r.Name, said))
 			if id != "" {
 				ids = append(ids, id)
 			}
 		}
 	}
-	if q.Rule != "" && !named {
-		out = append(out, "no rule "+q.Rule)
+	if q.Route != "" && !named {
+		out = append(out, "no rule "+q.Route)
 	}
 	if len(out) == 0 {
 		out = append(out, "no rule matches "+ev.Short()+" "+ev.Subject)
@@ -137,7 +137,7 @@ func (d *Dispatcher) redispatch(q Request) ([]string, []string) {
 	return out, ids
 }
 
-func (d *Dispatcher) redispatchRule(r *space.Rule, ev cloudevent.Event, line []byte, q Request) (string, string) {
+func (d *Dispatcher) redispatchRoute(r *space.Route, ev cloudevent.Event, line []byte, q Request) (string, string) {
 	sid := r.Space.ID
 	switch {
 	case r.Status == space.StatusOff:

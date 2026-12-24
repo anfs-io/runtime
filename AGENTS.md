@@ -43,7 +43,7 @@ go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events m
                              a space's anfsd.dispatcher: none
 go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per space (its
                              coordinator's runs) and host,
-                             start (agm work new/env, setsid, a wrapper that keeps the exit status),
+                             start (agm job new/env, setsid, a wrapper that keeps the exit status),
                              timeout, cancel marker, adoption after a restart, run.* events; the
                              run's environment (env.go: the allow-list); its spool (ingest.go); held
                              runs and their rate timers (hold.go); verify: and the hand-over to the
@@ -90,7 +90,7 @@ go/internal/sessionwatch     agm session watch kept running (ANFSD_WATCH): resta
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
                              config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
-                             pi, agy), anfs (notify, the method table), agm (work:
+                             pi, agy), anfs (notify, the method table), agm (job:
                              path, new, env, with origins as worktrees),
                              wsm, podman (away, or recorded lines), ppm (install recorded, git diff),
                              pcm (git diff)
