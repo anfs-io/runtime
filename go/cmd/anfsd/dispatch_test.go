@@ -33,7 +33,7 @@ agm:
 anfsd:
   access:
     - {path: ~/notes, mode: write}
-  rules:
+  routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
       wake: coordinator
@@ -81,7 +81,7 @@ func TestRulesCommand(t *testing.T) {
 	f.Setenv(t)
 	dir := installSpace(t, f, f.Home)
 	var out, errb bytes.Buffer
-	if c := run([]string{"rules", "--json"}, &out, &errb); c != 0 {
+	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
 	var rows []ruleRow
@@ -111,21 +111,21 @@ func TestRulesCommand(t *testing.T) {
 	}
 	// a file named: its space's path from wsm (the id), and the table
 	out.Reset()
-	if c := run([]string{"rules", filepath.Join(dir, "space.yml")}, &out, &errb); c != 0 {
+	if c := run([]string{"routes", filepath.Join(dir, "space.yml")}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
-	if !strings.HasPrefix(out.String(), "RULE ") || !strings.Contains(out.String(), "fix-core-report  ok ") || !strings.Contains(out.String(), "anfs-dev") ||
+	if !strings.HasPrefix(out.String(), "ROUTE ") || !strings.Contains(out.String(), "fix-core-report  ok ") || !strings.Contains(out.String(), "anfs-dev") ||
 		!strings.Contains(out.String(), " TOOLS") || !strings.Contains(out.String(), "Read Grep Glob (default)") || !strings.Contains(out.String(), "Read Bash(anfs bug show:*)") {
 		t.Errorf("%s", out.String())
 	}
 	// no claude on PATH: unavailable (not invalid), saying so
 	os.Remove(filepath.Join(f.Bin, "claude"))
 	out.Reset()
-	run([]string{"rules", "--json"}, &out, &errb)
+	run([]string{"routes", "--json"}, &out, &errb)
 	if !strings.Contains(out.String(), "claude is not on anfsd's PATH") || !strings.Contains(out.String(), `"status":"unavailable"`) {
 		t.Errorf("%s", out.String())
 	}
-	if c := run([]string{"rules", "--bogus"}, &out, &errb); c != 64 {
+	if c := run([]string{"routes", "--bogus"}, &out, &errb); c != 64 {
 		t.Errorf("exit %d", c)
 	}
 }
@@ -342,7 +342,7 @@ agm:
   coordinator: {harness: claude}
 anfsd:
   approvals: {merge: auto}
-  rules:
+  routes:
     - {name: once-an-hour, on: {type: report.created}, wake: coordinator, job: none, prompt: "look at {{subject}}", rate: 1/h}
 `)
 	events := filepath.Join(h, ".local/state/anfs/events")
@@ -470,7 +470,7 @@ func TestRulesAndMatchOff(t *testing.T) {
 	dir := installSpace(t, f, f.Home)
 	writeSpace(t, f, dir, spaceWith("dispatcher: none"))
 	var out, errb bytes.Buffer
-	if c := run([]string{"rules", "--json"}, &out, &errb); c != 0 {
+	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
 	var rows []ruleRow

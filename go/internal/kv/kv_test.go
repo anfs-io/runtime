@@ -111,7 +111,7 @@ func TestNewestPauseHolds(t *testing.T) {
 	if r.changes.Load() == n {
 		t.Error("no OnChange for the breaker's pause")
 	}
-	// agm resume, newer still: running again; anfsd's own pause stays as it was, superseded
+	// agm dispatch resume, newer still: running again; anfsd's own pause stays as it was, superseded
 	r.put("agm", PauseKey, Pause{Paused: false, Since: at(time.Minute), By: "shell:t"})
 	r.eventually("resumed after the breaker", func(p string) bool { return p == "" })
 	if es := r.v.Get(PauseKey); len(es) != 2 || es[0].Bucket != "agm" || es[1].Bucket != Own {

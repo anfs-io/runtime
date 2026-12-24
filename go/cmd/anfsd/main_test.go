@@ -49,7 +49,7 @@ func home(t *testing.T, srv *testnats.Server, pw string) string {
 	return h
 }
 
-// setPause writes dispatch.pause into bucket as its owner would (agm pause, agm resume: agm's
+// setPause writes dispatch.pause into bucket as its owner would (agm dispatch pause, agm dispatch resume: agm's
 // kv.sh): dispatch fails closed without one (anfs-1e99h)
 func setPause(t *testing.T, srv *testnats.Server, pw, bucket string, p kv.Pause) {
 	t.Helper()
@@ -73,7 +73,7 @@ func setPause(t *testing.T, srv *testnats.Server, pw, bucket string, p kv.Pause)
 	}
 }
 
-// resumed: agm resume's key, an hour ago (dispatch runs)
+// resumed: agm dispatch resume's key, an hour ago (dispatch runs)
 func resumed(t *testing.T, srv *testnats.Server, pw string) {
 	setPause(t, srv, pw, "agm", kv.Pause{Paused: false, Since: time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), By: "shell:t"})
 }

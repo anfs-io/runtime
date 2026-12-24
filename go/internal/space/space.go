@@ -7,7 +7,7 @@
 // shape before the blocks (anfsd's and agm's keys at the top, dispatch:, notify:) and agm.agents
 // are refused.
 // One parser, used by anfsd's dispatcher (Discover: the blocks from wsm ls --json's sections) and
-// by `anfsd rules [space.yml...]` (the kernel's `agm rules` reads its --json), so what is refused is
+// by `anfsd routes [space.yml...]` (the kernel's `agm dispatch route list` reads its --json), so what is refused is
 // refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other
@@ -140,7 +140,7 @@ func (r Rate) String() string {
 	return fmt.Sprintf("%d/h", r.N)
 }
 
-// Rule is one of anfsd.rules that wakes the space's coordinator (wake: coordinator): its run is the
+// Rule is one of anfsd.routes that wakes the space's coordinator (wake: coordinator): its run is the
 // coordinator's headless work.
 type Rule struct {
 	Name       string
@@ -225,7 +225,7 @@ type Space struct {
 	// a loosening not until the person accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
-	// NotifyRules are anfsd.rules' notify: person entries, enabled and valid (notify.go): none by
+	// NotifyRules are anfsd.routes' notify: person entries, enabled and valid (notify.go): none by
 	// default (anfs-hgiui decision 8)
 	NotifyRules []*NotifyRule
 	// PostMerge is anfsd.post_merge (dev-speed post-merge), a source's suite run on its main after main
@@ -297,7 +297,7 @@ var skipFlags = []string{
 	"--extension", "--approve",
 }
 
-// Load reads one space.yml (anfsd rules <file>: the files named). path is the space's wsm path and
+// Load reads one space.yml (anfsd routes <file>: the files named). path is the space's wsm path and
 // dir its directory (both for display and for relative paths); a file with no id: or an
 // unreadable one is a Space with Err set. The installed spaces are Discover's, from wsm's sections.
 func Load(file, spacePath, dir string, env Env) *Space {
@@ -323,27 +323,30 @@ const (
 )
 
 // AnfsdKeys are the keys of anfsd's block, in the order they are written.
-var AnfsdKeys = []string{"approvals", "access", "rules", "post_merge", "dispatcher"}
+var AnfsdKeys = []string{"approvals", "access", "routes", "post_merge", "dispatcher"}
 
 // oldKeys: the top-level keys of the shape before the blocks that anfsd read, and where each is now
 // (in the order wsm migrate writes them). dispatch: and notify: are not keys any more: their
-// entries are anfsd.rules'.
+// entries are anfsd.routes'.
 var oldKeys = [][2]string{
 	{"agents", "agm.coordinator (roles are retired: a space has one coordinator)"},
 	{"approvals", "anfsd.approvals"},
 	{"access", "anfsd.access"},
-	{"rules", "anfsd.rules"},
+	{"rules", "anfsd.routes"},
 	{"post_merge", "anfsd.post_merge"},
 	{"dispatcher", "anfsd.dispatcher"},
-	{"dispatch", "anfsd.rules (each entry a rule, as: is wake:)"},
-	{"notify", "anfsd.rules (a notification is a rule: - {on: <type>, notify: person})"},
+	{"dispatch", "anfsd.routes (each entry a route, as: is wake:)"},
+	{"notify", "anfsd.routes (a notification is a route: - {on: <type>, notify: person})"},
 }
 
 // gone: dispatch: and notify: inside anfsd:, never keys of the block
 var gone = map[string]string{
-	"dispatch": "dispatch: is no key: each entry is an anfsd.rules entry (as: is wake:)",
-	"notify":   "notify: is no key: a notification is an anfsd.rules entry, - {on: <type>, notify: person}",
+	"dispatch": "dispatch: is no key: each entry is an anfsd.routes entry (as: is wake:)",
+	"notify":   "notify: is no key: a notification is an anfsd.routes entry, - {on: <type>, notify: person}",
 }
+
+// renamed: a key of the block under its old name, and its name now (anfs-gptfs: rules: is routes:)
+var renamed = map[string]string{"rules": "routes"}
 
 func parse(s *Space, b []byte, env Env) *Space {
 	// every document's keys (a space.yml may have its id before a `---`; wsm reads the
@@ -400,6 +403,8 @@ func parse(s *Space, b []byte, env Env) *Space {
 			switch {
 			case gone[k] != "":
 				errs = append(errs, fmt.Sprintf("anfsd.%s (next: wsm migrate %s)", gone[k], s.migrateSpec()))
+			case renamed[k] != "":
+				errs = append(errs, fmt.Sprintf("anfsd.%s: is anfsd.%s now (rename the key)", k, renamed[k]))
 			case !isAnfsdKey(k):
 				errs = append(errs, fmt.Sprintf("anfsd.%s: not a key of anfsd's (%s)", k, strings.Join(AnfsdKeys, ", ")))
 			default:
@@ -446,8 +451,8 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if agmErr == nil {
 		s.parseCoordinator(nullNil(coord))
 	}
-	// anfsd.rules (anfs-hgiui decision 12): on:, then wake: coordinator or notify:
-	s.parseRules(nullNil(a["rules"]), env, accessErr, agmErr)
+	// anfsd.routes (anfs-hgiui decision 12; anfs-gptfs: was rules:): on:, then wake: coordinator or notify:
+	s.parseRules(nullNil(a["routes"]), env, accessErr, agmErr)
 	return s
 }
 
@@ -680,7 +685,7 @@ type rawRule struct {
 	Disallowed *[]string `yaml:"disallowed_tools"`
 }
 
-// notifyRule: an anfsd.rules entry with notify: and no wake: (a notification: notify.go)
+// notifyRule: an anfsd.routes entry with notify: and no wake: (a notification: notify.go)
 func notifyRule(n *yaml.Node) bool {
 	if n.Kind != yaml.MappingNode {
 		return false
@@ -692,13 +697,13 @@ func notifyRule(n *yaml.Node) bool {
 	return has["notify"] && !has["wake"]
 }
 
-// parseRules reads anfsd.rules into s.Rules (a wake: rule) and s.NotifyRules (notify.go)
+// parseRules reads anfsd.routes into s.Rules (a wake: rule) and s.NotifyRules (notify.go)
 func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
 	if n == nil {
 		return
 	}
 	if n.Kind != yaml.SequenceNode {
-		s.Rules = append(s.Rules, &Rule{Name: "rules", Space: s, Status: StatusInvalid, Reason: "anfsd.rules: is a list of rules"})
+		s.Rules = append(s.Rules, &Rule{Name: "routes", Space: s, Status: StatusInvalid, Reason: "anfsd.routes: is a list of routes"})
 		return
 	}
 	seen := map[string]bool{}
@@ -714,7 +719,7 @@ func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, agmErr error) {
 			err = fmt.Errorf("rule %s is named twice in this space", r.Name)
 		}
 		if r.Name == "" {
-			r.Name = fmt.Sprintf("rules[%d]", i)
+			r.Name = fmt.Sprintf("routes[%d]", i)
 		}
 		seen[r.Name] = true
 		// the space's errors before the rule's own (there is no coordinator when agm: is not a map)

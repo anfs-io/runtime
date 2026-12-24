@@ -293,7 +293,7 @@ func (s *Supervisor) Seen(spaceID, rule, eventID string) bool {
 }
 
 // Handled says whether the rule has a run for the event that is not rejected for queue or rate
-// (02d): an unhandled event is what agm redispatch takes.
+// (02d): an unhandled event is what agm session create --event takes.
 func (s *Supervisor) Handled(spaceID, rule, eventID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

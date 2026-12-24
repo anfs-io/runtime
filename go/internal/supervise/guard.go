@@ -5,7 +5,7 @@ package supervise
 //
 //   - the pause: current state on the bus (internal/kv, anfs-1e99h): the newest dispatch.pause
 //     of the owners' buckets. While it says paused, or cannot be read (fail closed), no run
-//     starts; what is queued waits. agm pause and agm resume write agm's; a change wakes the
+//     starts; what is queued waits. agm dispatch pause and agm dispatch resume write agm's; a change wakes the
 //     scheduler (the view's OnChange). The circuit breaker writes anfsd's own.
 //   - the circuit breaker: BreakAfter runs failing in a row on this machine (exit, timeout, spawn,
 //     job) pause dispatch. A completed run resets the count; so does a resume.
@@ -240,7 +240,7 @@ func (s *Supervisor) breaker(r *Record, state, reason string) {
 	n := s.fails
 	s.mu.Unlock()
 	if n >= s.BreakAfter {
-		if s.pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm resume", n, r.ID, r.Rule, reason)) {
+		if s.pause("anfsd", fmt.Sprintf("breaker: %d runs failed in a row, the last %s (%s, %s); agm dispatch resume", n, r.ID, r.Rule, reason)) {
 			s.mu.Lock()
 			s.fails = 0
 			s.mu.Unlock()

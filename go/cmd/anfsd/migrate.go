@@ -90,7 +90,7 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 	case now.Paused:
 		fmt.Fprintf(stdout, "the bus: paused (%s's): %s\n", from, now.Line())
 	default:
-		fmt.Fprintf(stderr, "anfsd: migrate: the bus says not paused: %s's newer %s (%s) wins over the flag's; agm pause to pause\n", from, kv.PauseKey, now.Line())
+		fmt.Fprintf(stderr, "anfsd: migrate: the bus says not paused: %s's newer %s (%s) wins over the flag's; agm dispatch pause to pause\n", from, kv.PauseKey, now.Line())
 		return 1
 	}
 	fmt.Fprintf(stdout, "the flag stays: once anfsd's log says \"dispatch: paused: ...\", rm %s\n", flag)

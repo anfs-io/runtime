@@ -74,7 +74,7 @@ func (r *rig) origin(name string, installed ...string) string {
 	gitIn(r.t, o, "init", "-q", "-b", "main")
 	for _, p := range []string{"packages/pcm/bin", "packages/anfs/lib", "packages/other/x", "spaces/space.yml", "README.md"} {
 		os.MkdirAll(filepath.Join(o, filepath.Dir(p)), 0o755)
-		os.WriteFile(filepath.Join(o, p), []byte("id: abcde23456\nagm: {coordinator: {harness: none}}\nanfsd: {rules: []}\n"), 0o644)
+		os.WriteFile(filepath.Join(o, p), []byte("id: abcde23456\nagm: {coordinator: {harness: none}}\nanfsd: {routes: []}\n"), 0o644)
 	}
 	gitIn(r.t, o, "add", "-A")
 	gitIn(r.t, o, "commit", "-q", "-m", "first")
@@ -437,12 +437,12 @@ func TestSpaceYMLForcesPerson(t *testing.T) {
 	r := newRig(t)
 	r.origin("kernel")
 	r.policy("merge=auto,install=auto,push=person")
-	r.script("printf 'id: abcde23456\\nagm: {coordinator: {harness: none}}\\nanfsd: {rules: [x], approvals: {merge: auto}}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
+	r.script("printf 'id: abcde23456\\nagm: {coordinator: {harness: none}}\\nanfsd: {routes: [x], approvals: {merge: auto}}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
 	r.start()
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
 	m := r.approval(rc.ID, "merge")
-	if m.Policy != "person (forced: space.yml changed)" || strings.Join(m.SpaceYML, "|") != "kernel: spaces/space.yml (anfsd.approvals, anfsd.rules)" {
+	if m.Policy != "person (forced: space.yml changed)" || strings.Join(m.SpaceYML, "|") != "kernel: spaces/space.yml (anfsd.approvals, anfsd.routes)" {
 		t.Errorf("%q %q", m.Policy, m.SpaceYML)
 	}
 }
@@ -1010,14 +1010,14 @@ func TestDismiss(t *testing.T) {
 // changedKeys (anfs-98gdy): a change inside a block is named by the block's key (anfsd.approvals),
 // a block added or removed by itself, any other key by itself; every document of the file
 func TestChangedKeys(t *testing.T) {
-	before := "id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\n"
+	before := "id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  routes: []\n"
 	for after, want := range map[string]string{
 		before: "",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: auto}\n  rules: []\n":                       "anfsd.approvals",
-		"id: abcde23456\n---\nrepositories: [a, b]\nagm:\n  coordinator: {model: other}\n  mcp: []\nanfsd:\n  rules: []\n  dispatcher: none\n":                               "agm.coordinator, anfsd.approvals, anfsd.dispatcher, repositories",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\n":                                                                        "anfsd",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd: none\n":                                                           "anfsd",
-		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\npsm: {skills: [x]}\n": "psm",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: auto}\n  routes: []\n":                       "anfsd.approvals",
+		"id: abcde23456\n---\nrepositories: [a, b]\nagm:\n  coordinator: {model: other}\n  mcp: []\nanfsd:\n  routes: []\n  dispatcher: none\n":                               "agm.coordinator, anfsd.approvals, anfsd.dispatcher, repositories",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\n":                                                                         "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd: none\n":                                                            "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  coordinator: {harness: claude}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  routes: []\npsm: {skills: [x]}\n": "psm",
 	} {
 		if got := strings.Join(changedKeys(before, after), ", "); got != want {
 			t.Errorf("%q: %q, want %q", after, got, want)

@@ -1,7 +1,7 @@
 package kv
 
 // The pause (anfs-1e99h Q3): dispatch's kill switch is current state on the bus, never a file. A
-// key PauseKey in an owner's bucket: agm's (agm pause and agm resume, the person's), anfsd's own
+// key PauseKey in an owner's bucket: agm's (agm dispatch pause and agm dispatch resume, the person's), anfsd's own
 // (the breaker; an older anfsd's flag file moved by anfsd migrate). Each value is a Pause; the
 // newest by its since is what holds, a pause winning a tie.
 //
@@ -78,7 +78,7 @@ func (v *View) Paused() string {
 	}
 	es := v.Get(PauseKey)
 	if len(es) == 0 {
-		return "no " + PauseKey + " on the bus: dispatch fails closed until agm resume"
+		return "no " + PauseKey + " on the bus: dispatch fails closed until agm dispatch resume"
 	}
 	p, _, err := Newest(es)
 	if err != nil {

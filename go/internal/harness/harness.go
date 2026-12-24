@@ -189,7 +189,7 @@ func Cut(s string, n int) string {
 	return s
 }
 
-// Render turns a run's output into text for a person (agm run logs): claude's stream-json,
+// Render turns a run's output into text for a person (agm session logs): claude's stream-json,
 // opencode's and pi's JSON events; anything that is not JSON as it is.
 func Render(harness string, line []byte) string {
 	line = bytes.TrimSpace(line)

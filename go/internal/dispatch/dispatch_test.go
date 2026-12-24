@@ -25,7 +25,7 @@ const spaceYML = `id: abcde23456
 agm:
   coordinator: {harness: claude, concurrency: 1, queue: 1}
 anfsd:
-  rules:
+  routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
       wake: coordinator
@@ -432,7 +432,7 @@ func request(t *testing.T, dir string, line []byte, rule string, again bool) {
 	}
 }
 
-// agm redispatch's requests: a run that skips stale, rate and loop (it can be held for
+// agm session create --event's requests: a run that skips stale, rate and loop (it can be held for
 // the queue); refused for a run not ended, a handled event without again, a disabled rule; the
 // files removed
 func TestRedispatch(t *testing.T) {

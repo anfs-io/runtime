@@ -105,7 +105,7 @@ type Record struct {
 	Held      string `json:"held,omitempty"`
 	HeldSince string `json:"held_since,omitempty"`
 	Queued    string `json:"queued,omitempty"`
-	// RedispatchBy: the run was asked for by agm redispatch (stale, rate and loop skipped)
+	// RedispatchBy: the run was asked for by agm session create --event (stale, rate and loop skipped)
 	RedispatchBy string `json:"redispatch_by,omitempty"`
 
 	Reason    string         `json:"reason,omitempty"` // rejected: stale, rate, queue, loop, invalid; failed: exit, timeout, job, spawn, orphaned
@@ -270,7 +270,7 @@ func (s Store) All() ([]*Record, error) {
 	return out, nil
 }
 
-// Canceled reads the cancel marker `agm run stop` writes: who, or "" with false when none.
+// Canceled reads the cancel marker `agm session remove` writes: who, or "" with false when none.
 func (s Store) Canceled(id string) (string, bool) {
 	b, err := os.ReadFile(filepath.Join(s.RunDir(id), "cancel"))
 	if err != nil {

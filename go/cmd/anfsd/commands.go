@@ -103,9 +103,9 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 	return out, nil
 }
 
-// ruleRow is a rule as --json gives it (agm rules reads it)
+// ruleRow is a route as --json gives it (agm dispatch route list reads it)
 type ruleRow struct {
-	Rule     string   `json:"rule"`
+	Rule     string   `json:"route"`
 	Status   string   `json:"status"`
 	Space    string   `json:"space"`
 	SpaceID  string   `json:"space_id"`
@@ -180,18 +180,18 @@ func rowOf(r *space.Rule) ruleRow {
 func rulesCmd(args []string, stdout, stderr io.Writer) int {
 	o, err := parseOpts(args, []string{"--json"}, nil)
 	if err != nil {
-		fmt.Fprintf(stderr, "anfsd rules: %v\n", err)
+		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
 		return 64
 	}
 	spaces, err := loadSpaces(o.rest)
 	if err != nil {
-		fmt.Fprintf(stderr, "anfsd rules: %v\n", err)
+		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
 		return 1
 	}
 	rows := []ruleRow{}
 	for _, s := range spaces {
 		if s.Err != nil && len(s.Rules) == 0 && len(o.rest) > 0 {
-			fmt.Fprintf(stderr, "anfsd rules: %s: %v\n", s.File, s.Err)
+			fmt.Fprintf(stderr, "anfsd routes: %s: %v\n", s.File, s.Err)
 		}
 		for _, r := range s.Rules {
 			rows = append(rows, rowOf(r))
@@ -203,7 +203,7 @@ func rulesCmd(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "RULE\tSTATUS\tSPACE\tON\tHARNESS\tTOOLS")
+	fmt.Fprintln(tw, "ROUTE\tSTATUS\tSPACE\tON\tHARNESS\tTOOLS")
 	for _, r := range rows {
 		st := r.Status
 		if r.Reason != "" {

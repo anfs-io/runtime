@@ -58,8 +58,8 @@ func (d *runningd) stop() {
 }
 
 // The pause is the bus's alone (anfs-1e99h Q3), proved before the flag file went: a pause written
-// while anfsd is stopped (agm pause, anfsd down) holds after its start, a run of a matching event
-// waiting, never started; agm resume (a newer key) starts it. No flag file is read or written.
+// while anfsd is stopped (agm dispatch pause, anfsd down) holds after its start, a run of a matching event
+// waiting, never started; agm dispatch resume (a newer key) starts it. No flag file is read or written.
 func TestPauseWhileStoppedHoldsAfterStart(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	resumed(t, srv, "pw")
@@ -69,7 +69,7 @@ func TestPauseWhileStoppedHoldsAfterStart(t *testing.T) {
 agm:
   coordinator: {harness: claude}
 anfsd:
-  rules:
+  routes:
     - {name: look, on: {type: report.created}, wake: coordinator, job: none, prompt: "look at {{subject}}"}
 `)
 	events := filepath.Join(h, ".local/state/anfs/events")
@@ -82,7 +82,7 @@ anfsd:
 	d.waitLog("dispatch: not paused (the bus's dispatch.pause)", 10*time.Second)
 	d.stop()
 
-	// anfsd down: the person pauses (agm pause writes agm's bucket)
+	// anfsd down: the person pauses (agm dispatch pause writes agm's bucket)
 	since := time.Now().UTC().Format(time.RFC3339)
 	setPause(t, srv, "pw", "agm", kv.Pause{Paused: true, Since: since, By: "shell:person", Reason: "held across a restart"})
 
@@ -132,7 +132,7 @@ anfsd:
 		t.Errorf("dispatch.json's paused: %q", p)
 	}
 
-	// agm resume (newer): the run starts
+	// agm dispatch resume (newer): the run starts
 	setPause(t, srv, "pw", "agm", kv.Pause{Paused: false, Since: time.Now().UTC().Add(time.Second).Format(time.RFC3339), By: "shell:person"})
 	deadline = time.Now().Add(20 * time.Second)
 	for st := state(); st != supervise.Completed; st = state() {

@@ -481,7 +481,7 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 	return s, nil
 }
 
-// LoadLocal is Load without NATS: the paths and the settings (anfsd rules, match).
+// LoadLocal is Load without NATS: the paths and the settings (anfsd routes, match).
 func LoadLocal() (*Config, error) {
 	p, err := PathsFrom(os.Getenv)
 	if err != nil {

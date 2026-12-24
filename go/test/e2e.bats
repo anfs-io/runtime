@@ -11,7 +11,7 @@
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
-# with ANFS_CORE_LIB, the kernel's agm run ls, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
+# with ANFS_CORE_LIB, the kernel's agm session ls --headless, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
 # <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
 # host's /usr/bin/podman is never run; the only anfs on its PATH is the fake one and every one says ANFS_NOTIFY=off, so
 # the notify sink never runs a real notifier. Skipped, saying so, when nats-server or the nats CLI is not
@@ -69,7 +69,7 @@ CONF
   [[ "$url" == nats://* ]] || { cat "$BATS_TEST_TMPDIR/nats.log"; false; }
   echo "${url##*:}" > "$NS/port"
   export NATS_URL="$url" NATS_USER=admin NATS_PASSWORD=adminpw
-  # dispatch fails closed without a pause key on the bus (anfs-1e99h): agm resume's, an hour ago
+  # dispatch fails closed without a pause key on the bus (anfs-1e99h): agm dispatch resume's, an hour ago
   nats kv add agm --history=1 >/dev/null
   nats kv put agm dispatch.pause "{\"paused\":false,\"since\":\"$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)\",\"by\":\"shell:e2e\"}" >/dev/null
   ANFSD_PID=""
@@ -218,7 +218,7 @@ ids() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}},"anfsd":{"rules":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}},"anfsd":{"routes":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
@@ -227,7 +227,7 @@ id: abcde23456
 agm:
   coordinator: {harness: claude}
 anfsd:
-  rules:
+  routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "anfs/*"}}
       wake: coordinator
@@ -305,7 +305,7 @@ stream_events() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}},"anfsd":{"rules":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}},"anfsd":{"routes":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
@@ -314,7 +314,7 @@ id: abcde23456
 agm:
   coordinator: {harness: claude, concurrency: 3}
 anfsd:
-  rules:
+  routes:
     - name: on-report
       on: {type: report.created}
       wake: coordinator
@@ -447,11 +447,11 @@ SH
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"anfsd":{"rules":[{"on":"report.created","notify":"person"}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"anfsd":{"routes":[{"on":"report.created","notify":"person"}]}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
-  printf 'id: abcde23456\nanfsd:\n  rules:\n    - {on: report.created, notify: person}\n' > "$sp/space.yml"
+  printf 'id: abcde23456\nanfsd:\n  routes:\n    - {on: report.created, notify: person}\n' > "$sp/space.yml"
   ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do

@@ -1,6 +1,6 @@
 // Package notify tells the person of the bus's events a space turns on (anfs-hgiui decisions 4, 8
 // and 12): anfsd's durable consumer anfsd-notify, deliver new, explicit ack, on the subjects of
-// the spaces' notify: rules (anfsd.rules: - {on: <event type>, notify: person}). None is on by default:
+// the spaces' notify: rules (anfsd.routes: - {on: <event type>, notify: person}). None is on by default:
 // a space with no such rule is told of nothing. The delivery is the kernel's one notifier, `anfs notify`
 // (terminal-notifier, osascript, notify-send or ANFS_NOTIFY_CMD; ANFS_NOTIFY=off its switch),
 // run with a fixed argv, never through a shell.
@@ -205,7 +205,7 @@ func (s *Sink) Filters() []string {
 func Config(filters []string) jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
 		Durable:        Consumer,
-		Description:    "anfsd's notify sink: anfs notify for the events a space's anfsd.rules turn on (notify: person)",
+		Description:    "anfsd's notify sink: anfs notify for the events a space's anfsd.routes turn on (notify: person)",
 		FilterSubjects: filters,
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
 		AckPolicy:      jetstream.AckExplicitPolicy,

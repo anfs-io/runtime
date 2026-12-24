@@ -20,7 +20,7 @@ import (
 // then hands the run to the Lander, which requests the first step's approval (run.auth-required:
 // the run holds no slot) and performs each step given (run.working, data step). The Lander ends
 // the run through LandEnd: completed (every step done or skipped, data landed), canceled (a step
-// refused, or agm run stop), failed (reason merge, install, push, expired). A failed verify:
+// refused, or agm session remove), failed (reason merge, install, push, expired). A failed verify:
 // is run.failed reason=verify, then its outcome (outcome.go). While the
 // harness has ended and the run is not, its record says working with a step, or auth-required;
 // such a record is never adopted as a process.

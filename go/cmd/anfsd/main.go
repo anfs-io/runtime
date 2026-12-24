@@ -1,11 +1,11 @@
 // anfsd is the anfs daemon: the shipper (the event log, $XDG_STATE_HOME/anfs/events, written by
 // the tools, to NATS JetStream's stream ANFS, each line as it is, exactly once per event id), the
-// dispatcher (the rules of the installed spaces' anfsd.rules, from wsm ls --json, on the durable consumer
+// dispatcher (the rules of the installed spaces' anfsd.routes, from wsm ls --json, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
 // agm message, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
-// notify sink (anfsd-notify: anfs notify for the events a space's anfsd.rules turn on, notify: person;
+// notify sink (anfsd-notify: anfs notify for the events a space's anfsd.routes turn on, notify: person;
 // on the hub or a host alone, every host's), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
 // moves, in the background), the toolkit API's server (anfs rpc's wire, one process for every
 // connection: internal/rpc, anfs-rgori), and the packages' scheduled commands (meta.schedule: cxm
@@ -17,8 +17,8 @@
 //	                   bus (message.answered, message.sent: internal/land's inbox)
 //	anfsd rpc          the toolkit API: check (does it serve it), serve (one server alone)
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
-//	anfsd rules        the rules and their status (agm rules reads --json)
-//	anfsd match        what the rules would do with an event, starting nothing (agm match)
+//	anfsd routes       the routes and their status (agm dispatch route list reads --json)
+//	anfsd match        what the routes would do with an event, starting nothing (agm dispatch -n)
 //	anfsd validate     events checked against the profile (anfs validate events runs it)
 //	anfsd migrate      an older anfsd's files moved to the bus (the pause flag)
 //	anfsd version      the version (a release's tag, or "dev")
@@ -76,9 +76,9 @@ Usage:
                      SIGHUP reads the rules (and the API's methods) again; agm message's
                      answers and asks arrive on the bus (message.answered, message.sent)
   anfsd ship --once  ship what is pending, then exit
-  anfsd rules [--json] [space.yml...]
-                     every rule of the installed spaces (anfsd.rules, from wsm ls
-                     --json), or of the files named: RULE STATUS SPACE ON HARNESS TOOLS (ok,
+  anfsd routes [--json] [space.yml...]
+                     every route of the installed spaces (anfsd.routes, from wsm ls
+                     --json), or of the files named: ROUTE STATUS SPACE ON HARNESS TOOLS (ok,
                      invalid, disabled, unenforced, partial, off); the reason in --json. Each
                      wakes the space's coordinator (agm.coordinator): its run is its headless work
   anfsd match [--json] (--event FILE|- | --type T [--subject S] [--data K=V]...
@@ -110,7 +110,7 @@ Usage:
                      rpc-write.sock, systemd's when it passes them), for a trial beside a
                      running anfsd; --stdio answers stdin as anfs rpc does
   anfsd render HARNESS
-                     a run's out.log on stdin as text (agm run logs)
+                     a run's out.log on stdin as text (agm session logs)
   anfsd version      print the version
   anfsd help         this
 
@@ -154,7 +154,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 64
 		}
 		return shipOnce(stdout, logf)
-	case "rules":
+	case "routes":
 		return rulesCmd(args[1:], stdout, stderr)
 	case "match":
 		return matchCmd(args[1:], os.Stdin, stdout, stderr)

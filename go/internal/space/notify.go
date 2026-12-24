@@ -7,7 +7,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Notifications (anfs-hgiui decisions 8 and 12): an anfsd.rules entry with notify: and no wake: is an
+// Notifications (anfs-hgiui decisions 8 and 12): an anfsd.routes entry with notify: and no wake: is an
 // event the person is told of, through anfs notify on the host that delivers (anfsd's notify
 // sink; the hub, for its leaves' events too). None is on by default: a space turns on what it
 // wants.
@@ -19,7 +19,7 @@ import (
 //
 // on: is a wake: rule's (a glob on the short type, subject:, data:, space:), and may name anfsd's
 // own run.* (run.failed is worth telling). notify: is person, the only one for now; name: is
-// optional (rules[<i>]); enabled: false keeps it, off. A rule that is not valid is a warning of
+// optional (routes[<i>]); enabled: false keeps it, off. A rule that is not valid is a warning of
 // the space (Warnings) and tells no one.
 
 // Person is notify:'s one value.
@@ -52,7 +52,7 @@ func (n *NotifyRule) Matches(e cloudevent.Event, spacePath string) bool {
 func (n *NotifyRule) FilterSubject() string { return n.rule().FilterSubject() }
 
 func (s *Space) parseNotifyRule(n *yaml.Node, i int) {
-	name := fmt.Sprintf("rules[%d]", i)
+	name := fmt.Sprintf("routes[%d]", i)
 	err := func() error {
 		var raw rawNotify
 		if err := strictDecode(n, &raw); err != nil {

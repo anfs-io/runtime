@@ -435,7 +435,7 @@ func TestTimeoutKillsTheGroup(t *testing.T) {
 	}
 }
 
-// agm run stop: the marker, then SIGTERM to the group; anfsd says canceled
+// agm session remove: the marker, then SIGTERM to the group; anfsd says canceled
 func TestCancelMarker(t *testing.T) {
 	r := newRig(t, 2)
 	r.f.Mode("child")
