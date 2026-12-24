@@ -386,7 +386,7 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				}
 			}
 			if dec.Record != nil && (row.Result == "submit" || row.Result == "hold" || row.Result == "disabled" || row.Result == "unavailable" || row.Result == "reject") {
-				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare, planWrites())
+				fillPlan(&row, dec, line, cfg.Settings.ClaudeBare, planWrites(), cfg.Paths.Work)
 			}
 			rows = append(rows, row)
 		}
@@ -432,19 +432,16 @@ var planWrites = sync.OnceValue(func() []string {
 })
 
 // fillPlan: the job, the cwd, the harness's command line as the supervisor would build it (the
-// job's directory as agm work names it; the prompt cut)
-func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string) {
+// job's directory as agm work names it: <work>/<job>, work the work home, config's Paths.Work;
+// the prompt cut)
+func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writes []string, work string) {
 	r := dec.Record
 	row.Job, row.Repos, row.Prompt = r.Job, append([]string{}, r.Repos...), dec.Prompt
 	row.Verify = append([]string{}, r.Verify...)
 	cwd := r.SpaceDir
 	tmp := "<run dir>/tmp"
 	if r.Job != "" {
-		home := os.Getenv("ANFS_WORK_HOME")
-		if home == "" {
-			home = filepath.Join(os.Getenv("HOME"), "work")
-		}
-		cwd = filepath.Join(home, r.Job)
+		cwd = filepath.Join(work, r.Job)
 		tmp = "<the job's TMPDIR>"
 	}
 	row.Cwd = cwd

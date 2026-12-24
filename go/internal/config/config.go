@@ -44,6 +44,8 @@ type Paths struct {
 	// agm's up and down markers, anfsd's state.json, agm's agent.json, spend.jsonl and out.log
 	Agents  string // $XDG_STATE_HOME/anfsd/agents
 	Sources string
+	// Work is agm's jobs, a standard with no setting (core's anfs_work_home): <Work>/<job>/
+	Work string // $ANFS_DATA_HOME/work ($XDG_DATA_HOME/anfs/work)
 	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
 	AnfsRPC string // $ANFS_STATE_HOME/rpc ($XDG_STATE_HOME/anfs/rpc)
 	// its unix sockets on Linux: rpc.sock (read), rpc-write.sock (write)
@@ -237,10 +239,12 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
 	p.Paused = filepath.Join(p.State, "paused")
 	p.Agents = filepath.Join(p.State, "agents")
-	p.Sources = filepath.Join(data, "anfs", "sources")
+	anfsData := filepath.Join(data, "anfs")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
-		p.Sources = filepath.Join(v, "sources")
+		anfsData = v
 	}
+	p.Sources = filepath.Join(anfsData, "sources")
+	p.Work = filepath.Join(anfsData, "work")
 	p.AnfsRPC = filepath.Join(state, "anfs", "rpc")
 	if v := getenv("ANFS_STATE_HOME"); v != "" {
 		p.AnfsRPC = filepath.Join(v, "rpc")

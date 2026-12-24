@@ -26,6 +26,22 @@ func TestPathsAndSettings(t *testing.T) {
 	if p2.Events != filepath.Join(home, "st/anfs/events") {
 		t.Errorf("XDG_STATE_HOME: %s", p2.Events)
 	}
+	// agm's jobs: XDG's, beside the sources (no ANFS_WORK_HOME: a standard)
+	env["ANFS_WORK_HOME"] = "/elsewhere"
+	if p.Work != filepath.Join(home, ".local/share/anfs/work") {
+		t.Errorf("Work: %s", p.Work)
+	}
+	env["XDG_DATA_HOME"] = filepath.Join(home, "d")
+	if p4, _ := PathsFrom(func(k string) string { return env[k] }); p4.Work != filepath.Join(home, "d/anfs/work") || p4.Sources != filepath.Join(home, "d/anfs/sources") {
+		t.Errorf("XDG_DATA_HOME: %s, %s", p4.Work, p4.Sources)
+	}
+	env["ANFS_DATA_HOME"] = "/x/data"
+	if p4, _ := PathsFrom(func(k string) string { return env[k] }); p4.Work != "/x/data/work" {
+		t.Errorf("ANFS_DATA_HOME: %s", p4.Work)
+	}
+	delete(env, "ANFS_WORK_HOME")
+	delete(env, "XDG_DATA_HOME")
+	delete(env, "ANFS_DATA_HOME")
 	// the toolkit API's tokens and port (anfs/anfs writes them), its Linux sockets
 	if p.AnfsRPC != filepath.Join(home, ".local/state/anfs/rpc") || p2.AnfsRPC != filepath.Join(home, "st/anfs/rpc") {
 		t.Errorf("AnfsRPC: %s, %s", p.AnfsRPC, p2.AnfsRPC)
