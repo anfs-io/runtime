@@ -79,9 +79,7 @@ func (r *rig) origin(name string, installed ...string) string {
 	gitIn(r.t, o, "add", "-A")
 	gitIn(r.t, o, "commit", "-q", "-m", "first")
 	for _, p := range installed {
-		d := filepath.Join(r.l.PpmInstalled, "anfs") // the package anfs/<p>
-		os.MkdirAll(d, 0o755)
-		os.WriteFile(filepath.Join(d, p+".yml"), []byte("version: 0.1.0\n"), 0o644)
+		r.f.Installed("anfs/" + p) // the package anfs/<p>
 	}
 	r.f.Origin(name, o)
 	return o
@@ -95,7 +93,7 @@ func newRig(t *testing.T) *rig {
 	r.sup = &supervise.Supervisor{Store: supervise.Store{Dir: filepath.Join(root, "runs")}, Events: r.events, MaxRuns: 2,
 		Anfs: f.Anfs, Agm: f.Agm, Grace: 300 * time.Millisecond, Check: 100 * time.Millisecond, Env: env, Logf: r.logs.logf}
 	r.l = &Lander{Store: Store{Dir: filepath.Join(root, "approvals")}, PolicyDir: filepath.Join(root, "policy"), Events: r.events,
-		Runs: r.sup, RunStore: r.sup.Store, Env: env, Sources: r.sources, PpmInstalled: filepath.Join(root, "ppm", "installed"), Logf: r.logs.logf}
+		Runs: r.sup, RunStore: r.sup.Store, Env: env, Sources: r.sources, Logf: r.logs.logf}
 	r.sup.Lander = r.l
 	return r
 }
@@ -322,7 +320,7 @@ func TestMergeThenInstall(t *testing.T) {
 	if strings.Join(done.Landed, ",") != "merge,install" || len(done.Approvals) != 2 {
 		t.Errorf("%+v", done)
 	}
-	if calls := r.f.Calls("ppm"); strings.Join(calls, "|") != "install anfs/pcm -y actor=anfsd" {
+	if calls := installCalls(r.f.Calls("ppm")); strings.Join(calls, "|") != "install anfs/pcm -y actor=anfsd" {
 		t.Errorf("ppm %v", calls)
 	}
 	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
@@ -343,6 +341,76 @@ func TestMergeThenInstall(t *testing.T) {
 	)
 	merge := r.evs("heads", "bases", "commits", "files", "report", "trigger")
 	has(t, merge, "approval.requested bases=kernel="+base+" commits=kernel=2 files=kernel=2 heads=kernel="+head+" report=r-1 trigger=01a169de-e9bb-7000-8000-000000000001")
+}
+
+// installCalls: the fake ppm's installs, not its git diff (what installs asks)
+func installCalls(calls []string) []string {
+	var out []string
+	for _, c := range calls {
+		if strings.HasPrefix(c, "install ") {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// installs asks the tools: ppm git diff for a source's packages (install; by hand: its
+// package.yml's by_hand:; gone), pcm git diff for its running containers (down and up; down);
+// a repo that is no source is not ppm's; a tool that fails is said by hand; go/ is nobody's
+func TestInstallsAskTheTools(t *testing.T) {
+	r := newRig(t)
+	kernel := r.origin("kernel", "pcm", "anfsd", "other")
+	os.MkdirAll(filepath.Join(kernel, "containers", "db"), 0o755)
+	os.WriteFile(filepath.Join(kernel, "containers", "db", "compose.yml"), []byte("services: {}\n"), 0o644)
+	gitIn(t, kernel, "add", "-A")
+	gitIn(t, kernel, "commit", "-q", "-m", "db")
+	base := gitIn(t, kernel, "rev-parse", "main")
+	gitIn(t, kernel, "checkout", "-q", "-b", "work")
+	for p, c := range map[string]string{"packages/pcm/lib/x": "2\n", "packages/anfsd/package.yml": "meta:\n  install:\n    by_hand: it restarts the bus\n",
+		"containers/ui/compose.yml": "services: {}\n", "containers/idle/compose.yml": "services: {}\n", "go/cmd/anfsd/main.go": "package main\n"} {
+		os.MkdirAll(filepath.Join(kernel, filepath.Dir(p)), 0o755)
+		os.WriteFile(filepath.Join(kernel, p), []byte(c), 0o644)
+	}
+	gitIn(t, kernel, "rm", "-rq", "packages/other", "containers/db")
+	gitIn(t, kernel, "add", "-A")
+	gitIn(t, kernel, "commit", "-q", "-m", "work")
+	head := gitIn(t, kernel, "rev-parse", "HEAD")
+	r.f.Touch("pcm-running", "ui\ndb\n")
+	repo := Repo{Name: "kernel", Origin: kernel, Base: base, Head: head, Source: "anfs/kernel"}
+	pkgs, byHand := r.l.installs([]Repo{repo})
+	if strings.Join(pkgs, ",") != "anfs/pcm" {
+		t.Errorf("pkgs %v", pkgs)
+	}
+	if got, want := strings.Join(byHand, "\n"), strings.Join([]string{
+		"ppm install anfs/anfsd -y (it restarts the bus: by hand)",
+		"kernel: anfs/other is gone (" + head + " has no packages/other/package.yml): ppm remove anfs/other, by hand",
+		"kernel: containers/db: the range removes it: pcm down db, by hand",
+		"kernel: containers/ui: running: pcm down ui && pcm up ui, by hand",
+	}, "\n"); got != want {
+		t.Errorf("by hand:\n%s\nwant:\n%s", got, want)
+	}
+	rng := base + ".." + head
+	if got := r.f.Calls("ppm"); strings.Join(got, "|") != "git diff --json --repo "+kernel+" "+rng+" actor=anfsd" {
+		t.Errorf("ppm %v", got)
+	}
+	if got := r.f.Calls("pcm"); strings.Join(got, "|") != "git diff --json --repo "+kernel+" "+rng+" actor=anfsd" {
+		t.Errorf("pcm %v", got)
+	}
+	// no source: pcm's only; a tool that fails: said, by hand
+	r.f.Touch("pcm-diff-fail", "")
+	repo.Source = ""
+	pkgs, byHand = r.l.installs([]Repo{repo})
+	if len(pkgs) != 0 || len(byHand) != 1 || !strings.HasPrefix(byHand[0], "kernel: the containers to restart are unknown (pcm git diff --json --repo "+kernel+" "+rng+": pcm: git diff failed (as told)): pcm git diff") {
+		t.Errorf("pkgs %v by hand %q", pkgs, byHand)
+	}
+	if len(r.f.Calls("ppm")) != 1 {
+		t.Errorf("ppm asked for a repo that is no source: %v", r.f.Calls("ppm"))
+	}
+	r.f.Touch("ppm-diff-fail", "")
+	repo.Source = "anfs/kernel"
+	if _, byHand = r.l.installs([]Repo{repo}); len(byHand) != 2 || !strings.HasPrefix(byHand[0], "kernel: what to install is unknown (") {
+		t.Errorf("by hand %q", byHand)
+	}
 }
 
 // auto: requested, given by anfsd (via auto), done, no wait; install skipped (no installed
@@ -368,8 +436,8 @@ func TestAutoAndSkippedInstall(t *testing.T) {
 	if calls := r.f.Calls("anfs"); !strings.Contains(strings.Join(calls, "\n"), "bug close r-1 --commit "+head+" --source anfs/kernel") {
 		t.Errorf("not closed after the merge: %v", calls)
 	}
-	if len(r.f.Calls("ppm")) != 0 {
-		t.Error("ppm ran")
+	if calls := installCalls(r.f.Calls("ppm")); len(calls) != 0 {
+		t.Errorf("ppm installed: %v", calls)
 	}
 }
 
@@ -634,7 +702,7 @@ func TestRestartMidStep(t *testing.T) {
 			r2.sup = &supervise.Supervisor{Store: r.sup.Store, Events: r.events, MaxRuns: 2, Anfs: r.f.Anfs, Agm: r.f.Agm, Env: r.sup.Env, Logf: r.logs.logf}
 			l := r.l
 			r2.l = &Lander{Store: l.Store, PolicyDir: l.PolicyDir, Events: l.Events, Runs: r2.sup, RunStore: l.RunStore, Env: l.Env,
-				Sources: l.Sources, PpmInstalled: l.PpmInstalled, Logf: l.Logf}
+				Sources: l.Sources, Logf: l.Logf}
 			r2.sup.Lander = r2.l
 			r2.start()
 			if merged {

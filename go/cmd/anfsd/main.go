@@ -287,7 +287,7 @@ func daemon(logf func(string, ...any)) int {
 		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits,
 		map[bool]string{true: "; paused: " + sup.Paused(), false: ""}[sup.Paused() != ""])
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
-		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm}
+		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm}
 	sup.Lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// approvals:, and delivers through anfs notify

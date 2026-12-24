@@ -3,6 +3,7 @@ package land
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -228,59 +229,67 @@ func topKeys(s string) map[string]string {
 	return out
 }
 
-// installs: of a merge's repos, the installed packages whose packages/<name>/ it changes (ppm's
-// trackers: <installed>/<org>/<name>.yml, the package <org>/<name>), and what it changes that anfsd does not install
+// installs: what a merge needs after it, the tools' answers (each one's git diff BASE..HEAD):
+// ppm's, the installed packages it changes (install: pkgs; by hand, gone: byHand), for a repo
+// that is a source; pcm's, the running containers it changes (down and up, down: byHand). A tool
+// that cannot answer is said by hand too. anfsd's own source (go/) is the runtime's AGENTS.md's.
 func (l *Lander) installs(repos []Repo) (pkgs, byHand []string) {
 	seen := map[string]bool{}
 	for _, r := range repos {
-		paths := l.changed(r)
-		for _, p := range paths {
-			parts := strings.SplitN(p, "/", 3)
-			if len(parts) < 3 {
+		rng := r.Base + ".." + r.Head
+		if r.Source != "" {
+			var rows []struct {
+				Package, Status string
+				Note            *string
+			}
+			if err := l.gitDiff(&rows, "ppm", r.Origin, rng); err != nil {
+				byHand = append(byHand, fmt.Sprintf("%s: what to install is unknown (%v): ppm git diff --repo %s %s, by hand", r.Name, err, r.Origin, rng))
+			}
+			for _, p := range rows {
+				if seen[p.Package] {
+					continue
+				}
+				seen[p.Package] = true
+				note := ""
+				if p.Note != nil {
+					note = *p.Note
+				}
+				switch p.Status {
+				case "install":
+					pkgs = append(pkgs, p.Package)
+				case "by hand":
+					byHand = append(byHand, fmt.Sprintf("ppm install %s -y (%s: by hand)", p.Package, note))
+				case "gone":
+					byHand = append(byHand, fmt.Sprintf("%s: %s is gone (%s): ppm remove %s, by hand", r.Name, p.Package, note, p.Package))
+				}
+			}
+		}
+		var rows []struct{ Container, Status, Note string }
+		if err := l.gitDiff(&rows, "pcm", r.Origin, rng); err != nil {
+			byHand = append(byHand, fmt.Sprintf("%s: the containers to restart are unknown (%v): pcm git diff --repo %s %s, by hand", r.Name, err, r.Origin, rng))
+		}
+		for _, c := range rows {
+			if seen[r.Name+"/containers/"+c.Container] {
 				continue
 			}
-			switch parts[0] {
-			case "packages":
-				name := parts[1]
-				if r.Source == "" {
-					continue
-				}
-				// a package's id is its organisation's: anfs/kernel's packages/pcm is anfs/pcm
-				org, _, _ := strings.Cut(r.Source, "/")
-				key := org + "/" + name
-				if seen[key] {
-					continue
-				}
-				seen[key] = true
-				if _, err := os.Stat(filepath.Join(l.PpmInstalled, org, name+".yml")); err != nil {
-					continue
-				}
-				if name == "anfsd" || name == "nats" {
-					// installing either restarts the bus under anfsd itself
-					byHand = append(byHand, fmt.Sprintf("ppm install %s -y (it restarts %s under anfsd: by hand)", key, name))
-					continue
-				}
-				pkgs = append(pkgs, key)
-			case "containers":
-				key := "containers/" + parts[1]
-				if seen[r.Name+"/"+key] {
-					continue
-				}
-				seen[r.Name+"/"+key] = true
-				byHand = append(byHand, fmt.Sprintf("%s: %s changed: pcm down %s && pcm up %s, by hand", r.Name, key, parts[1], parts[1]))
-			case "go":
-				if seen[r.Name+"/anfsd"] {
-					continue
-				}
-				if _, err := l.git(r.Origin, "cat-file", "-e", r.Head+":go/cmd/anfsd"); err == nil {
-					seen[r.Name+"/anfsd"] = true
-					byHand = append(byHand, r.Name+": anfsd's source changed: rebuild anfsd and restart it (anfs bus restart anfsd), by hand")
-				}
-			}
+			seen[r.Name+"/containers/"+c.Container] = true
+			byHand = append(byHand, fmt.Sprintf("%s: containers/%s: %s, by hand", r.Name, c.Container, c.Note))
 		}
 	}
 	sort.Strings(pkgs)
 	return pkgs, byHand
+}
+
+// gitDiff: a tool's git diff of a range in a repository, its --json rows into v
+func (l *Lander) gitDiff(v any, tool, dir, rng string) error {
+	o, err := l.out(2*time.Minute, "", tool, "git", "diff", "--json", "--repo", dir, rng)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal([]byte(o), v); err != nil {
+		return fmt.Errorf("%s git diff: %v", tool, err)
+	}
+	return nil
 }
 
 // remoteOf: the push remote of an origin: "origin <main>" when it has a remote named origin

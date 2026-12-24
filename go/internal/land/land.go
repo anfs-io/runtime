@@ -52,9 +52,7 @@ type Lander struct {
 	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
 	// (source.updated, ppm install, anfs bug close --source)
 	Sources string
-	// PpmInstalled is ppm's trackers' directory: <dir>/<source>/<name>.yml per installed package
-	PpmInstalled string
-	Logf         func(string, ...any)
+	Logf    func(string, ...any)
 	// StepTimeout is one command's limit (ppm install, git push); 30 min
 	StepTimeout time.Duration
 	// Summary is the inbox's summary.json (agents/06b), poked after each Process (a dismissal

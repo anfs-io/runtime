@@ -343,7 +343,7 @@ func askCmd(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	l := &land.Lander{Store: store, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events, RunStore: runs,
-		Sources: cfg.Paths.Sources, PpmInstalled: cfg.Paths.PpmInstalled, Agm: cfg.Settings.Agm}
+		Sources: cfg.Paths.Sources, Agm: cfg.Settings.Agm}
 	a, err := l.RequestManual(o.rest[0], o.value("--job"), o.values["--repo"], ans.Actor, o.value("--space"), o.value("--space-path"))
 	if err != nil {
 		fmt.Fprintf(stderr, "anfs inbox: %v\n", err)

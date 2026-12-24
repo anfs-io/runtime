@@ -4,11 +4,13 @@
 // path, new and env, a rule's job:), a fake wsm that prints a fixed
 // `wsm ls --json`, and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
-// fake ppm (testdata/fake-ppm: install recorded, failing when told), a fake systemd-run and
+// fake ppm (testdata/fake-ppm: install recorded, failing when told; git diff from the range and
+// ctl/ppm-installed), a fake pcm (testdata/fake-pcm: git diff from the range and
+// ctl/pcm-running), a fake systemd-run and
 // systemctl (testdata/fake-systemd-run, fake-systemctl: a run's transient unit as a process
 // group), and a fake notifier
 // (testdata/fake-notify: its argv recorded; the fake anfs's notify likewise, which is what anfsd's
-// notify sink runs). No test ever starts a real harness, podman, ppm or notifier: PATH is the
+// notify sink runs). No test ever starts a real harness, podman, ppm, pcm or notifier: PATH is the
 // fakes' directory and the system's own.
 package testfake
 
@@ -24,7 +26,7 @@ import (
 
 // Fakes is one test's set.
 type Fakes struct {
-	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, agm, wsm, podman, ppm, notify, systemd-run, systemctl
+	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, agm, wsm, podman, ppm, pcm, notify, systemd-run, systemctl
 	Anfs string // the fake anfs
 	Agm  string // the fake agm (a script of its own in Bin: a test may write another over it)
 	Log  string // what the fakes record ($FAKE_LOG)
@@ -57,6 +59,7 @@ func New(t testing.TB) *Fakes {
 	}
 	os.Symlink(filepath.Join(Dir(), "fake-podman"), filepath.Join(f.Bin, "podman"))
 	os.Symlink(filepath.Join(Dir(), "fake-ppm"), filepath.Join(f.Bin, "ppm"))
+	os.Symlink(filepath.Join(Dir(), "fake-pcm"), filepath.Join(f.Bin, "pcm"))
 	os.Symlink(filepath.Join(Dir(), "fake-notify"), filepath.Join(f.Bin, "notify"))
 	os.Symlink(filepath.Join(Dir(), "fake-systemd-run"), filepath.Join(f.Bin, "systemd-run"))
 	os.Symlink(filepath.Join(Dir(), "fake-systemctl"), filepath.Join(f.Bin, "systemctl"))
@@ -113,6 +116,13 @@ func (f *Fakes) Result(text string) {
 // Touch makes a control file (commit, sink-fail).
 func (f *Fakes) Touch(name, content string) {
 	os.WriteFile(filepath.Join(f.Ctl, name), []byte(content), 0o644)
+}
+
+// Installed makes ppm's tracker of <org>/<name> for the fake ppm's git diff.
+func (f *Fakes) Installed(pkg string) {
+	p := filepath.Join(f.Ctl, "ppm-installed", pkg+".yml")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, []byte("version: 0.1.0\n"), 0o644)
 }
 
 // Path is PATH with the fakes first and nothing of the person's (no real harness can be found).
@@ -203,7 +213,7 @@ func (f *Fakes) Origin(repo, path string) {
 	os.WriteFile(filepath.Join(f.Ctl, "origins", repo), []byte(path), 0o644)
 }
 
-// Calls are a fake's calls, one per line ($FAKE_LOG/<name>.log: anfs, ppm).
+// Calls are a fake's calls, one per line ($FAKE_LOG/<name>.log: anfs, ppm, pcm).
 func (f *Fakes) Calls(name string) []string {
 	b, _ := os.ReadFile(filepath.Join(f.Log, name+".log"))
 	s := strings.TrimSpace(string(b))

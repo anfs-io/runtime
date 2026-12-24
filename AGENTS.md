@@ -46,7 +46,8 @@ go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, 
                              (guard.go); a run as a transient systemd unit (units.go)
 go/internal/land             04: approvals (approvals/<id>/), requests, auto, the answers (answer.json,
                              SIGUSR1), performing merge/install/push with fixed argv, expiry, the
-                             restart; the policy in force per space (policy/<id>.json); dismissals;
+                             restart; what a merge needs after it, the tools' (ppm git diff, pcm git
+                             diff: git.go installs); the policy in force per space (policy/<id>.json); dismissals;
                              06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
                              outcomes: CloseReport (already-fixed, not-a-bug); dismissals take
                              Record.Unhandled (an outcome in the inbox too)
@@ -85,13 +86,17 @@ go/internal/testnats         an embedded nats-server for tests (restartable, sam
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
                              pi, agy), anfs (report __sink, close, new, note, status), agm (work:
                              path, new, env, with origins as worktrees),
-                             wsm, podman (away, or recorded lines), ppm (install recorded)
+                             wsm, podman (away, or recorded lines), ppm (install recorded, git diff),
+                             pcm (git diff)
 go/test/e2e.bats             the real nats-server and the built anfsd in a temp HOME
 .github/workflows            ci.yml (push, PR), release.yml (v* tags)
 ```
 
 ## Rules
 
+- **A change under `go/` needs anfsd rebuilt and restarted** (`cd go && go build -o
+  ~/.local/share/anfsd/dev/anfsd ./cmd/anfsd`, then `anfs bus restart anfsd`): no tool says it after
+  a merge (packages are `ppm git diff`'s, containers `pcm git diff`'s); the coordinator does.
 - **Runtime is kernel-level: it never calls or names anything in the extensions (anfs/extensions), and knows no specific agent**
   (the kernel's AGENTS.md, "Layering"). A harness is an adapter in its extensions package behind a contract
   anfsd defines; `internal/harness`'s per-harness code is debt (anfs-io/docs anfs-6g8un), not a
@@ -124,7 +129,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   the spec's schema over its examples).
 - **An answer is never an event.** The lander acts on `answer.json` only (made by `anfsd inbox
   answer`, outside any run), never on an `approval.*` line it reads; every `approval.*` event is
-  written by anfsd. Tests land in temp git repositories with the fake `ppm`, `anfs` and `agm`; never a
+  written by anfsd. Tests land in temp git repositories with the fake `ppm`, `pcm`, `anfs` and `agm`; never a
   real source, remote or install.
 - **Never a real harness in a test.** Every agent CLI, `anfs`, `agm` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does

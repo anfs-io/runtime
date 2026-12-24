@@ -1,0 +1,23 @@
+#!/bin/sh
+# A fake pcm for anfsd's tests (landing, 04): each call a line in $FAKE_LOG/pcm.log. pcm git diff
+# --json --repo <dir> <base>..<head>: the containers/<name>/ the range changes since the merge
+# base that run here ($FAKE_CTL/pcm-running: a name a line): down and up; down when <head> has no
+# containers/<name>/. It fails while $FAKE_CTL/pcm-diff-fail is there. Never a real pcm.
+: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
+printf '%s actor=%s\n' "$*" "${ANFS_ACTOR:-}" >> "$FAKE_LOG/pcm.log"
+[ "$1 $2" = "git diff" ] || { echo "fake pcm: $1 $2: not faked" >&2; exit 64; }
+[ ! -f "$FAKE_CTL/pcm-diff-fail" ] || { echo "pcm: git diff failed (as told)" >&2; exit 1; }
+dir=$5 range=$6
+base=${range%%..*} head=${range#*..}
+sep="" out="["
+for n in $(git -C "$dir" diff --no-renames --name-only "$base...$head" | awk -F/ '$1 == "containers" && NF >= 3 { print $2 }' | sort -u); do
+  grep -qx "$n" "$FAKE_CTL/pcm-running" 2>/dev/null || continue
+  if git -C "$dir" cat-file -e "$head:containers/$n" 2>/dev/null; then
+    status="down and up" note="running: pcm down $n && pcm up $n"
+  else
+    status=down note="the range removes it: pcm down $n"
+  fi
+  out="$out$sep{\"container\":\"$n\",\"status\":\"$status\",\"note\":\"$note\",\"files\":1}"
+  sep=,
+done
+echo "$out]"

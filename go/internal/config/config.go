@@ -33,7 +33,7 @@ type Paths struct {
 	Events    string // $XDG_STATE_HOME/anfs/events: the spool (lib/anfs/events.sh writes it)
 	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (anfs/nats writes them)
 	// Landing (04): the approvals' records and the policies in force (anfsd's), the sources'
-	// clones ($ANFS_DATA_HOME/sources) and ppm's trackers ($PPM_STATE_HOME/installed)
+	// clones ($ANFS_DATA_HOME/sources)
 	Approvals string // $XDG_STATE_HOME/anfsd/approvals
 	Policy    string // $XDG_STATE_HOME/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
@@ -42,9 +42,8 @@ type Paths struct {
 	Paused string // $XDG_STATE_HOME/anfsd/paused
 	// Agents is the long-running agents' state (agm's contract): <space id>/<role>/, each with
 	// agm's up and down markers, anfsd's state.json, agm's agent.json, spend.jsonl and out.log
-	Agents       string // $XDG_STATE_HOME/anfsd/agents
-	Sources      string
-	PpmInstalled string
+	Agents  string // $XDG_STATE_HOME/anfsd/agents
+	Sources string
 	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
 	AnfsRPC string // $ANFS_STATE_HOME/rpc ($XDG_STATE_HOME/anfs/rpc)
 	// its unix sockets on Linux: rpc.sock (read), rpc-write.sock (write)
@@ -249,10 +248,6 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.RPCSockets = filepath.Join("/run/user", strconv.Itoa(os.Getuid()), "anfs")
 	if v := getenv("XDG_RUNTIME_DIR"); v != "" {
 		p.RPCSockets = filepath.Join(v, "anfs")
-	}
-	p.PpmInstalled = filepath.Join(state, "ppm", "installed")
-	if v := getenv("PPM_STATE_HOME"); v != "" {
-		p.PpmInstalled = filepath.Join(v, "installed")
 	}
 	return p, nil
 }
