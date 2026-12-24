@@ -19,7 +19,7 @@
 //	anfsd ship --once  ship what is pending and exit (tests, by hand)
 //	anfsd rules        the rules and their status (agm rules reads --json)
 //	anfsd match        what the rules would do with an event, starting nothing (agm match)
-//	anfsd validate     events checked against the profile (anfs event validate runs it)
+//	anfsd validate     events checked against the profile (anfs validate events runs it)
 //	anfsd inbox        the inbox path's plumbing: answer, request (agm message runs it)
 //	anfsd version      the version (a release's tag, or "dev")
 //	anfsd help

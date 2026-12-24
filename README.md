@@ -260,7 +260,7 @@ anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --even
                    what the rules would do with that event, starting nothing (agm match)
 anfsd render HARNESS                      a run's output as text (agm run logs)
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
-                   a spool file's scope and month too; exit 1 on an invalid line (anfs event validate)
+                   a spool file's scope and month too; exit 1 on an invalid line (anfs validate events)
 anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
                    [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]
                                           an answer through the inbox path (agm message); 77 when it
