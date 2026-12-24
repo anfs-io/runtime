@@ -175,7 +175,7 @@ func (d *Dispatcher) redispatchRule(r *space.Rule, ev cloudevent.Event, line []b
 			return fmt.Sprintf("refused: hold: %d full", r.Hold), ""
 		}
 		rec.Held = "queue"
-		detail = fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Queue())
+		detail = fmt.Sprintf("%s's queue is full (queue: %d)", r.Space.Path, r.Queue())
 	}
 	if err := d.Sup.Submit(rec, line, dec.Prompt, detail); err != nil {
 		return "not recorded: " + err.Error(), ""

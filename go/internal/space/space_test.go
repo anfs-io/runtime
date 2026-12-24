@@ -96,8 +96,8 @@ func TestEveryKey(t *testing.T) {
 	if r.Timeout != 2*time.Hour || r.Stale != time.Hour || r.Rate != (Rate{5, time.Minute}) || r.Retries != 1 || r.Overflow != "reject" || r.Hold != 5 {
 		t.Errorf("limits: %v %v %v %v", r.Timeout, r.Stale, r.Rate, r.Retries)
 	}
-	if r.Job == nil || r.Job.Name != "fix-{{subject}}" || r.Job.Repos[0] != "core" || r.Address() != "anfs-dev/coordinator" {
-		t.Errorf("job %+v address %s", r.Job, r.Address())
+	if r.Job == nil || r.Job.Name != "fix-{{subject}}" || r.Job.Repos[0] != "core" || r.Space.Path != "anfs-dev" {
+		t.Errorf("job %+v space %s", r.Job, r.Space.Path)
 	}
 	if len(r.Args) != 2 || r.Key() != "abcde23456/fix-core-report" || !r.Loaded() {
 		t.Errorf("args %v key %s", r.Args, r.Key())
@@ -488,7 +488,7 @@ EOF
 	if s.Err != nil || s.Path != "anfs-dev" || s.ID != "abcde23456" || s.Dir != sp || s.File != filepath.Join(sp, "space.yml") {
 		t.Fatalf("%v %s %s %s %s", s.Err, s.Path, s.ID, s.Dir, s.File)
 	}
-	if r := Rules(spaces); len(r) != 1 || r[0].Status != StatusOK || r[0].Address() != "anfs-dev/coordinator" || r[0].Prompt != "A report: {{subject}}\n" {
+	if r := Rules(spaces); len(r) != 1 || r[0].Status != StatusOK || r[0].Space.Path != "anfs-dev" || r[0].Prompt != "A report: {{subject}}\n" {
 		t.Fatalf("%+v", r)
 	}
 	if len(s.Access) != 1 || s.Access[0].Path != filepath.Join(sp, "shared") || len(s.NotifyRules) != 1 || s.Approvals.String() != "merge=auto,install=person,push=person" ||
@@ -863,7 +863,7 @@ func TestRules(t *testing.T) {
 	if s.Err != nil || len(s.Warnings) != 0 || len(s.Rules) != 2 || len(s.NotifyRules) != 1 {
 		t.Fatalf("%v %v %d %d", s.Err, s.Warnings, len(s.Rules), len(s.NotifyRules))
 	}
-	if r := s.Rules[0]; r.Status != StatusOK || r.Address() != "x/coordinator" || r.On.Data["to"] != "file" {
+	if r := s.Rules[0]; r.Status != StatusOK || r.Space.Path != "x" || r.On.Data["to"] != "file" {
 		t.Errorf("%+v", r)
 	}
 	if r := s.Rules[1]; r.Status != StatusDisabled || r.On.Type != "report.*" {
@@ -901,8 +901,8 @@ anfsd:
 	if over.Status != StatusOK || over.Model != "opus" || over.BudgetUSD != 7 || over.Concurrency() != 3 || over.Queue() != 4 {
 		t.Errorf("over: %s %s %+v", over.Status, over.Reason, over)
 	}
-	if own.Address() != "anfs/coordinator" {
-		t.Errorf("address %s", own.Address())
+	if own.Space.Path != "anfs" {
+		t.Errorf("space %s", own.Space.Path)
 	}
 }
 

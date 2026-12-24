@@ -19,7 +19,7 @@ import (
 // A run's events (agents/02d, F1 and F6). A run writes its events into its own spool,
 // <run dir>/events/<scope>/<YYYY-MM>.jsonl ($ANFS_EVENT_SPOOL, the only directory of the run's
 // that it may write), never into the shared log. anfsd moves each line into the log under the
-// run's identity: actor, actorspace, actorrole and actorrun stamped, a differing claim kept in
+// run's identity: actor, actorspace and actorrun stamped (a line's actorrole, retired, dropped), a differing claim kept in
 // actorclaimed. Refused (logged, counted as events_refused): a line that is not an event, run.*
 // (anfsd's own), a line whose scope directory is not its source, anything past
 // ANFSD_RUN_EVENTS_MAX, and a line over 4096 bytes once stamped. The run's cursors are in
@@ -161,7 +161,7 @@ func (s *Supervisor) drain(r *Record) {
 	if max <= 0 {
 		max = DefaultRunEventsMax
 	}
-	st := cloudevent.Stamp{Actor: r.Harness + ":" + r.Last8(), ActorSpace: r.SpaceID, ActorRole: r.Role, ActorRun: r.ID}
+	st := cloudevent.Stamp{Actor: r.Harness + ":" + r.Last8(), ActorSpace: r.SpaceID, ActorRun: r.ID}
 	for {
 		files, err := g.sp.Files()
 		if err != nil {

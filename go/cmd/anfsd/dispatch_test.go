@@ -273,7 +273,7 @@ func TestRunDispatches(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	starts := f.Starts()
-	if len(starts) != 1 || starts[0].Env["ANFS_AS"] != "anfs-dev/coordinator" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
+	if len(starts) != 1 || starts[0].Env["ANFS_RUN"] == "" || starts[0].Env["ANFS_AS"] != "" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
 		t.Errorf("starts %+v", starts)
 	}
 	// the spool has every transition, each one valid

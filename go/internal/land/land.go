@@ -142,9 +142,6 @@ func (l *Lander) emitEvent(scope, spacePath, typ, subject string, by *Answer, d 
 	}
 	if by != nil {
 		n.Actor = by.Actor
-		if by.ActorRole != "" {
-			n.ActorSpace, n.ActorRole = by.ActorSpace, by.ActorRole
-		}
 	}
 	for {
 		ev, err := cloudevent.Append(l.Events, n)

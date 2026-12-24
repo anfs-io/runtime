@@ -255,7 +255,8 @@ YML
   [[ "$output" == *'"anfs.abcde23456.anfs.run.working": 1'* ]]
   [[ "$output" == *'"anfs.abcde23456.anfs.run.completed": 1'* ]]
   # the fake harness ran in the job with its actor; the commit counted
-  grep -q '^ANFS_AS=anfs-dev/coordinator$' "$BATS_TEST_TMPDIR"/log/claude.*/env
+  grep -q '^ANFS_ACTOR=claude:' "$BATS_TEST_TMPDIR"/log/claude.*/env
+  ! grep -q '^ANFS_AS=' "$BATS_TEST_TMPDIR"/log/claude.*/env
   grep -q 'work new fix-r-20261023-9 core' "$BATS_TEST_TMPDIR/log/agm.log"
   run nats stream get ANFS --last-for anfs.abcde23456.anfs.run.completed --json
   [[ "$(yq -p json -oy -r '.data' <<< "$output" | base64 --decode)" == *'"commits":"core:1"'* ]]
@@ -340,7 +341,7 @@ emit() {
 }
 case "\$subj" in
   *-1) emit ;;
-  *-2) ANFS_ACTOR=shell:person ANFS_AS=anfs-dev/person emit ;;
+  *-2) ANFS_ACTOR=shell:person emit ;;
   *-3) env > "\$FAKE_LOG/run-env" ;;
 esac
 SH
@@ -368,25 +369,22 @@ SH
   evs=$(stream_events)
   honest=$(grep '"io.anfs.report.closed"' <<< "$evs" | grep '"subject":"r-20261024-1"')
   forged=$(grep '"io.anfs.report.closed"' <<< "$evs" | grep '"subject":"r-20261024-2"')
-  # stamped: the run's actor, its space and role (coordinator), actorrun; no claim
+  # stamped: the run's actor, its space, actorrun; no role (anfs-5biq8), no claim
   [[ "$(yq -p json -oy -r '.actor' <<< "$honest")" == claude:???????? ]] || { echo "$honest"; false; }
-  [ "$(yq -p json -oy -r '.actorspace + " " + .actorrole' <<< "$honest")" = "abcde23456 coordinator" ]
+  [ "$(yq -p json -oy -r '.actorspace + " " + (has("actorrole") | tostring)' <<< "$honest")" = "abcde23456 false" ]
   [[ "$(yq -p json -oy -r '.actorrun' <<< "$honest")" == *"$(yq -p json -oy -r '.actor' <<< "$honest" | cut -d: -f2)" ]]
   [ "$(yq -p json -oy -r '.actorclaimed // "none"' <<< "$honest")" = none ]
   # forged: the stamp is the identity, the claim kept
   [[ "$(yq -p json -oy -r '.actor' <<< "$forged")" == claude:???????? ]]
   [[ -n "$(yq -p json -oy -r '.actorrun' <<< "$forged")" ]]
-  if [[ "$how" == anfs_event_log ]]; then
-    [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person as abcde23456/person" ] || { echo "$forged"; false; }
-  else
-    [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person" ] || { echo "$forged"; false; }
-  fi
+  [ "$(yq -p json -oy -r '.actorclaimed' <<< "$forged")" = "shell:person" ] || { echo "$forged"; false; }
   echo "emitted with: $how" >&3
   # the third run's environment: none of anfsd's secrets, its own spool, claude's key (claude only)
   local envf="$BATS_TEST_TMPDIR/log/run-env"
   [ -f "$envf" ]
   ! grep -q '^SSH_AUTH_SOCK=' "$envf"
   ! grep -q '^GH_TOKEN=' "$envf"
+  ! grep -q '^ANFS_AS=' "$envf"
   grep -q '^ANFS_EVENT_SPOOL=.*/runs/.*/events$' "$envf"
   grep -q '^GIT_TERMINAL_PROMPT=0$' "$envf"
 }

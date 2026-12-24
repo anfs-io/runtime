@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/anfs-io/events/v0.51.0/schema/event.v1.json",
+  "$id": "https://raw.githubusercontent.com/anfs-io/events/v0.52.0/schema/event.v1.json",
   "title": "anfs event, profile v1 (anfsv 1)",
   "description": "One CloudEvents 1.0 event in the structured JSON format, as SPEC.md profiles it. The schema checks every rule a JSON Schema can; the line rules (size, one line, time equal to the id's milliseconds, integers in data within 2^53 - 1, unique members, actorclaimed differing from the actor, the canonical form) are SPEC.md's and the validators'. Patterns use the subset of ECMA-262 that Go's regexp, Python's re and Ruby's Regexp read alike: no lookaround, no backreferences, and control characters written as JSON \\u escapes (so the pattern holds the characters themselves, not a regex escape).",
   "type": "object",
@@ -19,10 +19,9 @@
     "actorclaimed": {
       "type": "string",
       "maxLength": 256,
-      "pattern": "^[a-z][a-z0-9-]*(:[^\u0000-\u0020\u007f-\u009f]+)?( as ([a-z0-9]{10})?/[a-z0-9][a-z0-9._-]*)?$"
+      "pattern": "^[a-z][a-z0-9-]*(:[^\u0000-\u0020\u007f-\u009f]+)?( as ([a-z0-9]{10}|([a-z0-9]{10})?/[a-z0-9][a-z0-9._-]*))?$"
     },
     "actorspace": { "type": "string", "pattern": "^[a-z0-9]{10}$" },
-    "actorrole": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
     "actorrun": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
     "spacepath": { "$ref": "#/$defs/text", "minLength": 1 },
     "host": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$" },
@@ -42,7 +41,6 @@
   },
   "additionalProperties": { "$ref": "#/$defs/extension" },
   "dependentRequired": {
-    "actorspace": ["actorrole"],
     "tracestate": ["traceparent"]
   },
   "dependentSchemas": {

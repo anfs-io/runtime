@@ -23,7 +23,7 @@ import (
 
 // anfsd inbox: the inbox path's plumbing (anfs/anfsd's agm message runs it; agents/04, F6).
 //
-//	anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
+//	anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--via cli|ui]
 //	                   [--reason T] [--through install|push] [-y] [--json]
 //	anfsd inbox ask merge|install|push --job J [--repo R]... [--actor A] [--json]
 //
@@ -101,7 +101,7 @@ func inRun(runs supervise.Store) string {
 	return ""
 }
 
-// the answerer: --actor, else ANFS_ACTOR, else shell:$USER; --as is <space id>/<role>
+// the answerer: --actor, else ANFS_ACTOR, else shell:$USER (no role: anfs-5biq8)
 func answerer(o *opts) (*land.Answer, error) {
 	a := &land.Answer{Actor: o.value("--actor"), Via: o.value("--via"), Reason: o.value("--reason"), At: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Pid: os.Getpid()}
 	if a.Actor == "" {
@@ -112,13 +112,6 @@ func answerer(o *opts) (*land.Answer, error) {
 	}
 	if !cloudevent.ValidActor(a.Actor) || a.Actor == "anfsd" {
 		return nil, fmt.Errorf("actor %q: <kind>[:<name>], not anfsd", a.Actor)
-	}
-	if as := o.value("--as"); as != "" {
-		sp, role, ok := strings.Cut(as, "/")
-		if !ok || role == "" {
-			return nil, fmt.Errorf("--as %q: <space id>/<role>", as)
-		}
-		a.ActorSpace, a.ActorRole = sp, role
 	}
 	switch a.Via {
 	case "":
@@ -182,7 +175,7 @@ func wakeAnfsd(cfg *config.Config) bool {
 }
 
 func answerCmd(args []string, stdout, stderr io.Writer) int {
-	o, err := parseOpts(args, []string{"--json", "-y", "--yes"}, []string{"--actor", "--as", "--via", "--reason", "--through", "--wait"})
+	o, err := parseOpts(args, []string{"--json", "-y", "--yes"}, []string{"--actor", "--via", "--reason", "--through", "--wait"})
 	var wait time.Duration
 	if err == nil && o.value("--wait") != "" {
 		n, aerr := strconv.Atoi(o.value("--wait"))
@@ -192,7 +185,7 @@ func answerCmd(args []string, stdout, stderr io.Writer) int {
 		wait = time.Duration(n) * time.Second
 	}
 	if err != nil || len(o.rest) != 2 {
-		fmt.Fprintln(stderr, "anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]")
+		fmt.Fprintln(stderr, "anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--via cli|ui] [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]")
 		return exitUsage
 	}
 	id, verb := o.rest[0], o.rest[1]

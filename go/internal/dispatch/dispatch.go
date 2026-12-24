@@ -273,7 +273,7 @@ func (d *Dispatcher) Decide(r *space.Rule, ev cloudevent.Event, line []byte, dry
 	case n >= r.Rate.N:
 		why, detail = "rate", fmt.Sprintf("%d runs in the last %s (rate: %s)", n, r.Rate.Window, r.Rate)
 	case d.Sup.Full(sid, r.Concurrency(), r.Queue()):
-		why, detail = "queue", fmt.Sprintf("%s's queue is full (queue: %d)", r.Address(), r.Queue())
+		why, detail = "queue", fmt.Sprintf("%s's queue is full (queue: %d)", r.Space.Path, r.Queue())
 	case held > 0:
 		why, detail = heldWhy, fmt.Sprintf("%d runs of this rule held before it (first in, first out)", held)
 	}
@@ -306,7 +306,7 @@ func (d *Dispatcher) record(dec *Decision, r *space.Rule, ev cloudevent.Event) {
 	rec := &supervise.Record{
 		ID: id, Rule: r.Name, Space: r.Space.Path, SpaceID: sid, SpaceDir: r.Space.Dir,
 		Event: ev.ID, EventType: ev.Short(), Subject: ev.Subject, Actor: ev.Actor,
-		Role: space.CoordinatorName, Address: r.Address(), Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
+		Harness: r.Harness, Model: r.Model, BudgetUSD: r.BudgetUSD,
 		Args: r.Args, Tools: r.Tools, DisallowedTools: r.DisallowedTools, Concurrency: r.Concurrency(), Timeout: r.Timeout.String(), Retries: r.Retries,
 		Queue: r.Queue(), RateN: r.Rate.N, RateWindow: r.Rate.Window.String(), Stale: r.Stale.String(), EventTime: ev.Time,
 		TraceParent: ev.TraceParent, TraceState: ev.TraceState,

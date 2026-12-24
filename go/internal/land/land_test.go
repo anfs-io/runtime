@@ -128,7 +128,7 @@ func (r *rig) submit(land []string, verify []string, repos ...string) *supervise
 	r.t.Helper()
 	rc := &supervise.Record{ID: supervise.NewID(), Rule: "fix-core-report", Space: "anfs", SpaceID: sid, SpaceDir: r.root,
 		Event: "01a169de-e9bb-7000-8000-000000000001", EventType: "report.created", Subject: "r-1", Actor: "shell:t",
-		Role: "coordinator", Address: "anfs/coordinator", Harness: "claude", Job: r.job, Repos: repos,
+		Harness: "claude", Job: r.job, Repos: repos,
 		Concurrency: 1, Timeout: "1m", Land: land, Verify: verify}
 	if err := r.sup.Submit(rc, []byte(trigger), "Fix r-1.", ""); err != nil {
 		r.t.Fatal(err)

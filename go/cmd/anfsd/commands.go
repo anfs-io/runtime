@@ -469,7 +469,7 @@ func fillPlan(row *matchRow, dec dispatch.Decision, line []byte, bare bool, writ
 		}
 	}
 	row.Argv = argv
-	row.Env = append(cmd.Env[:0:0], "ANFS_ACTOR="+r.Harness+":"+r.Last8(), "ANFS_AS="+r.Address, "ANFS_RUN="+r.ID,
+	row.Env = append(cmd.Env[:0:0], "ANFS_ACTOR="+r.Harness+":"+r.Last8(), "ANFS_RUN="+r.ID,
 		"ANFS_EVENT=<run dir>/event.json", "ANFS_EVENT_SPOOL=<run dir>/events")
 	for _, e := range cmd.Env {
 		row.Env = append(row.Env, firstN(e, 60))

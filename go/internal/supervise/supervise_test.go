@@ -79,7 +79,7 @@ func (r *rig) start() {
 // a record as the dispatcher makes it
 func rec(rule, h, job string, repos ...string) *Record {
 	return &Record{ID: NewID(), Rule: rule, Space: "anfs-dev", SpaceID: sid, SpaceDir: "/tmp", Event: NewID(),
-		EventType: "report.created", Subject: "r-1", Actor: "shell:t", Role: "coordinator", Address: "anfs-dev/coordinator",
+		EventType: "report.created", Subject: "r-1", Actor: "shell:t",
 		Harness: h, Job: job, Repos: repos, Concurrency: 1, Timeout: "1m"}
 }
 
@@ -167,7 +167,7 @@ func TestLifecycleWithJob(t *testing.T) {
 	}
 	runDir := r.sup.Store.RunDir(rc.ID)
 	for k, v := range map[string]string{
-		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_AS": "anfs-dev/coordinator", "ANFS_RUN": rc.ID,
+		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_RUN": rc.ID,
 		"ANFS_EVENT": filepath.Join(runDir, "event.json"), "ANFS_WORK_JOB": "fix-r-1", "ANFS_WORK_NUMBER": "7",
 		"TMPDIR": job + "/.tmp", "ROUNDTRIP_SRC_ROOT": "/a path",
 	} {
@@ -182,7 +182,7 @@ func TestLifecycleWithJob(t *testing.T) {
 	}
 	// the argv: claude's, the settings file written, the prompt with the footer last
 	a := s.Argv
-	if a[0] != "-p" || a[len(a)-2] != "--" || !strings.HasPrefix(a[len(a)-1], "Fix r-1.\n\n---\n\nYou are anfs-dev/coordinator, the space's coordinator") ||
+	if a[0] != "-p" || a[len(a)-2] != "--" || !strings.HasPrefix(a[len(a)-1], "Fix r-1.\n\n---\n\nYou are the coordinator of space anfs-dev, doing headless work") ||
 		!strings.Contains(a[len(a)-1], `"id":"01a169de-e9bb-7000-8000-000000000001"`) || !strings.Contains(a[len(a)-1], "Your job is "+job) {
 		t.Errorf("argv %q", a)
 	}
@@ -355,7 +355,7 @@ func TestConcurrencyPerSpaceAndHost(t *testing.T) {
 	r.sup.SetConcurrency(duo, 2)
 	for i := 0; i < 3; i++ {
 		rc := rec("b", "claude", "")
-		rc.SpaceID, rc.Space, rc.Address, rc.Concurrency = duo, "other", "other/coordinator", 2
+		rc.SpaceID, rc.Space, rc.Concurrency = duo, "other", 2
 		all = append(all, rc)
 		r.submit(rc)
 	}
@@ -612,7 +612,7 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 		byName[s.Name] = s
 	}
 	allowed := map[string]bool{"PATH": true, "HOME": true, "LC_ALL": true, "TMPDIR": true, "ANFS_SOURCES_HOME": true,
-		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_AS": true, "ANFS_RUN": true, "ANFS_EVENT": true,
+		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT": true,
 		"ANFS_EVENT_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
 		"GIT_CONFIG_VALUE_0": true, "GIT_CONFIG_KEY_1": true, "GIT_CONFIG_VALUE_1": true,
 		// set by the shell the wrapper and the fake run in, or by the job (agm work env)

@@ -38,7 +38,7 @@ func TestParseRules(t *testing.T) {
 		"a null extension":     {strings.Replace(good, `"anfsv":1`, `"build":null,"anfsv":1`, 1), "attr.null"},
 		"an empty spacepath":   {strings.Replace(good, `"spacepath":"anfs-dev"`, `"spacepath":""`, 1), "spacepath.form"},
 		"a number for an id":   {strings.Replace(good, `"01a169b7-85e8-74aa-8809-456f41f4028a"`, `1`, 1), "id.uuidv7"},
-		"a bad actorspace":     {strings.Replace(good, `"spacepath"`, `"actorspace":"x","actorrole":"r","spacepath"`, 1), "actorspace.form"},
+		"a bad actorspace":     {strings.Replace(good, `"spacepath"`, `"actorspace":"x","spacepath"`, 1), "actorspace.form"},
 		"a bad actorrun":       {strings.Replace(good, `"spacepath"`, `"actorrun":"r1","spacepath"`, 1), "actorrun.form"},
 		"tracestate non-ASCII": {strings.Replace(good, `"spacepath"`, `"traceparent":"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01","tracestate":"é","spacepath"`, 1), "tracestate.form"},
 	}
@@ -120,12 +120,12 @@ func TestCanonical(t *testing.T) {
 func TestLine(t *testing.T) {
 	now := time.Date(2026, 10, 23, 17, 3, 17, 480_000_000, time.UTC)
 	line, ev, err := Line(New{Scope: "k3x7q2mbzp", Type: "run.completed", Subject: "r1", Actor: "anfsd",
-		ActorSpace: "k3x7q2mbzp", ActorRole: "maintainer", SpacePath: "anfs-dev", Data: map[string]string{"z": "1", "a": "x\"y"}}, now)
+		ActorSpace: "k3x7q2mbzp", SpacePath: "anfs-dev", Data: map[string]string{"z": "1", "a": "x\"y"}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(line)
-	order := []string{`"specversion"`, `"id"`, `"source"`, `"type"`, `"subject"`, `"time"`, `"datacontenttype"`, `"actor"`, `"actorspace"`, `"actorrole"`, `"spacepath"`, `"anfsv"`, `"data"`}
+	order := []string{`"specversion"`, `"id"`, `"source"`, `"type"`, `"subject"`, `"time"`, `"datacontenttype"`, `"actor"`, `"actorspace"`, `"spacepath"`, `"anfsv"`, `"data"`}
 	last := -1
 	for _, k := range order {
 		i := strings.Index(s, k+":")
@@ -198,14 +198,14 @@ func TestAppend(t *testing.T) {
 
 // anfsd's stamp on a line a run wrote (02d): byte for byte
 func TestStampLine(t *testing.T) {
-	st := Stamp{Actor: "claude:89abcdef", ActorSpace: "abcde23456", ActorRole: "maintainer", ActorRun: "01a169de-e9bb-7000-8000-000089abcdef"}
-	// honest: anfs_event_log with ANFS_ACTOR and ANFS_AS
-	honest := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrole":"maintainer","spacepath":"anfs-dev","anfsv":1,"data":{"to":"file","why":"a \"fix\""}}` + "\n"
+	st := Stamp{Actor: "claude:89abcdef", ActorSpace: "abcde23456", ActorRun: "01a169de-e9bb-7000-8000-000089abcdef"}
+	// honest: the run's actor and space
+	honest := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","spacepath":"anfs-dev","anfsv":1,"data":{"to":"file","why":"a \"fix\""}}` + "\n"
 	got, ev, err := StampLine([]byte(honest), st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrole":"maintainer","actorrun":"01a169de-e9bb-7000-8000-000089abcdef","spacepath":"anfs-dev","anfsv":1,"data":{"to":"file","why":"a \"fix\""}}` + "\n"
+	want := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000001","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"r-1","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrun":"01a169de-e9bb-7000-8000-000089abcdef","spacepath":"anfs-dev","anfsv":1,"data":{"to":"file","why":"a \"fix\""}}` + "\n"
 	if string(got) != want {
 		t.Errorf("honest:\n%s\nwant:\n%s", got, want)
 	}
@@ -219,17 +219,28 @@ func TestStampLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrole":"maintainer","actorrun":"01a169de-e9bb-7000-8000-000089abcdef","actorclaimed":"shell:person as tkj76y3nfx/person","anfsv":1,"extra":42,"data":{"x":"y"}}` + "\n"
+	want = `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-000000000002","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"claude:89abcdef","actorspace":"abcde23456","actorrun":"01a169de-e9bb-7000-8000-000089abcdef","actorclaimed":"shell:person as tkj76y3nfx/person","anfsv":1,"extra":42,"data":{"x":"y"}}` + "\n"
 	if string(got) != want {
 		t.Errorf("forged:\n%s\nwant:\n%s", got, want)
 	}
 	if ev.ActorClaimed != "shell:person as tkj76y3nfx/person" || ev.Actor != st.Actor {
 		t.Errorf("%+v", ev)
 	}
-	// another actor without a role: the claim is the actor alone
-	other := strings.Replace(honest, `"actor":"claude:89abcdef","actorspace":"abcde23456","actorrole":"maintainer"`, `"actor":"claude:2e9431a0"`, 1)
+	// another actor and no space: the claim is the actor alone
+	other := strings.Replace(honest, `"actor":"claude:89abcdef","actorspace":"abcde23456"`, `"actor":"claude:2e9431a0"`, 1)
 	if _, ev, _ := StampLine([]byte(other), st); ev.ActorClaimed != "claude:2e9431a0" {
 		t.Errorf("claim %q", ev.ActorClaimed)
+	}
+	// another space (spec 0.52.0): <actor> as <space id>
+	elsewhere := strings.Replace(honest, `"actorspace":"abcde23456"`, `"actorspace":"tkj76y3nfx"`, 1)
+	if _, ev, _ := StampLine([]byte(elsewhere), st); ev.ActorClaimed != "claude:89abcdef as tkj76y3nfx" {
+		t.Errorf("claim %q", ev.ActorClaimed)
+	}
+	// a role (retired): dropped from the line, kept in the claim in the older form
+	role := strings.Replace(honest, `"actorspace":"abcde23456"`, `"actorspace":"abcde23456","actorrole":"coordinator"`, 1)
+	got, ev, err = StampLine([]byte(role), st)
+	if err != nil || strings.Contains(string(got), `"actorrole"`) || ev.ActorClaimed != "claude:89abcdef as abcde23456/coordinator" {
+		t.Errorf("role: %v %q\n%s", err, ev.ActorClaimed, got)
 	}
 	// over 4096 once stamped: refused; an invalid line and a doubled key too
 	big := strings.Replace(honest, `"to":"file"`, `"to":"`+strings.Repeat("x", Max-len(honest)-2)+`"`, 1)

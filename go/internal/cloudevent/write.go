@@ -25,7 +25,6 @@ type New struct {
 	Subject    string
 	Actor      string
 	ActorSpace string
-	ActorRole  string
 	SpacePath  string
 	// Host is the host extension; "" is LocalHost
 	Host string
@@ -59,9 +58,6 @@ func Line(n New, now time.Time) ([]byte, Event, error) {
 	if n.Actor == "" {
 		return nil, Event{}, errors.New("no actor")
 	}
-	if n.ActorRole != "" && !roleRE.MatchString(n.ActorRole) {
-		return nil, Event{}, fmt.Errorf("role %q", n.ActorRole)
-	}
 	if n.ActorSpace != "" && !spaceRE.MatchString(n.ActorSpace) {
 		return nil, Event{}, fmt.Errorf("actor space %q", n.ActorSpace)
 	}
@@ -91,10 +87,6 @@ func Line(n New, now time.Time) ([]byte, Event, error) {
 	if n.ActorSpace != "" {
 		b.WriteString(`,"actorspace":`)
 		q(n.ActorSpace)
-	}
-	if n.ActorRole != "" {
-		b.WriteString(`,"actorrole":`)
-		q(n.ActorRole)
 	}
 	if n.SpacePath != "" {
 		b.WriteString(`,"spacepath":`)

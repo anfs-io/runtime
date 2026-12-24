@@ -188,9 +188,6 @@ func (r *Rule) Loaded() bool {
 	return r.Status == StatusOK || r.Status == StatusUnenforced || r.Status == StatusPartial
 }
 
-// Address is who a run of the rule is: <space path>/coordinator.
-func (r *Rule) Address() string { return r.Space.Path + "/" + CoordinatorName }
-
 // Concurrency and Queue are the space's coordinator's (one pool per space): 1 and DefaultQueue
 // when the space has none (its rules are invalid then).
 func (r *Rule) Concurrency() int {
@@ -543,8 +540,8 @@ func (s *Space) parseAccess(n *yaml.Node, env Env) error {
 	return nil
 }
 
-// CoordinatorName is the coordinator's name: wake:'s one value, the last part of a run's address
-// (<space path>/coordinator) and its role on the wire (actorrole).
+// CoordinatorName is the coordinator's name: wake:'s one value (a run is the space's coordinator's
+// headless work; there are no roles: anfs-5biq8).
 const CoordinatorName = "coordinator"
 
 // agmOnlyKeys are agm's keys of agm.coordinator (its wake: types, window, arm), ignored by anfsd

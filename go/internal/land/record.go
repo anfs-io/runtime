@@ -48,16 +48,14 @@ type Verify struct {
 // Answer is answer.json: written by the inbox path only (anfsd inbox answer, exclusively),
 // never from an event. The actor is the one that path resolved outside any run.
 type Answer struct {
-	Verb       string `json:"verb"` // approve, refuse (dismiss: an unhandled item's)
-	Actor      string `json:"actor"`
-	ActorSpace string `json:"actorspace,omitempty"`
-	ActorRole  string `json:"actorrole,omitempty"`
-	Via        string `json:"via"` // cli, ui; auto is anfsd's own, never in a file
-	Reason     string `json:"reason,omitempty"`
-	Through    string `json:"through,omitempty"` // the later steps of the run given now (install, push)
-	Terminal   bool   `json:"terminal,omitempty"`
-	At         string `json:"at"`
-	Pid        int    `json:"pid,omitempty"`
+	Verb     string `json:"verb"` // approve, refuse (dismiss: an unhandled item's)
+	Actor    string `json:"actor"`
+	Via      string `json:"via"` // cli, ui; auto is anfsd's own, never in a file
+	Reason   string `json:"reason,omitempty"`
+	Through  string `json:"through,omitempty"` // the later steps of the run given now (install, push)
+	Terminal bool   `json:"terminal,omitempty"`
+	At       string `json:"at"`
+	Pid      int    `json:"pid,omitempty"`
 	// From: given by the --through of approval From (the record of a later step)
 	From string `json:"from,omitempty"`
 }

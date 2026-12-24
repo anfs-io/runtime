@@ -7,6 +7,17 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **No role on the wire** (anfs-5biq8, the person's decision on its leftovers; events 0.52.0
+  retires `actorrole`): a run gets no `ANFS_AS`, `run.json` has no `role` or `address`,
+  `run.submitted` no `role`, and anfsd's stamp writes `actor`, `actorspace` and `actorrun` only (a
+  line's own `actorrole` is dropped, kept in `actorclaimed` in the older form;
+  `<actor> as <space id>` for another space). `cloudevent` reads `actorrole` as any extension it
+  does not know, `actorspace` stands alone, `actorclaimed` takes `<actor>[ as <space id>]` (the
+  older role form still valid); `New` and `Stamp` lose `ActorRole`. `anfsd inbox answer` loses
+  `--as SPACEID/ROLE` (a usage error now), `answer.json` its `actorspace` and `actorrole`, and
+  `approval.*` events carry the answerer as `actor` only. The footer reads "You are the
+  coordinator of space <path>"; a full queue is "<space path>'s queue is full". The event spec's
+  examples are vendored again (testdata/spec, events 8c71422).
 - **Roles are retired** (anfs-5biq8, decision anfs-wro23): a space has one standing position, its
   coordinator. anfsd reads `agm.coordinator` (one map: `harness`, default claude, `none` for no
   coordinator; `model`, `budget_usd`, `concurrency` 1, `queue` 10, `tools`, `disallowed_tools`;

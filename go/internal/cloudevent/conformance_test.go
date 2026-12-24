@@ -46,8 +46,9 @@ func manifest(t *testing.T) []example {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	// events 0.51.0: the machine scope (a /<layer>/host source read as it), report.created
-	if m.Version != "0.51.0" || len(m.Examples) < 80 {
+	// events 0.51.0's manifest (the version is set at the release): the machine scope (a
+	// /<layer>/host source read as it), report.created; 0.52.0's actorrole retired (anfs-5biq8)
+	if m.Version != "0.51.0" || len(m.Examples) < 82 {
 		t.Fatalf("manifest %s, %d examples", m.Version, len(m.Examples))
 	}
 	// every file is listed, once
@@ -114,7 +115,7 @@ func TestConformanceParse(t *testing.T) {
 			t.Errorf("%s: a canonical line rewritten:\n%s", x.File, c)
 		}
 	}
-	if valid != 34 || invalid != 46 {
+	if valid != 36 || invalid != 46 {
 		t.Errorf("%d valid, %d invalid", valid, invalid)
 	}
 }

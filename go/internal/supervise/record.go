@@ -50,8 +50,6 @@ type Record struct {
 	EventType string   `json:"event_type"`
 	Subject   string   `json:"subject,omitempty"`
 	Actor     string   `json:"actor,omitempty"` // the trigger event's actor
-	Role      string   `json:"role"`            // coordinator: a run is the space's coordinator's headless work
-	Address   string   `json:"address"`         // <space path>/coordinator (ANFS_AS)
 	Harness   string   `json:"harness"`
 	Model     string   `json:"model,omitempty"`
 	BudgetUSD float64  `json:"budget_usd,omitempty"`

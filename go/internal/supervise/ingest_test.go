@@ -68,7 +68,7 @@ func appendTo(t *testing.T, path, s string) {
 // the run's own events before its run.completed
 func TestRunSpoolStamped(t *testing.T) {
 	r := newRig(t, 2)
-	honest := spoolLine(sid, 1, "report.closed", `"actor":"claude:ACTOR8","actorspace":"`+sid+`","actorrole":"coordinator","spacepath":"anfs-dev"`)
+	honest := spoolLine(sid, 1, "report.closed", `"actor":"claude:ACTOR8","actorspace":"`+sid+`","spacepath":"anfs-dev"`)
 	forged := spoolLine(sid, 2, "report.closed", `"actor":"shell:person","actorrole":"person"`)
 	runDone := spoolLine(sid, 3, "run.completed", `"actor":"claude:ACTOR8"`)
 	r.f.Touch("script", `mkdir -p "$ANFS_EVENT_SPOOL/`+sid+`" && sed "s/ACTOR8/${ANFS_ACTOR#claude:}/" "$FAKE_CTL/lines" >> "$ANFS_EVENT_SPOOL/`+sid+`/`+month()+`.jsonl"`)
@@ -105,9 +105,9 @@ func TestRunSpoolStamped(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	// byte for byte: the honest line with actorrun after actorrole, the rest kept
+	// byte for byte: the honest line with actorrun after actorspace, the rest kept
 	b, _ := os.ReadFile(filepath.Join(r.events, sid, month()+".jsonl"))
-	wantLine := strings.Replace(strings.Replace(honest, "ACTOR8", rc.Last8(), 1), `"actorrole":"coordinator",`, `"actorrole":"coordinator","actorrun":"`+rc.ID+`",`, 1)
+	wantLine := strings.Replace(strings.Replace(honest, "ACTOR8", rc.Last8(), 1), `"actorspace":"`+sid+`",`, `"actorspace":"`+sid+`","actorrun":"`+rc.ID+`",`, 1)
 	if !strings.Contains(string(b), wantLine+"\n") {
 		t.Errorf("no %s in\n%s", wantLine, b)
 	}

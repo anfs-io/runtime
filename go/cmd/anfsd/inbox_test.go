@@ -86,6 +86,10 @@ func TestInboxAnswer(t *testing.T) {
 	if c, _, _ := inbox("answer", m.Last8(), "approve", "--through", "push", "-y"); c != 77 {
 		t.Errorf("--through push -y: %d", c)
 	}
+	// --as is gone with roles (anfs-5biq8): a usage error
+	if c, _, _ := inbox("answer", m.Last8(), "approve", "--as", "abcde23456/coordinator", "-y"); c != exitUsage {
+		t.Errorf("--as: %d, not %d", c, exitUsage)
+	}
 	// refusing a policy needs no terminal
 	if c, _, e := inbox("answer", p.Last8(), "refuse", "--reason", "no"); c != 0 {
 		t.Errorf("refuse policy: %d %s", c, e)
@@ -96,12 +100,12 @@ func TestInboxAnswer(t *testing.T) {
 	defer stand.Process.Kill()
 	os.MkdirAll(state, 0o700)
 	os.WriteFile(filepath.Join(state, "anfsd.pid"), []byte(strconv.Itoa(stand.Process.Pid)+"\n"), 0o600)
-	c, out, e := inbox("answer", m.Last8(), "approve", "--actor", "claude:5a52abcd", "--as", "abcde23456/coordinator", "--through", "install", "--json")
+	c, out, e := inbox("answer", m.Last8(), "approve", "--actor", "claude:5a52abcd", "--through", "install", "--json")
 	if c != 0 || !strings.Contains(out, `"status":"sent"`) {
 		t.Fatalf("%d %s %s", c, out, e)
 	}
 	ans, err := land.ReadAnswer(store.AnswerFile(m.ID))
-	if err != nil || ans.Verb != "approve" || ans.Actor != "claude:5a52abcd" || ans.ActorSpace != "abcde23456" || ans.ActorRole != "coordinator" ||
+	if err != nil || ans.Verb != "approve" || ans.Actor != "claude:5a52abcd" ||
 		ans.Via != "cli" || ans.Through != "install" || ans.Terminal {
 		t.Errorf("%+v %v", ans, err)
 	}

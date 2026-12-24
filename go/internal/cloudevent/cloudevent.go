@@ -8,8 +8,7 @@
 // with its newline: specversion "1.0", id a UUIDv7 whose milliseconds are time's, source
 // /<layer>/spaces/<space id>[/...] or /<layer>/host[/...], type io.<namespace>.<segment>(.<segment>)+,
 // optional subject, time (UTC, exactly milliseconds, Z), datacontenttype application/json, the
-// extensions actor (always), actorclaimed, actorspace (only with actorrole), actorrole, actorrun,
-// spacepath, host (the host it was written on, a lower-case DNS label: spec 0.50.0), traceparent,
+// extensions actor (always), actorclaimed, actorspace, actorrun, spacepath, host (the host it was written on, a lower-case DNS label: spec 0.50.0), traceparent,
 // tracestate (only with traceparent), anfsv 1, and data, a JSON object
 // (flat strings for io.anfs.*). No attribute is null; attribute strings hold no control
 // characters; member names are unique; integers in data stay within 2^53 - 1. Readers ignore
@@ -47,14 +46,14 @@ const Version = 1
 var Namespaces = []string{"anfs", "cnfs", "lgat", "rws", "roteoh"}
 
 var (
-	idRE          = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	sourceRE      = regexp.MustCompile(`^/[a-z][a-z0-9-]*/(machine|host|spaces/([a-z0-9]{10}))(/[A-Za-z0-9._~-]+)*$`)
-	typeRE        = regexp.MustCompile(`^io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
-	timeRE        = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$`)
-	actorRE       = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[^\x00-\x20\x{7f}-\x{9f}]+)?$`)
-	claimedRE     = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[^\x00-\x20\x{7f}-\x{9f}]+)?( as ([a-z0-9]{10})?/[a-z0-9][a-z0-9._-]*)?$`)
+	idRE     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	sourceRE = regexp.MustCompile(`^/[a-z][a-z0-9-]*/(machine|host|spaces/([a-z0-9]{10}))(/[A-Za-z0-9._~-]+)*$`)
+	typeRE   = regexp.MustCompile(`^io\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
+	timeRE   = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$`)
+	actorRE  = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[^\x00-\x20\x{7f}-\x{9f}]+)?$`)
+	// <actor>[ as <space id>]; before spec 0.52.0 also <actor> as [<space id>]/<role>
+	claimedRE     = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[^\x00-\x20\x{7f}-\x{9f}]+)?( as ([a-z0-9]{10}|([a-z0-9]{10})?/[a-z0-9][a-z0-9._-]*))?$`)
 	spaceRE       = regexp.MustCompile(`^[a-z0-9]{10}$`)
-	roleRE        = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 	keyRE         = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	extRE         = regexp.MustCompile(`^[a-z0-9]{1,20}$`)
 	traceparentRE = regexp.MustCompile(`^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$`)
@@ -122,8 +121,7 @@ type Event struct {
 	Subject    string
 	Time       string
 	Actor      string
-	ActorSpace string
-	ActorRole  string
+	ActorSpace string // the space the actor acted for (spec 0.52.0: no role, actorrole retired)
 	SpacePath  string
 	// Host is the host the event was written on (spec 0.50.0); "" for an event written before it,
 	// which a reader takes as its own host's
@@ -206,10 +204,21 @@ func SubjectParts(subject string) (scope, typ string, ok bool) {
 }
 
 // known attributes and the profile's extensions; anything else is an extension a reader ignores
+// (actorrole among them since spec 0.52.0: retired, never written)
 var known = map[string]bool{"specversion": true, "id": true, "source": true, "type": true, "subject": true,
 	"time": true, "datacontenttype": true, "dataschema": true, "data": true, "actor": true, "actorclaimed": true,
-	"actorspace": true, "actorrole": true, "actorrun": true, "spacepath": true, "host": true, "traceparent": true,
+	"actorspace": true, "actorrun": true, "spacepath": true, "host": true, "traceparent": true,
 	"tracestate": true, "severity": true, "anfsv": true, "commitment": true}
+
+// oldRole is the actorrole a line written before spec 0.52.0 carries (retired: read only to
+// compare an actorclaimed of the older form), "" when none
+func oldRole(raw map[string]json.RawMessage) string {
+	var s string
+	if v, ok := raw["actorrole"]; ok && json.Unmarshal(v, &s) == nil {
+		return s
+	}
+	return ""
+}
 
 // Parse validates one event as one line (without or with its newline) against the profile: the
 // schema's rules and the line rules. The error is an *Error.
@@ -333,20 +342,11 @@ func Parse(line []byte) (Event, error) {
 	if !actorRE.MatchString(e.Actor) || len(e.Actor) > 128 {
 		return e, fail("actor.form", "actor %q is not <kind>[:<name>] of at most 128 bytes", e.Actor)
 	}
-	if e.ActorRole, _, err = str("actorrole", "actorrole.form"); err != nil {
-		return e, err
-	}
-	if _, has := raw["actorrole"]; has && !roleRE.MatchString(e.ActorRole) {
-		return e, fail("actorrole.form", "actorrole %q", e.ActorRole)
-	}
 	if s, has, err := str("actorspace", "actorspace.form"); err != nil {
 		return e, err
 	} else if has {
 		if !spaceRE.MatchString(s) {
 			return e, fail("actorspace.form", "actorspace %q is not a space id", s)
-		}
-		if _, ok := raw["actorrole"]; !ok {
-			return e, fail("actorspace.role", "actorspace without actorrole")
 		}
 		e.ActorSpace = s
 	}
@@ -361,11 +361,13 @@ func Parse(line []byte) (Event, error) {
 		return e, err
 	} else if has {
 		if !claimedRE.MatchString(s) || len(s) > 256 {
-			return e, fail("actorclaimed.form", "actorclaimed %q is not <actor>[ as [<space id>]/<role>] of at most 256 bytes", s)
+			return e, fail("actorclaimed.form", "actorclaimed %q is not <actor>[ as <space id>] of at most 256 bytes", s)
 		}
 		stamp := e.Actor
-		if _, ok := raw["actorrole"]; ok {
-			stamp += " as " + e.ActorSpace + "/" + e.ActorRole
+		if role := oldRole(raw); role != "" {
+			stamp += " as " + e.ActorSpace + "/" + role
+		} else if e.ActorSpace != "" {
+			stamp += " as " + e.ActorSpace
 		}
 		if s == stamp {
 			return e, fail("actorclaimed.same", "actorclaimed is the attested identity")

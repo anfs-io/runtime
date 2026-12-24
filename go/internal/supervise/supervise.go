@@ -444,7 +444,7 @@ func (s *Supervisor) Submit(r *Record, eventLine []byte, prompt, detail string) 
 		s.queue = append(s.queue, r)
 	}
 	s.mu.Unlock()
-	data := map[string]string{"rule": r.Rule, "role": r.Role, "harness": r.Harness, "event": r.Event}
+	data := map[string]string{"rule": r.Rule, "harness": r.Harness, "event": r.Event}
 	if r.Job != "" {
 		data["job"] = r.Job
 	}
@@ -653,7 +653,6 @@ func (s *Supervisor) execute(r *Record) {
 	env = append(env, cmd.Env...)
 	env = append(env,
 		"ANFS_ACTOR="+r.Harness+":"+r.Last8(),
-		"ANFS_AS="+r.Address,
 		"ANFS_RUN="+r.ID,
 		"ANFS_EVENT="+filepath.Join(dir, "event.json"),
 		"ANFS_EVENT_SPOOL="+spoolDir,
@@ -1177,7 +1176,7 @@ func (s *Supervisor) watchAdopted() {
 func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec harness.Spec) string {
 	var b strings.Builder
 	b.WriteString("\n\n---\n\n")
-	fmt.Fprintf(&b, "You are %s, the space's coordinator doing headless work started by anfsd's dispatch (rule %s in space %s, run %s), with nobody watching.\n\n", r.Address, r.Rule, r.Space, r.ID)
+	fmt.Fprintf(&b, "You are the coordinator of space %s, doing headless work started by anfsd's dispatch (rule %s, run %s), with nobody watching.\n\n", r.Space, r.Rule, r.ID)
 	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT):\n\n%s\n\n", eventLine)
 	if r.Job != "" {
 		fmt.Fprintf(&b, "Your job is %s (agm work job %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))

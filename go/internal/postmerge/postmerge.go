@@ -696,7 +696,7 @@ func (p *Runner) cmd(argv ...string) (string, error) {
 	for _, kv := range p.env() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_AS", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_WORK", "ANFS_WORK_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)

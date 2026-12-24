@@ -49,9 +49,10 @@ other value is invalid: "wake: names the coordinator, a space's one standing pos
 retired)"); a space with no coordinator makes its `wake:` rules invalid. A rule's run is the
 coordinator's headless work: its `harness`, `model`, `budget_usd`, `tools` and
 `disallowed_tools` are the rule's over `agm.coordinator`'s; `concurrency` and `queue` are
-`agm.coordinator`'s, one pool per space. The run acts as the coordinator: `run.json`'s `role` is
-`coordinator`, its `address` and `ANFS_AS` `<space path>/coordinator`, its events stamped
-`actorrole: coordinator`. A rule's `on.type` is
+`agm.coordinator`'s, one pool per space. The run is the coordinator's: its actor is its session
+(`ANFS_ACTOR`, `<harness>:<last 8 of the run id>`) and its events are stamped with the space
+(`actorspace`); there is no role (`run.json` has no `role` or `address`, a run no `ANFS_AS`:
+anfs-5biq8). A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,
@@ -62,8 +63,8 @@ paths, `ANFS_*`, and claude's own credential for claude; never `SSH_AUTH_SOCK`, 
 anything else anfsd's environment holds; git asks nobody and uses no credential helper. **Its own
 events** go into its spool, `runs/<run id>/events/` (`$ANFS_EVENT_SPOOL`, the one directory of
 the run's it may write; the kernel's `anfs_event_log` writes there), and anfsd moves each line into the log
-with the run's identity stamped (`actor`, `actorspace`, `actorrole`, `actorrun`; a differing claim
-kept in `actorclaimed`), refusing `run.*`, a line whose directory is not its scope, and anything
+with the run's identity stamped (`actor`, `actorspace`, `actorrun`; a differing claim, or a line's
+`actorrole`, retired, kept in `actorclaimed`), refusing `run.*`, a line whose directory is not its scope, and anything
 past `ANFSD_RUN_EVENTS_MAX` (1000).
 **What a harness loads** is only what anfsd hands it: claude runs with `--setting-sources=` (no
 user, project or local settings file: no hooks, `env` or plugins from them), `--strict-mcp-config`
@@ -257,7 +258,7 @@ anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --even
 anfsd render HARNESS                      a run's output as text (agm run logs)
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
                    a spool file's scope and month too; exit 1 on an invalid line (anfs validate events)
-anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--as SPACEID/ROLE] [--via cli|ui]
+anfsd inbox answer <id> approve|refuse|dismiss [--actor A] [--via cli|ui]
                    [--reason T] [--through install|push] [--wait SECONDS] [-y] [--json]
                                           an answer through the inbox path (agm message); 77 when it
                                           needs a terminal and has none; --wait: what it led to
