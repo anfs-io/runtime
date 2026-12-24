@@ -62,7 +62,7 @@ func opens(tools []string, cmd string) bool {
 // run.* for it, and a run's own events come from the anfs tools its Bash rules allow.
 var DefaultTools = []string{"Read", "Grep", "Glob"}
 
-// FileTools are the tools whose paths anfsd gives (the job, access:): a tools: entry names them
+// FileTools are the tools whose paths anfsd gives (the job, anfsd.access): a tools: entry names them
 // bare; Read covers Grep and Glob, Edit covers NotebookEdit (Claude Code's permission rules).
 var FileTools = map[string]bool{"Read": true, "Grep": true, "Glob": true, "Edit": true, "Write": true, "NotebookEdit": true}
 
@@ -83,8 +83,8 @@ type Spec struct {
 	Cwd       string        // the job, or the space's directory
 	RunDir    string        // where the run's files go
 	Timeout   time.Duration // the rule's
-	Write     []string      // absolute: the job, its TMPDIR, access: write paths
-	Read      []string      // absolute: the space's directory, access: read paths
+	Write     []string      // absolute: the job, its TMPDIR, anfsd.access write paths
+	Read      []string      // absolute: the space's directory, anfsd.access read paths
 	Args      []string      // the rule's args:
 	// Spool is the run's own events directory ($ANFS_EVENT_SPOOL, 02d): writable by its shell
 	// only (anfs_event_log), never by a harness's file tools

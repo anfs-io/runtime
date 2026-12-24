@@ -1,6 +1,6 @@
 // Package postmerge is the full suite after a merge (anfs-io/docs notes/dev-speed/post-merge.md):
 // when a source's main moves (source.updated: a merge anfsd landed, or a pull that brought
-// commits), anfsd runs the suite a space's post_merge: names for that source on main's new commit,
+// commits), anfsd runs the suite a space's anfsd.post_merge names for that source on main's new commit,
 // in the background: outside the land lock, at most one running and one queued per source (a
 // newer commit replaces the queued one), at normal priority.
 //
@@ -54,7 +54,7 @@ const (
 
 const actorAnfsd = "anfsd"
 
-// Conf is one source's post_merge: entry, from the first space (by id) that names it.
+// Conf is one source's anfsd.post_merge entry, from the first space (by id) that names it.
 type Conf struct {
 	Source  string   `json:"source"`
 	SpaceID string   `json:"space_id"`
@@ -176,7 +176,7 @@ func (p *Runner) Start(ctx context.Context) {
 // Wait until every run has ended (after ctx is done).
 func (p *Runner) Wait() { p.wg.Wait() }
 
-// Spaces takes each load's post_merge: per source the first space by id that names it; another
+// Spaces takes each load's anfsd.post_merge per source the first space by id that names it; another
 // that names it too is logged and left out.
 func (p *Runner) Spaces(spaces []*space.Space) {
 	sorted := append([]*space.Space(nil), spaces...)
@@ -187,12 +187,12 @@ func (p *Runner) Spaces(spaces []*space.Space) {
 			continue
 		}
 		if s.PostMergeErr != nil {
-			p.logf("space %s: post_merge: invalid, none: %v", s.Path, s.PostMergeErr)
+			p.logf("space %s: anfsd.post_merge invalid, none: %v", s.Path, s.PostMergeErr)
 			continue
 		}
 		for _, src := range s.PostMergeSources() {
 			if c, ok := conf[src]; ok {
-				p.logf("space %s: post_merge.%s left out: %s's is in force", s.Path, src, c.Space)
+				p.logf("space %s: anfsd.post_merge.%s left out: %s's is in force", s.Path, src, c.Space)
 				continue
 			}
 			conf[src] = Conf{Source: src, SpaceID: s.ID, Space: s.Path, Argv: append([]string(nil), s.PostMerge[src]...)}
@@ -203,7 +203,7 @@ func (p *Runner) Spaces(spaces []*space.Space) {
 	p.mu.Unlock()
 }
 
-// Configured is the source's post_merge:, if a space names it.
+// Configured is the source's anfsd.post_merge, if a space names it.
 func (p *Runner) Configured(source string) (Conf, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -2,7 +2,7 @@
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
 // anfs notify and the method table), a fake agm (testdata/fake-agm: agm work
 // path, new and env, a rule's job:), a fake wsm that prints a fixed
-// `wsm ls --json`, and a fake
+// `wsm ls --json` (WsmRow: a space's row as wsm makes it, its blocks as sections), and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
 // fake ppm (testdata/fake-ppm: install recorded, failing when told; git diff from the range and
 // ctl/ppm-installed), a fake pcm (testdata/fake-pcm: git diff from the range and
@@ -15,13 +15,17 @@
 package testfake
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Fakes is one test's set.
@@ -77,6 +81,43 @@ func (f *Fakes) Wsm(json string) {
 	// wsm policy ls: wsm-policy.json (WsmPolicies), else none
 	pol := filepath.Join(f.Ctl, "wsm-policy.json")
 	os.WriteFile(filepath.Join(f.Bin, "wsm"), []byte("#!/bin/sh\nif [ \"$1\" = policy ]; then cat \""+pol+"\" 2>/dev/null || echo '[]'; exit 0; fi\ncat \""+filepath.Join(f.Ctl, "wsm.json")+"\"\n"), 0o755)
+}
+
+// WsmRow is the wsm ls --json row wsm makes of the space in dir (anfs-98gdy): space, status ok,
+// dir, its space.yml's id and every block but wsm's own as sections, read now: after the file
+// changes, Wsm it again. A file that cannot be read or parsed fails the test.
+func WsmRow(t testing.TB, space, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "space.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := map[string]any{}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	for {
+		var d map[string]any
+		if err := dec.Decode(&d); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("%s/space.yml: %v", dir, err)
+		}
+		for k, v := range d {
+			top[k] = v
+		}
+	}
+	sections := map[string]any{}
+	for k, v := range top {
+		switch k {
+		case "id", "repositories", "sections", "wsm":
+		default:
+			sections[k] = v
+		}
+	}
+	row, err := json.Marshal(map[string]any{"space": space, "status": "ok", "dir": dir, "id": top["id"], "sections": sections})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(row)
 }
 
 // WsmPolicies is what the fake wsm's policy ls --json prints (none by default: each space's own).

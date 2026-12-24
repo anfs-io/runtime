@@ -26,42 +26,56 @@ import (
 const spaceYML = `id: abcde23456
 ---
 # 06b: a space with an interactive coordinator; its runs still load no settings file (match's
-# command keeps --setting-sources=), and anfsd does not read the key
-coordinator: {harness: claude, wake: [report.created, approval.requested], arm: hooks}
-access:
-  - {path: ~/notes, mode: write}
-agents:
-  maintainer: {harness: claude, budget_usd: 2}
-dispatch:
-  - name: fix-core-report
-    on: {type: report.created, data: {to: file, package: "core/*"}}
-    as: maintainer
-    job: {name: "fix-{{subject}}", repos: [core]}
-    prompt_file: prompts/report-created.md
-    timeout: 2h
-    land: [merge, install]
-    verify: [agm, work, run, "{{job}}", core, --, packages/anfs/tests/all]
-  - name: off
-    enabled: false
-    on: {type: report.created}
-    as: maintainer
-    job: none
-    tools: [Read, "Bash(anfs bug show:*)"]
-    prompt: "look at {{subject}}"
-  - name: loop
-    on: {type: "run.*"}
-    as: maintainer
-    prompt: x
+# command keeps --setting-sources=); its wake, window and arm are agm's, accepted and ignored
+agm:
+  agents:
+    coordinator: {harness: claude, wake: [report.created, approval.requested], window: 5s, arm: hooks}
+    maintainer: {harness: claude, budget_usd: 2}
+  hooks: {start: {read: [CONTEXT.md]}}
+anfsd:
+  access:
+    - {path: ~/notes, mode: write}
+  rules:
+    - name: fix-core-report
+      on: {type: report.created, data: {to: file, package: "core/*"}}
+      wake: maintainer
+      job: {name: "fix-{{subject}}", repos: [core]}
+      prompt_file: prompts/report-created.md
+      timeout: 2h
+      land: [merge, install]
+      verify: [agm, work, run, "{{job}}", core, --, packages/anfs/tests/all]
+    - name: off
+      enabled: false
+      on: {type: report.created}
+      wake: maintainer
+      job: none
+      tools: [Read, "Bash(anfs bug show:*)"]
+      prompt: "look at {{subject}}"
+    - name: loop
+      on: {type: "run.*"}
+      wake: maintainer
+      prompt: x
 `
 
-// a space installed in the temp HOME, and the fake wsm listing it
+// spaceWith: spaceYML with a key more in its anfsd: block (dispatcher: none)
+func spaceWith(key string) string {
+	return strings.Replace(spaceYML, "anfsd:\n", "anfsd:\n  "+key+"\n", 1)
+}
+
+// a space installed in the temp HOME, and the fake wsm listing it (its blocks as sections)
 func installSpace(t *testing.T, f *testfake.Fakes, home string) string {
 	dir := filepath.Join(home, "spaces", "anfs-dev")
 	os.MkdirAll(filepath.Join(dir, "prompts"), 0o755)
-	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(spaceYML), 0o644)
 	os.WriteFile(filepath.Join(dir, "prompts/report-created.md"), []byte("Fix {{subject}}: {{data.title}}.\n"), 0o644)
-	f.Wsm(`[{"space":"anfs-dev","status":"ok","dir":"` + dir + `","id":"abcde23456"},{"space":"other","status":"ok","dir":null,"id":null}]`)
+	writeSpace(t, f, dir, spaceYML)
 	return dir
+}
+
+// writeSpace writes the space's space.yml and has the fake wsm list it as wsm would
+func writeSpace(t *testing.T, f *testfake.Fakes, dir, yml string) {
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(yml), 0o644)
+	f.Wsm(`[` + testfake.WsmRow(t, filepath.Base(dir), dir) + `,{"space":"other","status":"ok","dir":null,"id":null}]`)
 }
 
 func TestRulesCommand(t *testing.T) {
@@ -87,7 +101,7 @@ func TestRulesCommand(t *testing.T) {
 		rows[0].Harness != "claude" || rows[0].SpaceID != "abcde23456" || !strings.Contains(rows[2].Reason, "a run would start runs") || rows[1].Enabled {
 		t.Errorf("%+v", rows)
 	}
-	// 04: land:, verify: as written, the file's approvals: (all person: it has none)
+	// 04: land:, verify: as written, the file's anfsd.approvals (all person: it has none)
 	if strings.Join(rows[0].Land, ",") != "merge,install" || strings.Join(rows[0].Verify, " ") != "agm work run {{job}} core -- packages/anfs/tests/all" ||
 		rows[0].Approvals != "merge=person,install=person,push=person" || rows[0].ApprovalsError != "" || len(rows[1].Land) != 0 {
 		t.Errorf("%+v", rows[0])
@@ -282,7 +296,7 @@ func TestRunDispatches(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
-	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated", "completed"} {
+	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (anfsd.dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated", "completed"} {
 		if !strings.Contains(stderr.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, stderr.String())
 		}
@@ -312,7 +326,7 @@ func cpuOf(t *testing.T, pid int) time.Duration {
 // redispatch (02d): a request left while anfsd was down is a run at its start (stale skipped);
 // a rate-held run then waits on a timer with anfsd idle (under 0.2 s of CPU in 10 s); a request
 // and SIGHUP is a run though the rate is spent; the requests are removed. 04: the space's
-// approvals: differs from the policy in force (first sight: all person), so a policy approval is
+// anfsd.approvals differs from the policy in force (first sight: all person), so a policy approval is
 // requested at start; an answer from a terminal and SIGUSR1 put it in force. A redispatch of the
 // rate-held event releases it.
 func TestRedispatchAndHeldIdle(t *testing.T) {
@@ -323,15 +337,15 @@ func TestRedispatchAndHeldIdle(t *testing.T) {
 	h := home(t, srv, "pw")
 	f, e := env(t, h)
 	dir := filepath.Join(h, "spaces", "anfs-dev")
-	os.MkdirAll(dir, 0o755)
-	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(`id: abcde23456
-approvals: {merge: auto}
-agents:
-  maintainer: {harness: claude}
-dispatch:
-  - {name: once-an-hour, on: {type: report.created}, as: maintainer, job: none, prompt: "look at {{subject}}", rate: 1/h}
-`), 0o644)
-	f.Wsm(`[{"space":"anfs-dev","status":"ok","dir":"` + dir + `","id":"abcde23456"}]`)
+	writeSpace(t, f, dir, `id: abcde23456
+agm:
+  agents:
+    maintainer: {harness: claude}
+anfsd:
+  approvals: {merge: auto}
+  rules:
+    - {name: once-an-hour, on: {type: report.created}, wake: maintainer, job: none, prompt: "look at {{subject}}", rate: 1/h}
+`)
 	events := filepath.Join(h, ".local/state/anfs/events")
 	os.MkdirAll(filepath.Join(events, "abcde23456"), 0o755)
 	reqs := filepath.Join(h, ".local/state/anfsd/redispatch")
@@ -448,20 +462,19 @@ dispatch:
 	}
 }
 
-// dispatcher: none (02d): rules says off, match says off and why
+// anfsd.dispatcher: none (02d): rules says off, match says off and why
 func TestRulesAndMatchOff(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
 	dir := installSpace(t, f, f.Home)
-	b, _ := os.ReadFile(filepath.Join(dir, "space.yml"))
-	os.WriteFile(filepath.Join(dir, "space.yml"), append([]byte("dispatcher: none\n"), b...), 0o644)
+	writeSpace(t, f, dir, spaceWith("dispatcher: none"))
 	var out, errb bytes.Buffer
 	if c := run([]string{"rules", "--json"}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
 	var rows []ruleRow
 	json.Unmarshal(out.Bytes(), &rows)
-	if len(rows) != 3 || rows[0].Status != "off" || rows[0].Reason != "dispatcher: none" || rows[2].Status != "invalid" ||
+	if len(rows) != 3 || rows[0].Status != "off" || rows[0].Reason != "anfsd.dispatcher: none" || rows[2].Status != "invalid" ||
 		rows[0].Overflow != "delay" || rows[0].Hold != 20 {
 		t.Errorf("%+v", rows)
 	}
@@ -469,7 +482,7 @@ func TestRulesAndMatchOff(t *testing.T) {
 	if c := run([]string{"match", "--type", "report.created", "--space", "anfs-dev", "--data", "to=file", "--data", "package=core/pcm"}, &out, &errb); c != 0 {
 		t.Fatal(errb.String())
 	}
-	if !strings.Contains(out.String(), "anfs-dev/fix-core-report (off): off: dispatcher: none: anfsd does not dispatch this space") {
+	if !strings.Contains(out.String(), "anfs-dev/fix-core-report (off): off: anfsd.dispatcher: none: anfsd does not dispatch this space") {
 		t.Errorf("%s", out.String())
 	}
 }

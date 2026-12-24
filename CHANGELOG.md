@@ -12,6 +12,18 @@ tagged together with one version, runtime too when it did not change.
   run's prompt footer, the outcome lines (`agm message show <id>; agm message answer <id>
   approve`) and a notification's message (`agm message ls --to person`). Text only: the records,
   the paths and the `anfsd inbox` command are unchanged.
+- **space.yml by package** (anfs-98gdy): anfsd reads its own block, `anfsd:` (`approvals`,
+  `access`, `rules`, `post_merge`, `dispatcher`), and agm's roles, `agm.agents`; nothing else.
+  The installed spaces come from `wsm ls --json`'s rows (`sections.anfsd`, `sections.agm`; the
+  file is not read, anfs-860hm Q5); `anfsd rules <space.yml>` still reads the files named. The
+  old shape is refused, never read: a top-level `agents`, `approvals`, `access`, `rules`,
+  `post_merge`, `dispatcher`, `dispatch` or `notify` is a space error naming where it goes and
+  `next: wsm migrate <space>`; `dispatch:` and `notify:` in `anfsd:` likewise, and any other key
+  there. No `dispatch:`/`as:` reading is left. In `agm.agents.coordinator`, `wake`, `window` and
+  `arm` are agm's (ignored) and `harness: none` is no role. `wsm policy ls --json`'s field is
+  `anfsd.approvals.<step>`. A merge's space.yml change names a block's keys
+  (`anfsd.approvals`). Messages name the new keys (`anfsd.dispatcher: none`,
+  `not a role of agm.agents`, `anfsd.post_merge...`).
 - **anfsd calls no `anfs bug`** (anfs-tu6kr): the command is gone from the kernel, and its calls
   with it. A post-merge failure is `tests.failed` only (no report filed or noted, no
   `reports.json`; its data loses `report` and `noted`); landing closes no report (an approval

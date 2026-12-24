@@ -118,7 +118,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) configure(yml string) {
 	e := space.Env{Home: r.f.Home, LookPath: r.f.LookPath}
-	r.p.Spaces([]*space.Space{space.Parse([]byte("id: "+sid+"\n"+yml+"\n"), "anfs", r.root, e)})
+	r.p.Spaces([]*space.Space{space.Parse([]byte("id: "+sid+"\nanfsd: {"+yml+"}\n"), "anfs", r.root, e)})
 }
 
 func (r *rig) start() {
@@ -385,12 +385,12 @@ func TestNothingToRun(t *testing.T) {
 	if !strings.Contains(r.logs.String(), "post-merge anfs/kernel: "+short(side)+" is not on main") || !strings.Contains(r.logs.String(), `"abc" is no commit`) {
 		t.Errorf("log:\n%s", r.logs)
 	}
-	// an invalid post_merge: is none
+	// an invalid anfsd.post_merge is none
 	r.configure("post_merge: {anfs/kernel: [/bin/sh]}")
 	if _, ok := r.p.Configured("anfs/kernel"); ok {
 		t.Error("configured")
 	}
-	if !strings.Contains(r.logs.String(), "space anfs: post_merge: invalid, none: post_merge.anfs/kernel: /bin/sh: a path inside the checkout") {
+	if !strings.Contains(r.logs.String(), "space anfs: anfsd.post_merge invalid, none: anfsd.post_merge.anfs/kernel: /bin/sh: a path inside the checkout") {
 		t.Errorf("log:\n%s", r.logs)
 	}
 }
@@ -400,13 +400,13 @@ func TestSpaces(t *testing.T) {
 	r := newRig(t)
 	e := space.Env{Home: r.f.Home, LookPath: r.f.LookPath}
 	r.p.Spaces([]*space.Space{
-		space.Parse([]byte("id: zzzzz23456\npost_merge: {anfs/kernel: [b/all]}\n"), "later", r.root, e),
-		space.Parse([]byte("id: aaaaa23456\npost_merge: {anfs/kernel: [a/all]}\n"), "first", r.root, e),
+		space.Parse([]byte("id: zzzzz23456\nanfsd: {post_merge: {anfs/kernel: [b/all]}}\n"), "later", r.root, e),
+		space.Parse([]byte("id: aaaaa23456\nanfsd: {post_merge: {anfs/kernel: [a/all]}}\n"), "first", r.root, e),
 	})
 	if c, _ := r.p.Configured("anfs/kernel"); c.Space != "first" || c.Argv[0] != "a/all" {
 		t.Errorf("%+v", c)
 	}
-	if !strings.Contains(r.logs.String(), "space later: post_merge.anfs/kernel left out: first's is in force") {
+	if !strings.Contains(r.logs.String(), "space later: anfsd.post_merge.anfs/kernel left out: first's is in force") {
 		t.Errorf("log:\n%s", r.logs)
 	}
 }
@@ -433,7 +433,7 @@ func TestInterrupted(t *testing.T) {
 	}
 	os.Remove(filepath.Join(r.ctl, "hold"))
 	p2 := &Runner{Dir: r.p.Dir, Sources: r.p.Sources, Events: r.p.Events, Env: r.p.Env, Scratch: r.scratch, Logf: r.logs.logf}
-	p2.Spaces([]*space.Space{space.Parse([]byte("id: "+sid+"\npost_merge: {anfs/kernel: [packages/anfs/tests/all]}\n"), "anfs", r.root,
+	p2.Spaces([]*space.Space{space.Parse([]byte("id: "+sid+"\nanfsd: {post_merge: {anfs/kernel: [packages/anfs/tests/all]}}\n"), "anfs", r.root,
 		space.Env{Home: r.f.Home, LookPath: r.f.LookPath})})
 	r.p = p2
 	r.start()

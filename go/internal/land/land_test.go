@@ -74,7 +74,7 @@ func (r *rig) origin(name string, installed ...string) string {
 	gitIn(r.t, o, "init", "-q", "-b", "main")
 	for _, p := range []string{"packages/pcm/bin", "packages/anfs/lib", "packages/other/x", "spaces/space.yml", "README.md"} {
 		os.MkdirAll(filepath.Join(o, filepath.Dir(p)), 0o755)
-		os.WriteFile(filepath.Join(o, p), []byte("dispatch: []\nagents: {}\n"), 0o644)
+		os.WriteFile(filepath.Join(o, p), []byte("id: abcde23456\nagm: {agents: {}}\nanfsd: {rules: []}\n"), 0o644)
 	}
 	gitIn(r.t, o, "add", "-A")
 	gitIn(r.t, o, "commit", "-q", "-m", "first")
@@ -439,12 +439,12 @@ func TestSpaceYMLForcesPerson(t *testing.T) {
 	r := newRig(t)
 	r.origin("kernel")
 	r.policy("merge=auto,install=auto,push=person")
-	r.script("printf 'dispatch: [x]\\nagents: {}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
+	r.script("printf 'id: abcde23456\\nagm: {agents: {}}\\nanfsd: {rules: [x], approvals: {merge: auto}}\\n' > kernel/spaces/space.yml\n" + change("kernel"))
 	r.start()
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
 	m := r.approval(rc.ID, "merge")
-	if m.Policy != "person (forced: space.yml changed)" || strings.Join(m.SpaceYML, "|") != "kernel: spaces/space.yml (dispatch)" {
+	if m.Policy != "person (forced: space.yml changed)" || strings.Join(m.SpaceYML, "|") != "kernel: spaces/space.yml (anfsd.approvals, anfsd.rules)" {
 		t.Errorf("%q %q", m.Policy, m.SpaceYML)
 	}
 }
@@ -761,7 +761,7 @@ func TestPolicy(t *testing.T) {
 	r.start()
 	sp := func(approvals string) *space.Space {
 		file := filepath.Join(r.root, "space.yml")
-		os.WriteFile(file, []byte("id: "+sid+"\n"+approvals+"\n"), 0o644)
+		os.WriteFile(file, []byte("id: "+sid+"\nanfsd: {"+approvals+"}\n"), 0o644)
 		return space.Load(file, "anfs", r.root, space.Env{Home: r.root})
 	}
 	pending := func() []*Approval {
@@ -852,7 +852,7 @@ func TestPolicyTightening(t *testing.T) {
 	r.start()
 	sp := func(approvals string) *space.Space {
 		file := filepath.Join(r.root, "space.yml")
-		os.WriteFile(file, []byte("id: "+sid+"\n"+approvals+"\n"), 0o644)
+		os.WriteFile(file, []byte("id: "+sid+"\nanfsd: {"+approvals+"}\n"), 0o644)
 		return space.Load(file, "anfs", r.root, space.Env{Home: r.root})
 	}
 	pending := func() []*Approval {
@@ -880,8 +880,8 @@ func TestPolicyTightening(t *testing.T) {
 	// inherited: the space says merge: auto, its parent now merge: person (the stricter stands)
 	in := sp("approvals: {merge: auto}")
 	space.ApplyPolicies([]*space.Space{in}, []space.PolicyRow{
-		{Space: "anfs", ID: sid, Field: "approvals.merge", Value: "person", From: "root", Declared: "auto"},
-		{Space: "anfs", ID: sid, Field: "approvals.install", Value: "person", From: "root"},
+		{Space: "anfs", ID: sid, Field: "anfsd.approvals.merge", Value: "person", From: "root", Declared: "auto"},
+		{Space: "anfs", ID: sid, Field: "anfsd.approvals.install", Value: "person", From: "root"},
 	}, nil)
 	r.l.Spaces([]*space.Space{in})
 	if ps := pending(); len(ps) != 0 || r.l.Accepted(sid).String() != "merge=person,install=person,push=person" {
@@ -1006,5 +1006,23 @@ func TestDismiss(t *testing.T) {
 	has(t, ev, "inbox.dismissed actor=shell:person reason=old news rule=fix-core-report trigger=01a169de-e9bb-7000-8000-000000000001 via=cli")
 	if strings.Count(strings.Join(ev, "\n"), "inbox.dismissed") != 1 {
 		t.Errorf("%v", ev)
+	}
+}
+
+// changedKeys (anfs-98gdy): a change inside a block is named by the block's key (anfsd.approvals),
+// a block added or removed by itself, any other key by itself; every document of the file
+func TestChangedKeys(t *testing.T) {
+	before := "id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\n"
+	for after, want := range map[string]string{
+		before: "",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: auto}\n  rules: []\n":                       "anfsd.approvals",
+		"id: abcde23456\n---\nrepositories: [a, b]\nagm:\n  agents: {m: {model: other}}\n  mcp: []\nanfsd:\n  rules: []\n  dispatcher: none\n":                               "agm.agents, anfsd.approvals, anfsd.dispatcher, repositories",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\n":                                                                        "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd: none\n":                                                           "anfsd",
+		"id: abcde23456\n---\nrepositories: [a]\nagm:\n  agents: {m: {harness: claude}}\n  mcp: []\nanfsd:\n  approvals: {merge: person}\n  rules: []\npsm: {skills: [x]}\n": "psm",
+	} {
+		if got := strings.Join(changedKeys(before, after), ", "); got != want {
+			t.Errorf("%q: %q, want %q", after, got, want)
+		}
 	}
 }

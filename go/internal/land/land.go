@@ -3,7 +3,7 @@
 // the run auth-required), answered (approval.given, approval.refused) and performed by anfsd
 // (approval.done, approval.failed), or expires (approval.expired) when what was asked no longer
 // holds. Steps: merge, install and push (a rule's land:, in that order, each requested when the
-// one before is done) and policy (a change to a space's approvals:).
+// one before is done) and policy (a change to a space's anfsd.approvals).
 //
 // Records: ~/.local/state/anfsd/approvals/<id>/ (approval.json, commits.txt, diffstat.txt,
 // verify.log, step.log, answer.json). The policy in force: ~/.local/state/anfsd/policy/<space

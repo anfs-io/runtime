@@ -1,21 +1,21 @@
 package space
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"go.yaml.in/yaml/v3"
 )
 
-// Notifications (anfs-hgiui decisions 8 and 12): a rules: entry with notify: and no wake: is an
+// Notifications (anfs-hgiui decisions 8 and 12): an anfsd.rules entry with notify: and no wake: is an
 // event the person is told of, through anfs notify on the host that delivers (anfsd's notify
 // sink; the hub, for its leaves' events too). None is on by default: a space turns on what it
 // wants.
 //
-//	rules:
-//	  - {on: approval.requested, notify: person}
-//	  - {name: kernel-failures, on: {type: tests.failed, subject: "anfs/kernel"}, notify: person}
+//	anfsd:
+//	  rules:
+//	    - {on: approval.requested, notify: person}
+//	    - {name: kernel-failures, on: {type: tests.failed, subject: "anfs/kernel"}, notify: person}
 //
 // on: is a wake: rule's (a glob on the short type, subject:, data:, space:), and may name anfsd's
 // own run.* (run.failed is worth telling). notify: is person, the only one for now; name: is
@@ -67,7 +67,7 @@ func (s *Space) parseNotifyRule(n *yaml.Node, i int) {
 		if raw.Notify != Person {
 			return fmt.Errorf("notify: %q is person (the only one for now)", raw.Notify)
 		}
-		on, err := parseOn(&raw.On, "rules", false)
+		on, err := parseOn(&raw.On, false)
 		if err != nil {
 			return err
 		}
@@ -89,6 +89,3 @@ func (s *Space) parseNotifyRule(n *yaml.Node, i int) {
 		s.Warnings = append(s.Warnings, fmt.Sprintf("%s: %v (it notifies no one)", name, err))
 	}
 }
-
-// errOldNotify is the top-level notify: list before anfs-hgiui, not read
-var errOldNotify = errors.New("notify: is not read: a notification is a rule, rules: - {on: <event type>, notify: person}")

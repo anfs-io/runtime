@@ -85,7 +85,7 @@ type Approval struct {
 	Repos    []Repo   `json:"repos,omitempty"`
 	Packages []string `json:"packages,omitempty"` // install: <source>/<name>
 	ByHand   []string `json:"by_hand,omitempty"`  // what a merge changed that anfsd does not install
-	// SpaceYML: each space.yml the merge changes, with the top-level keys that change
+	// SpaceYML: each space.yml the merge changes, with the keys that change (a block's as anfsd.approvals)
 	SpaceYML []string `json:"space_yml,omitempty"`
 	Was      string   `json:"was,omitempty"` // policy: the one in force
 	Now      string   `json:"now,omitempty"` // policy: the file's

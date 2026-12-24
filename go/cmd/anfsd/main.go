@@ -1,13 +1,13 @@
 // anfsd is the anfs daemon: the shipper (the event log, $XDG_STATE_HOME/anfs/events, written by
 // the tools, to NATS JetStream's stream ANFS, each line as it is, exactly once per event id), the
-// dispatcher (the dispatch rules in the installed spaces' space.yml, on the durable consumer
+// dispatcher (the rules of the installed spaces' anfsd.rules, from wsm ls --json, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
 // agm message, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
-// notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
+// notify sink (anfsd-notify: anfs notify for the events a space's anfsd.rules turn on, notify: person;
 // on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
-// resident), the post-merge suite (a space's post_merge: run on a source's main each time it
+// resident), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
 // moves, in the background), the toolkit API's server (anfs rpc's wire, one process for every
 // connection: internal/rpc, anfs-rgori), and the packages' scheduled commands (meta.schedule: cxm
 // gather --due on anfsd's clock; internal/schedule). It is not a broker: NATS is (anfs/nats).
@@ -75,8 +75,8 @@ Usage:
                      SIGHUP reads the rules (and the API's methods) again, SIGUSR1 the inbox's answers
   anfsd ship --once  ship what is pending, then exit
   anfsd rules [--json] [space.yml...]
-                     every rule of the installed spaces (wsm ls --json), or of the
-                     files named: RULE STATUS SPACE ON AS HARNESS (ok, invalid,
+                     every rule of the installed spaces (anfsd.rules, from wsm ls
+                     --json), or of the files named: RULE STATUS SPACE ON AS HARNESS (ok, invalid,
                      disabled, unenforced, partial, off); the reason in --json
   anfsd match [--json] (--event FILE|- | --type T [--subject S] [--data K=V]...
               [--space SPACE]) [space.yml...]
@@ -125,7 +125,7 @@ port and the anfsd user's password from ~/.local/state/nats; keeps its cursors i
 podman's state in ~/.local/state/anfsd/podman.json, the notifier's in notify.json, the
 long-running agents' (agm up) in ~/.local/state/anfsd/agents/<space id>/<role>/, the approvals in
 ~/.local/state/anfsd/approvals/, the policies in force in ~/.local/state/anfsd/policy/ and
-the post-merge suite's runs (post_merge:) in ~/.local/state/anfsd/post-merge/<source>/.
+the post-merge suite's runs (anfsd.post_merge) in ~/.local/state/anfsd/post-merge/<source>/.
 Logs to stderr.
 `
 
@@ -288,9 +288,9 @@ func daemon(logf func(string, ...any)) int {
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm}
 	sup.Lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
-	// approvals:, and delivers through anfs notify
+	// anfsd.approvals, and delivers through anfs notify
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
-	// the full suite on a source's main after main moves (post_merge:, on source.updated)
+	// the full suite on a source's main after main moves (anfsd.post_merge, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	// a space's long-running agents (agm up; anfs-1msga): started, kept running and held to their
 	// budgets here, their spend counted in the daily ceiling

@@ -211,18 +211,26 @@ ids() {
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$fakes/fake-agm" "$bin/agm"
-  printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
+  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
+  cat > "$bin/wsm" <<WSM
+#!/bin/sh
+cat <<'JSON'
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"agents":{"maintainer":{"harness":"claude"}}},"anfsd":{"rules":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"maintainer","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
+JSON
+WSM
   chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
 id: abcde23456
-agents:
-  maintainer: {harness: claude}
-dispatch:
-  - name: fix-core-report
-    on: {type: report.created, data: {to: file, package: "anfs/*"}}
-    as: maintainer
-    job: {name: "fix-{{subject}}", repos: [core]}
-    prompt_file: prompts/report-created.md
+agm:
+  agents:
+    maintainer: {harness: claude}
+anfsd:
+  rules:
+    - name: fix-core-report
+      on: {type: report.created, data: {to: file, package: "anfs/*"}}
+      wake: maintainer
+      job: {name: "fix-{{subject}}", repos: [core]}
+      prompt_file: prompts/report-created.md
 YML
   echo 'Fix {{subject}}.' > "$sp/prompts/report-created.md"
   : > "$BATS_TEST_TMPDIR/ctl/commit"
@@ -290,18 +298,26 @@ stream_events() {
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$(command -v bash)" "$bin/bash"     # the kernel's lib needs bash 5; nothing else of the person's
-  printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
+  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
+  cat > "$bin/wsm" <<WSM
+#!/bin/sh
+cat <<'JSON'
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"agents":{"maintainer":{"harness":"claude","concurrency":3}}},"anfsd":{"rules":[{"name":"on-report","on":{"type":"report.created"},"wake":"maintainer","job":"none","prompt":"Look at {{subject}}."}]}}}]
+JSON
+WSM
   chmod +x "$bin/wsm"
   cat > "$sp/space.yml" <<YML
 id: abcde23456
-agents:
-  maintainer: {harness: claude, concurrency: 3}
-dispatch:
-  - name: on-report
-    on: {type: report.created}
-    as: maintainer
-    job: none
-    prompt: 'Look at {{subject}}.'
+agm:
+  agents:
+    maintainer: {harness: claude, concurrency: 3}
+anfsd:
+  rules:
+    - name: on-report
+      on: {type: report.created}
+      wake: maintainer
+      job: none
+      prompt: 'Look at {{subject}}.'
 YML
   local how=printf
   if [[ -n "${ANFS_CORE_LIB:-}" ]]; then
@@ -428,9 +444,15 @@ SH
   ln -s "$core/distro/bin/anfs" "$bin/anfs"
   ln -s "$core/packages/anfsd/home/.local/bin/anfs-bus" "$bin/anfs-bus"
   ln -s "$(command -v bash)" "$bin/bash"; ln -s "$(command -v yq)" "$bin/yq"
-  printf '#!/bin/sh\necho %s\n' "'[{\"space\":\"anfs-dev\",\"status\":\"ok\",\"dir\":\"$sp\",\"id\":\"abcde23456\"}]'" > "$bin/wsm"
+  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
+  cat > "$bin/wsm" <<WSM
+#!/bin/sh
+cat <<'JSON'
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"anfsd":{"rules":[{"on":"report.created","notify":"person"}]}}}]
+JSON
+WSM
   chmod +x "$bin/wsm"
-  printf 'id: abcde23456\nrules:\n  - {on: report.created, notify: person}\n' > "$sp/space.yml"
+  printf 'id: abcde23456\nanfsd:\n  rules:\n    - {on: report.created, notify: person}\n' > "$sp/space.yml"
   ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do

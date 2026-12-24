@@ -9,14 +9,14 @@ import (
 	"time"
 )
 
-// Policies (anfs-30w1u): approvals: is a policy (the kernel's lib/anfs/policies): a subspace
+// Policies (anfs-30w1u): anfsd.approvals is a policy (the kernel's lib/anfs/policies): a subspace
 // inherits each step from the spaces above it, up to the root space, and may tighten it (auto to
 // person), never loosen it. The spaces' layers are merged in one place, the kernel's
 // lib/anfs/layers.sh, which `wsm policy ls --json` runs: anfsd reads the steps in force from it and
 // keeps no cascade of its own.
 
 // PolicyRow is a row of `wsm policy ls --json`, as far as anfsd needs it: the policy's field (its
-// path in space.yml: approvals.merge), the value in force ("" when no space states it: anfsd's
+// path in space.yml, without its leading dot: anfsd.approvals.merge), the value in force ("" when no space states it: anfsd's
 // default, person), the space that states it, and the space's own (declared; one that differs from
 // the value is looser, not applied).
 type PolicyRow struct {
@@ -27,6 +27,10 @@ type PolicyRow struct {
 	From     string `json:"from"`
 	Declared string `json:"declared"`
 }
+
+// PolicyField is the start of an approvals step's field in wsm policy ls --json (the kernel's
+// lib/anfs/policies: .anfsd.approvals.<step>, the field without its leading dot)
+const PolicyField = "anfsd.approvals."
 
 // ReadPolicies runs `wsm policy ls --json` (wsm the program, "wsm" by default).
 func ReadPolicies(ctx context.Context, wsm string) ([]PolicyRow, error) {
@@ -55,13 +59,13 @@ func ReadPolicies(ctx context.Context, wsm string) ([]PolicyRow, error) {
 // ApplyPolicies sets each space's Approvals to the steps in force down the spaces (rows, from
 // ReadPolicies; err its failure). A step the rows name for the space is theirs: a value no space
 // states is person, a looser one the space declares is a warning (the stricter stands). A step
-// they do not name is not a policy there, and stays the space's own. A space whose own approvals:
+// they do not name is not a policy there, and stays the space's own. A space whose own anfsd.approvals
 // is invalid stays all person (ApprovalsErr). When wsm could not say (err), each space's own is
 // read, with a warning.
 func ApplyPolicies(spaces []*Space, rows []PolicyRow, err error) {
 	bySpace := map[string]map[string]PolicyRow{}
 	for _, r := range rows {
-		step, ok := strings.CutPrefix(r.Field, "approvals.")
+		step, ok := strings.CutPrefix(r.Field, PolicyField)
 		if !ok || !isStep(step) {
 			continue
 		}
@@ -75,7 +79,7 @@ func ApplyPolicies(spaces []*Space, rows []PolicyRow, err error) {
 			continue
 		}
 		if err != nil {
-			s.Warnings = append(s.Warnings, "approvals: the spaces above it not read ("+err.Error()+"): its own approvals: is read")
+			s.Warnings = append(s.Warnings, "anfsd.approvals: the spaces above it not read ("+err.Error()+"): its own is read")
 			continue
 		}
 		steps := bySpace[s.Path]
@@ -93,7 +97,7 @@ func ApplyPolicies(spaces []*Space, rows []PolicyRow, err error) {
 				a[st] = PolicyPerson
 			}
 			if r.Declared != "" && r.Declared != r.Value && r.From != s.Path {
-				s.Warnings = append(s.Warnings, fmt.Sprintf("approvals.%s: %s is looser than %s's %s: not applied, %s stands (a policy is tightened only; wsm policy ls)",
+				s.Warnings = append(s.Warnings, fmt.Sprintf("anfsd.approvals.%s: %s is looser than %s's %s: not applied, %s stands (a policy is tightened only; wsm policy ls)",
 					st, r.Declared, r.From, a[st], a[st]))
 			}
 		}

@@ -25,15 +25,18 @@ go/internal/bus              connect (backoff 1/2/5/10/30 s), ensure stream ANFS
                              headers) and a hub's staging streams ANFS_SRC_<device> (its sources,
                              filtered by space here), publish with Nats-Msg-Id; testdata: anfs/nats's layer users
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's access:, agents:, rules: (dispatch: read for a while; notify: person rules: notify.go), approvals: (top level only), post_merge: and a rule's land:,
+go/internal/space            space.yml's anfsd: block (access, rules: notify: person rules in notify.go,
+                             approvals, post_merge, dispatcher) and agm.agents, a rule's land: and
                              verify: (the one parser: validation, templates, matching, filter
-                             subjects); Discover: the installed spaces (wsm ls --json), their
-                             approvals: down the spaces (wsm policy ls --json: policies.go)
+                             subjects; the old top-level keys, dispatch: and notify: refused: wsm
+                             migrate); Discover: the installed spaces from wsm ls --json's rows (their
+                             sections, never the file), their anfsd.approvals down the spaces (wsm
+                             policy ls --json, field anfsd.approvals.<step>: policies.go)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
                              loop, then rate and queue: held under overflow: delay, up to hold:), one
                              record per rule and event id; Decide (anfsd match); redispatch requests
                              (a note appended to the prompt; RedispatchNow: anfsd's own, at once);
-                             a space's dispatcher: none
+                             a space's anfsd.dispatcher: none
 go/internal/supervise        the runs: records (runs/<id>/run.json), the queue, slots per role and host,
                              start (agm work new/env, setsid, a wrapper that keeps the exit status),
                              timeout, cancel marker, adoption after a restart, run.* events; the
@@ -52,7 +55,7 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              dismissals take Record.Unhandled (an outcome in the inbox too)
                              feedback: an answer's outcome on the record (next_id, skipped,
                              settled: written last), read by anfsd inbox answer --wait (outcome.go)
-go/internal/postmerge        the full suite after a merge (post_merge:): on each source.updated a
+go/internal/postmerge        the full suite after a merge (anfsd.post_merge): on each source.updated a
                              scratch clone of main's commit, the suite with a temp HOME, one running and
                              one queued per source, tests.passed/tests.failed;
                              post-merge/<source>/ (status.json, <commit>/)

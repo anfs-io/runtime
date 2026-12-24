@@ -19,17 +19,17 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// post_merge: end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
+// anfsd.post_merge end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
 // main in the machine scope's spool is a run of the suite (a script committed in the temp source) in a
 // scratch checkout, then tests.passed in the space on the bus and the result in
-// ~/.local/state/anfsd/post-merge/anfs/kernel/<commit>/. anfsd rules --json shows the space's post_merge:.
+// ~/.local/state/anfsd/post-merge/anfs/kernel/<commit>/. anfsd rules --json shows the space's anfsd.post_merge.
 func TestRunPostMerge(t *testing.T) {
 	bin := build(t)
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
 	f, e := env(t, h)
 	dir := installSpace(t, f, h)
-	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(spaceYML+"post_merge: {anfs/kernel: [packages/anfs/tests/all, --rerun]}\n"), 0o644)
+	writeSpace(t, f, dir, spaceWith("post_merge: {anfs/kernel: [packages/anfs/tests/all, --rerun]}"))
 	src := filepath.Join(h, ".local/share/anfs/sources/anfs/kernel")
 	os.MkdirAll(filepath.Join(src, "packages/anfs/tests"), 0o755)
 	os.WriteFile(filepath.Join(src, "packages/anfs/tests/all"), []byte("#!/bin/sh\necho '2 passed, 0 failed, 1 files, 8 at a time, 0s'\n"), 0o755)

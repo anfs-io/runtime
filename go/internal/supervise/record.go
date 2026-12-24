@@ -65,8 +65,8 @@ type Record struct {
 	Repos   []string `json:"repos,omitempty"`
 	JobMade bool     `json:"job_made,omitempty"` // this run made the job (a retry reuses it)
 	Cwd     string   `json:"cwd,omitempty"`
-	Read    []string `json:"read,omitempty"`  // access: read paths
-	Write   []string `json:"write,omitempty"` // access: write paths
+	Read    []string `json:"read,omitempty"`  // anfsd.access read paths
+	Write   []string `json:"write,omitempty"` // anfsd.access write paths
 
 	Concurrency int    `json:"concurrency"`
 	Queue       int    `json:"queue"` // the role's queue: how many may wait (02d: when a held run may enter)

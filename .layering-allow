@@ -4,12 +4,15 @@
 # it goes away: precedent is not permission.
 go/cmd/anfsd/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/cmd/anfsd/inbox_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/cmd/anfsd/main_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/cloudevent/cloudevent_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/cloudevent/conformance_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/config/config.go:claude anfs-6g8un # code or its comments
 go/internal/dispatch/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/harness/antigravity.go:antigravity anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/claude.go:antigravity anfs-6g8un # anfsd per-harness adapters
 go/internal/harness/claude.go:claude anfs-6g8un # anfsd per-harness adapters
+go/internal/harness/claude.go:pi anfs-6g8un # anfsd per-harness adapters
 go/internal/harness/harness_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/harness/harness_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/harness/harness_test.go:opencode anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -34,6 +37,8 @@ go/internal/land/land_test.go:claude anfs-6g8un # tests: a harness or stack name
 go/internal/land/outcome_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary.go:claude anfs-6g8un # code or its comments
+go/internal/resident/resident_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/internal/sessionwatch/sessionwatch.go:herdr anfs-6g8un # code or its comments
 go/internal/space/space_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/space/space_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/space/space_test.go:firstmate anfs-6g8un # tests: a harness or stack name as sample data or env isolation

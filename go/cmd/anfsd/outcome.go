@@ -180,7 +180,7 @@ func whatOf(a *land.Approval) string {
 		}
 		return strings.Join(rs, ", ")
 	case space.StepPolicy:
-		return "approvals: " + a.Now
+		return "anfsd.approvals: " + a.Now
 	}
 	return ""
 }

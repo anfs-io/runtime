@@ -27,12 +27,16 @@ id is not already in its month's files to `<scope>/<YYYY-MM>.bus.jsonl`, in the 
 the spool's own lines are found and skipped, invalid or mismatched messages are terminated and
 logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published again.
 
-It is also **the dispatcher and supervisor** (agents/02b): the `rules:` of every
-installed space (`space.yml`, beside `agents:` and `access:`; the kernel's AGENTS.md, "Dispatch"; each `on:`
-an event, a map or a bare type, and `wake: <role>`; the old `dispatch:` and its `as:` are read, with
-a warning, while a space has no `rules:`; a rule with `notify: person` and no `wake:` is a
-notification, below) are read
-by one parser here, matched against the stream through the durable consumer `anfsd-dispatch`, and
+It is also **the dispatcher and supervisor** (agents/02b): the `anfsd.rules` of every
+installed space (`space.yml`'s `anfsd:` block, beside `anfsd.access` and agm's roles,
+`agm.agents`; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare type, and
+`wake: <role>`; a rule with `notify: person` and no `wake:` is a notification, below) are read
+by one parser here (anfs-98gdy: a block per package; anfsd reads its own block and `agm.agents`
+only, from `wsm ls --json`'s `sections` for the installed spaces and from the file for `anfsd rules
+<space.yml>`; the shape before the blocks, `rules:`, `approvals:`, `agents:` and the rest at the top,
+`dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate <space>`, never read; in
+`agm.agents.coordinator`, `wake`, `window` and `arm` are agm's, ignored, and `harness: none` is no
+role), matched against the stream through the durable consumer `anfsd-dispatch`, and
 each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). A rule's `on.type` is
@@ -98,7 +102,7 @@ a program for (its harness, `agm` for a `job:`) is `unavailable`, not `invalid`.
 --unit=anfs-run-<run id>.service` (`supervise/units.go`): one cgroup killed as a whole by a timeout
 or `agm run stop` (`systemctl --user kill`).
 
-**A space's long-running agents** (anfs-1msga; `internal/resident`): a space's `agents:` entry
+**A space's long-running agents** (anfs-1msga; `internal/resident`): a space's `agm.agents` entry
 with `run: always` (the entry's, or its `agent:` definition's) is agm's to declare and anfsd's to
 keep running. `agm status --json` (`ANFSD_AGM`, agm) lists them, at start and on each SIGHUP (`agm
 up` and `agm down` send one). Each has a directory, `~/.local/state/anfsd/agents/<space id>/<role>/`:
@@ -108,7 +112,7 @@ since, updated: what `agm status` shows), agm's `agent.json`, the harness adapte
 `agm __exec <space>/<role>` in a session of its own (setsid), its environment the runs' allow-list
 plus `AGM_AGENT_DIR`, `ANFS_AS`, `ANFS_ACTOR=agent:<role>` and `ANFS_SPACE_ID` (never `ANFS_RUN`),
 and on a tick (`ANFSD_AGENTS_TICK`, 10s) holds it to: `ANFSD_AGENTS=off` and the space's
-`dispatcher: none` (`off`); an invalid role (`invalid`); the pause flag (`paused`: stopped until
+`anfsd.dispatcher: none` (`off`); an invalid role (`invalid`); the pause flag (`paused`: stopped until
 `agm resume`); its `budget_usd` over the last 24 h of `spend.jsonl`, and the daily ceiling, which
 counts that spend with the runs' (`budget`). One that ends starts again after a backoff (2 s,
 doubling, at most a minute); five ends in ten minutes leave it `crashed` until `agm up` again.
@@ -146,21 +150,23 @@ skipped (`run.completed`, data `landed`).
 Refused: `approval.refused`, the run `canceled`. An approval expires, never by time: the job
 branch moved, main diverged, the job gone, the run stopped (`agm run stop`), a newer policy.
 
-**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `agm message ls` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `rules:` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `agm message answer <id> redispatch` take `--note`: the request's `note`, appended to the run's prompt.
+**Outcomes** (agents/04 outcomes): the inbox gets only what needs the person. anfsd reads the agent's verdict, the last `VERDICT: fixed | already-fixed | not-a-bug | needs-decision` line of its final answer and the reason after it, into the run record (`verdict`, `verdict_reason`; no line: `fixed` with commits, `needs-decision` without), and for a run of a rule with `land:` whose harness exited 0: fixed with commits goes to `verify:` and the approvals; a `verify:` that fails the first time is redispatched once by anfsd itself (`redispatch_by: anfsd`, through the dispatcher, the check's last 40 lines in the new run's prompt, the job and its commits reused), never a second time for the same rule and event; already-fixed, not-a-bug, needs-decision, a `verify:` that failed again, and a verdict the commits contradict (commits and not fixed, fixed and none) go to the inbox (`outcome: inbox`, `outcome_detail` the why; `agm message ls` lists it as STEP `dispatch`: redispatch or dismiss). The record's `outcome` is `redispatched` (`next` the new run) or `inbox`, and each is a notice: `run.resolved` (data `outcome`, `verdict`, `reason`, `next`, `detail`), which a space's `anfsd.rules` may wake a role on, or tell the person of (`notify: person`; none by default). `agm redispatch` and `agm message answer <id> redispatch` take `--note`: the request's `note`, appended to the run's prompt.
 
-**Who answers** is the space's `approvals: {merge, install, push}: person|auto` (default
+**Who answers** is the space's `anfsd.approvals: {merge, install, push}: person|auto` (default
 `person`), a policy (anfs-30w1u): a step a space leaves out is its parent space's, up to the root
 space, and a subspace may tighten one (`auto` to `person`), never loosen it (a looser one is not
 applied, the stricter stands, and `anfsd rules` warns). anfsd keeps no cascade of its own: it reads
-the steps from `wsm policy ls --json` (the kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`)
-at each rule load, and each space's own `approvals:` when wsm cannot say (a warning). What is in force is the policy the person last accepted
+the steps from `wsm policy ls --json` (the kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`:
+the rows whose `field` is `anfsd.approvals.<step>`) at each rule load, and each space's own
+`anfsd.approvals` when wsm cannot say (a warning). What is in force is the policy the person last accepted
 (`~/.local/state/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
 load a tightening (no step from `person` to `auto`: the space's own, or inherited when a space above
 it goes from `auto` to `person`) is in force at once, by `anfsd`, without asking (a policy only
 tightened needs no consent); a loosening keeps the old policy in force and requests a `policy`
 approval, once per distinct content. A policy change, and a push under `push: person`, is answered
 only at a terminal. Under `auto` anfsd answers itself (actor `anfsd`, `via: auto`); a merge that changes a
-`space.yml` is the person's anyway. **An answer arrives only through the inbox path**: `anfsd
+`space.yml` is the person's anyway (the approval names the keys that change, a block's by its key:
+`anfsd.approvals`, `agm.agents`). **An answer arrives only through the inbox path**: `anfsd
 inbox answer` (the kernel's `agm message answer`, the ui through its grant) refuses inside a run (`ANFS_RUN`,
 the run's process group or session, a process below it), asks at the terminal for what needs one,
 writes `answer.json` exclusively and sends SIGUSR1; anfsd checks it again, emits
@@ -190,7 +196,7 @@ it (temp file, rename) half a second after any approval or run record is saved a
 answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
 the records stay the inbox (`agm message` reads them).
 
-**Notifications** (anfs-hgiui): off until a space turns them on. A space's `rules:` names the
+**Notifications** (anfs-hgiui): off until a space turns them on. A space's `anfsd.rules` names the
 events it wants told to the person, `- {on: <event type>, notify: person}` (`on:` as a `wake:`
 rule's: a bare type or a map with `type`, `subject`, `data`, `space` globs; anfsd's own `run.*`
 allowed; `name:` optional; `enabled: false` keeps it off); an invalid one is a warning of the
@@ -209,12 +215,12 @@ osascript, notify-send or `ANFS_NOTIFY_CMD`; `ANFS_NOTIFY=off` drops them), its 
 were sent on `day`; `rules`, the notify rules loaded; `test`, the last `notify.test`'s) for
 `anfs bus status`, and a log line per notification sent, dropped or failed. `notify.test` (the kernel's
 `anfs bus test-notify`) is told at once, whatever the rules. The old `ANFSD_NOTIFY=off` is read
-for a while (off, with a warning); `ANFSD_NOTIFY_CMD` and the top-level `notify:` list are not
-read (warned).
+for a while (off, with a warning); `ANFSD_NOTIFY_CMD` is not read (warned), and a `notify:` list
+(at the top or in `anfsd:`) is refused (`wsm migrate`).
 
-**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `post_merge: {<org>/<source>: [argv...]}`, the source by its id as `source.updated` names it (the space anfs: `{anfs/kernel: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; a bare label or any other key: invalid; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs source update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to this machine's, and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<org>/<source>/<commit>/` (`output.log`, `result.json`) and `<org>/<source>/status.json` (running, queued, last; `anfs bus status` reads it). The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, and with failing files, from the runner's history lines else its `== <file>` sections, `first`, `files`, `tests`). A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
+**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<org>/<source>: [argv...]}`, the source by its id as `source.updated` names it (the space anfs: `{anfs/kernel: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; a bare label or any other key: invalid; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd rules --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs source update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to this machine's, and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<org>/<source>/<commit>/` (`output.log`, `result.json`) and `<org>/<source>/status.json` (running, queued, last; `anfs bus status` reads it). The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, and with failing files, from the runner's history lines else its `== <file>` sections, `first`, `files`, `tests`). A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
 
-**A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
+**A space can turn anfsd's dispatcher off**: `anfsd.dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
 filters; its queued and held runs end `run.canceled by=dispatcher:none` at the reload, working
 runs go on, and `redispatch` refuses it. The shipper is unaffected.
@@ -273,7 +279,7 @@ anfsd version
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `post_merge:` suite, and to
+--json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
 land `git` and `ppm install` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

@@ -22,25 +22,27 @@ import (
 const sid = "abcde23456"
 
 const spaceYML = `id: abcde23456
-agents:
-  maintainer: {harness: claude, concurrency: 1, queue: 1}
-dispatch:
-  - name: fix-core-report
-    on: {type: report.created, data: {to: file, package: "core/*"}}
-    as: maintainer
-    job: {name: "fix-{{subject}}", repos: [core]}
-    prompt: "Fix {{subject}}: {{data.title}} ({{job}})"
-    rate: 2/h
-    stale: 1h
-  - name: off
-    enabled: false
-    on: {type: report.created}
-    as: maintainer
-    prompt: x
-  - name: bad
-    on: {type: run.failed}
-    as: maintainer
-    prompt: x
+agm:
+  agents:
+    maintainer: {harness: claude, concurrency: 1, queue: 1}
+anfsd:
+  rules:
+    - name: fix-core-report
+      on: {type: report.created, data: {to: file, package: "core/*"}}
+      wake: maintainer
+      job: {name: "fix-{{subject}}", repos: [core]}
+      prompt: "Fix {{subject}}: {{data.title}} ({{job}})"
+      rate: 2/h
+      stale: 1h
+    - name: off
+      enabled: false
+      on: {type: report.created}
+      wake: maintainer
+      prompt: x
+    - name: bad
+      on: {type: run.failed}
+      wake: maintainer
+      prompt: x
 `
 
 type rig struct {
@@ -184,7 +186,7 @@ func TestSubmitOncePerEvent(t *testing.T) {
 }
 
 func TestGuards(t *testing.T) {
-	r := newRig(t, strings.Replace(spaceYML, "    stale: 1h\n", "    stale: 1h\n    overflow: reject\n", 1))
+	r := newRig(t, strings.Replace(spaceYML, "      stale: 1h\n", "      stale: 1h\n      overflow: reject\n", 1))
 	// stale
 	ds, _ := r.d.Handle(filed(t, r, "r-1", "shell:me", 2*time.Hour))
 	if actions(ds) != "fix-core-report:rejected(stale)" {
@@ -220,7 +222,7 @@ func TestGuards(t *testing.T) {
 		t.Errorf("loop by actorrun: %s", actions(ds))
 	}
 	// rate under overflow: reject: 2/h, two queued; the third is rejected
-	r2 := newRig(t, strings.Replace(strings.Replace(spaceYML, "queue: 1", "queue: 5", 1), "    stale: 1h\n", "    stale: 1h\n    overflow: reject\n", 1))
+	r2 := newRig(t, strings.Replace(strings.Replace(spaceYML, "queue: 1", "queue: 5", 1), "      stale: 1h\n", "      stale: 1h\n      overflow: reject\n", 1))
 	for i, want := range []string{"submitted", "submitted", "rejected(rate)"} {
 		ds, _ := r2.d.Handle(filed(t, r2, "r-"+string(rune('a'+i)), "shell:me", 0))
 		if actions(ds) != "fix-core-report:"+want {
@@ -243,7 +245,7 @@ func TestGuards(t *testing.T) {
 // overflow: delay (the default): a full queue or a spent rate holds the run, up to hold:; a rule
 // that holds runs holds the next one too; a loop is never held
 func TestHold(t *testing.T) {
-	r := newRig(t, strings.Replace(spaceYML, "    stale: 1h\n", "    stale: 1h\n    hold: 2\n", 1))
+	r := newRig(t, strings.Replace(spaceYML, "      stale: 1h\n", "      stale: 1h\n      hold: 2\n", 1))
 	ds, _ := r.d.Handle(filed(t, r, "r-1", "shell:me", 0))
 	first := ds[0].Record
 	var got []string
@@ -435,7 +437,7 @@ func request(t *testing.T, dir string, line []byte, rule string, again bool) {
 // the queue); refused for a run not ended, a handled event without again, a disabled rule; the
 // files removed
 func TestRedispatch(t *testing.T) {
-	r := newRig(t, strings.Replace(spaceYML, "    stale: 1h\n", "    stale: 1h\n    overflow: reject\n", 1))
+	r := newRig(t, strings.Replace(spaceYML, "      stale: 1h\n", "      stale: 1h\n      overflow: reject\n", 1))
 	r.d.RedispatchDir = filepath.Join(t.TempDir(), "redispatch")
 	a := filed(t, r, "r-1", "shell:me", 0)
 	b := filed(t, r, "r-2", "shell:me", 0)
@@ -502,10 +504,10 @@ func (c *cancelLog) CancelUnstarted(spaceID, by string) int {
 	return 0
 }
 
-// dispatcher: none (02d): the space's rules are not loaded nor in the filters, a matching event
+// anfsd.dispatcher: none (02d): the space's rules are not loaded nor in the filters, a matching event
 // starts nothing, and what is not started of it is canceled at the reload
 func TestDispatcherNone(t *testing.T) {
-	r := newRig(t, "dispatcher: none\n"+spaceYML)
+	r := newRig(t, strings.Replace(spaceYML, "anfsd:\n", "anfsd:\n  dispatcher: none\n", 1))
 	c := &cancelLog{Supervisor: r.sup}
 	r.d.Sup = c
 	r.d.Reload(context.Background())

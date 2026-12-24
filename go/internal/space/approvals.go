@@ -9,7 +9,7 @@ import (
 )
 
 // Landing (agents/04): a rule's land: is the steps that follow a run that ends with commits, in
-// this order; approvals: says who answers each (person, the default, or auto: anfsd itself, on
+// this order; anfsd.approvals says who answers each (person, the default, or auto: anfsd itself, on
 // the record). What the file says is not what is in force: anfsd keeps the policy the person last
 // accepted (internal/land), and a change in the file is itself an approval only a person at a
 // terminal gives.
@@ -17,7 +17,7 @@ const (
 	StepMerge   = "merge"
 	StepInstall = "install"
 	StepPush    = "push"
-	// StepPolicy is the approval of a change to a space's approvals: (never in land:)
+	// StepPolicy is the approval of a change to a space's anfsd.approvals (never in land:)
 	StepPolicy = "policy"
 )
 
@@ -30,10 +30,10 @@ const (
 	PolicyAuto   = "auto"
 )
 
-// Approvals is approvals: with every step set: step -> person|auto.
+// Approvals is anfsd.approvals with every step set: step -> person|auto.
 type Approvals map[string]string
 
-// DefaultApprovals is all person: what a space without approvals: (or with an invalid one) has,
+// DefaultApprovals is all person: what a space without anfsd.approvals (or with an invalid one) has,
 // and what anfsd accepts for a space it sees for the first time.
 func DefaultApprovals() Approvals {
 	a := Approvals{}
@@ -105,15 +105,15 @@ func parseApprovals(n *yaml.Node) (Approvals, error) {
 		return a, nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return DefaultApprovals(), errors.New("approvals: is a map of steps (merge, install, push) to person or auto")
+		return DefaultApprovals(), errors.New("anfsd.approvals: is a map of steps (merge, install, push) to person or auto")
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i].Value, n.Content[i+1]
 		if !isStep(k) {
-			return DefaultApprovals(), fmt.Errorf("approvals: %q is not a step (merge, install, push)", k)
+			return DefaultApprovals(), fmt.Errorf("anfsd.approvals: %q is not a step (merge, install, push)", k)
 		}
 		if v.Kind != yaml.ScalarNode || (v.Value != PolicyPerson && v.Value != PolicyAuto) {
-			return DefaultApprovals(), fmt.Errorf("approvals.%s: %q is person or auto", k, v.Value)
+			return DefaultApprovals(), fmt.Errorf("anfsd.approvals.%s: %q is person or auto", k, v.Value)
 		}
 		a[k] = v.Value
 	}

@@ -60,7 +60,7 @@ type Dispatcher struct {
 	Now  func() time.Time
 	// RedispatchDir holds agm redispatch's requests (empty: none are read)
 	RedispatchDir string
-	// Loaded is told the spaces after each load (04: the lander compares their approvals: with
+	// Loaded is told the spaces after each load (04: the lander compares their anfsd.approvals with
 	// the policy in force); nil in anfsd match
 	Loaded func([]*space.Space)
 	// SourceUpdated is told each source.updated (the post-merge suite); nil: nothing
@@ -107,7 +107,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 		if s.Dispatcher == space.DispatcherNone && s.ID != "" {
 			// another tool dispatches it: what is queued or held of it ends; working runs go on
 			if n := d.Sup.CancelUnstarted(s.ID, "dispatcher:none"); n > 0 {
-				d.logf("space %s: dispatcher: none, %d runs not started canceled", s.Path, n)
+				d.logf("space %s: anfsd.dispatcher: none, %d runs not started canceled", s.Path, n)
 			}
 		}
 		for _, w := range s.Warnings {
@@ -141,7 +141,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	d.mu.Lock()
 	d.spaces, d.rules, d.paths = spaces, loaded, paths
 	d.mu.Unlock()
-	d.logf("rules: %d loaded, %d disabled, %d off (dispatcher: none), %d unavailable, %d invalid, from %d spaces", len(loaded), disabled, off, unavailable, invalid, len(spaces))
+	d.logf("rules: %d loaded, %d disabled, %d off (anfsd.dispatcher: none), %d unavailable, %d invalid, from %d spaces", len(loaded), disabled, off, unavailable, invalid, len(spaces))
 	if d.Loaded != nil {
 		d.Loaded(spaces)
 	}

@@ -31,7 +31,7 @@ import (
 // Task. ANFSD_CLAUDE_BARE=on adds --bare (no OAuth or keychain: ANTHROPIC_API_KEY or an
 // apiKeyHelper only).
 //
-// The sandboxed shell (when Bash is declared): it writes only the job, its TMPDIR, access:'s
+// The sandboxed shell (when Bash is declared): it writes only the job, its TMPDIR, anfsd.access's
 // write paths and the run's spool (not the file tools: Edit/Write allows leave the spool out);
 // reads none of Secrets (denyRead); writes none of ProtectedWrite (denyWrite, and Edit/Write
 // deny rules: ~/.config/anfs; antigravity and pi cannot enforce it); has claude's key unset (credentials.envVars deny); and has no

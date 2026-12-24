@@ -1,5 +1,5 @@
 // Package resident is anfsd's supervision of a space's long-running agents (anfs-1msga): the
-// agents: entries with run: always (the entry's or its definition's), which agm declares and
+// agm.agents entries with run: always (the entry's or its definition's), which agm declares and
 // anfsd keeps running. agm owns what an agent is; anfsd only starts, watches and stops it.
 //
 // The contract with agm (the kernel's packages/agm) is a directory per agent in anfsd's state,
@@ -20,7 +20,7 @@
 // ANFS_AS, ANFS_ACTOR=agent:<role> and ANFS_SPACE_ID; never ANFS_RUN (an agent is not a run).
 //
 // On a tick (ANFSD_AGENTS_TICK) each agent is held to: anfsd's switch (ANFSD_AGENTS=off) and its
-// space's dispatcher: none (off); the pause flag (paused: stopped while dispatch is paused); its
+// space's anfsd.dispatcher: none (off); the pause flag (paused: stopped while dispatch is paused); its
 // budget_usd over the last 24 h of spend.jsonl, and the machine's daily ceiling, which counts that
 // spend too (budget). One that ends is started again after a backoff; CrashAfter ends within
 // CrashWindow leave it crashed until agm up again. anfsd stopping leaves the agents running: its
@@ -83,7 +83,7 @@ const (
 type Agent struct {
 	Space      string  // the space's wsm path (anfs)
 	SpaceID    string  // its id
-	Role       string  // the agents: key
+	Role       string  // the agm.agents key
 	Definition string  // the agent definition (<org>/<name>), "" none
 	Harness    string  // agm's harness name
 	Session    string  // interactive or headless
@@ -196,7 +196,7 @@ func (m *Manager) Reload() {
 	}
 }
 
-// Spaces is what the dispatcher loaded: a space's dispatcher: none and an invalid role reach its
+// Spaces is what the dispatcher loaded: a space's anfsd.dispatcher: none and an invalid role reach its
 // agents at the next look.
 func (m *Manager) Spaces(s []*space.Space) {
 	by := map[string]*space.Space{}
@@ -311,7 +311,7 @@ func (m *Manager) discover() {
 	for k, a := range m.agents {
 		if _, ok := next[k]; !ok {
 			m.logf("agents: %s/%s is no longer declared: stopped", a.Space, a.Role)
-			m.halt(k, a, StateOff, "no longer declared (agents: ... run: always)", "undeclared")
+			m.halt(k, a, StateOff, "no longer declared (agm.agents ... run: always)", "undeclared")
 		}
 	}
 	m.agents = next
@@ -396,7 +396,7 @@ func (m *Manager) stepOne(k string, a Agent) {
 	case m.Off != "":
 		m.halt(k, a, StateOff, m.Off, "off")
 	case sp != nil && sp.Dispatcher == space.DispatcherNone:
-		m.halt(k, a, StateOff, "the space's dispatcher: none", "off")
+		m.halt(k, a, StateOff, "the space's anfsd.dispatcher: none", "off")
 	case m.Paused != nil && m.Paused() != "":
 		m.halt(k, a, StatePaused, "dispatch is paused ("+m.Paused()+"): agm resume", "paused")
 	case a.BudgetUSD > 0 && spent >= a.BudgetUSD-0.005:

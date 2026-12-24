@@ -168,7 +168,8 @@ func (l *Lander) changed(r Repo) []string {
 
 var spaceYMLRE = regexp.MustCompile(`(^|/)space\.yml$`)
 
-// spaceYMLChanges: each space.yml the merge changes, with its top-level keys that change
+// spaceYMLChanges: each space.yml the merge changes, with the keys that change: a block's by its
+// key in the block (anfsd.approvals, agm.agents), any other by itself (id, repositories)
 func (l *Lander) spaceYMLChanges(r Repo, paths []string) []string {
 	var out []string
 	for _, p := range paths {
@@ -187,19 +188,32 @@ func (l *Lander) spaceYMLChanges(r Repo, paths []string) []string {
 	return out
 }
 
-// changedKeys: the top-level keys (of every document) whose values differ
+// changedKeys: the keys (of every document) whose values differ, sorted. A top-level key whose
+// value is a map on both sides (a block: anfsd:, agm:) is named by its keys that differ,
+// <block>.<key>; a block added or removed, or one that is not a map, by itself.
 func changedKeys(a, b string) []string {
 	ka, kb := topKeys(a), topKeys(b)
 	set := map[string]bool{}
-	for k, v := range ka {
-		if kb[k] != v {
-			set[k] = true
+	for k := range union(ka, kb) {
+		va, oka := ka[k]
+		vb, okb := kb[k]
+		if oka && okb && nodeString(va) == nodeString(vb) {
+			continue
 		}
-	}
-	for k := range kb {
-		if _, ok := ka[k]; !ok {
-			set[k] = true
+		if oka && okb && va.Kind == yaml.MappingNode && vb.Kind == yaml.MappingNode {
+			sa, sb := mapKeys(va), mapKeys(vb)
+			n := 0
+			for sk := range union(sa, sb) {
+				if nodeString(sa[sk]) != nodeString(sb[sk]) {
+					set[k+"."+sk] = true
+					n++
+				}
+			}
+			if n > 0 {
+				continue
+			}
 		}
+		set[k] = true
 	}
 	var out []string
 	for k := range set {
@@ -209,8 +223,36 @@ func changedKeys(a, b string) []string {
 	return out
 }
 
-func topKeys(s string) map[string]string {
-	out := map[string]string{}
+func union(a, b map[string]*yaml.Node) map[string]bool {
+	out := map[string]bool{}
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
+}
+
+// nodeString: a value as YAML, to compare ("" when absent)
+func nodeString(n *yaml.Node) string {
+	if n == nil {
+		return ""
+	}
+	b, _ := yaml.Marshal(n)
+	return string(b)
+}
+
+func mapKeys(n *yaml.Node) map[string]*yaml.Node {
+	out := map[string]*yaml.Node{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		out[n.Content[i].Value] = n.Content[i+1]
+	}
+	return out
+}
+
+func topKeys(s string) map[string]*yaml.Node {
+	out := map[string]*yaml.Node{}
 	dec := yaml.NewDecoder(strings.NewReader(s))
 	for {
 		var d yaml.Node
@@ -220,10 +262,8 @@ func topKeys(s string) map[string]string {
 		if len(d.Content) == 0 || d.Content[0].Kind != yaml.MappingNode {
 			continue
 		}
-		c := d.Content[0].Content
-		for i := 0; i+1 < len(c); i += 2 {
-			b, _ := yaml.Marshal(c[i+1])
-			out[c[i].Value] = string(b)
+		for k, v := range mapKeys(d.Content[0]) {
+			out[k] = v
 		}
 	}
 	return out

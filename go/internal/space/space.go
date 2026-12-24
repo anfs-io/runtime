@@ -1,10 +1,12 @@
-// Package space reads what a space's space.yml says about its agents: access: (what a dispatched
-// agent may reach beyond its job), agents: (the roles the space runs, each the address
-// <space path>/<role>) and rules: (which event wakes which role; dispatch: and its as: before
-// anfs-hgiui, read with a warning while a space has no rules:; a rule with notify: and no wake:
-// is a notification, NotifyRules: notify.go). One parser, used by anfsd's
-// dispatcher and by `anfsd rules` (the kernel's `agm rules` reads its --json), so what is
-// refused is refused the same way everywhere.
+// Package space reads what a space's space.yml says about its agents: anfsd's block, anfsd:
+// (anfs-98gdy: a block per package), with access (what a dispatched agent may reach beyond its
+// job), rules (which event wakes which role; a rule with notify: and no wake: is a notification,
+// NotifyRules: notify.go), approvals, post_merge and dispatcher; and agm's roles, agm.agents (each
+// the address <space path>/<role>). Nothing else of the file is read, and the shape before the
+// blocks (anfsd's and agm's keys at the top, dispatch:, notify:) is refused, naming wsm migrate.
+// One parser, used by anfsd's dispatcher (Discover: the blocks from wsm ls --json's sections) and
+// by `anfsd rules [space.yml...]` (the kernel's `agm rules` reads its --json), so what is refused is
+// refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other
 // rules load. A rule with `enabled: false` is valid and not loaded (status disabled): anfsd shows
@@ -48,14 +50,14 @@ const (
 	StatusDisabled   = "disabled"
 	StatusUnenforced = "unenforced" // pi: no permission system
 	StatusPartial    = "partial"    // opencode, antigravity: no read/write split
-	StatusOff        = "off"        // valid, but the space's dispatcher: is none (02d)
+	StatusOff        = "off"        // valid, but the space's anfsd.dispatcher is none (02d)
 	// StatusUnavailable: the rule is valid, but this machine lacks what it needs (its harness, or anfs
 	// work for a job:): not loaded, and not the rule's fault (anfs-f03d). Reason says what to install.
 	StatusUnavailable = "unavailable"
 )
 
-// Dispatchers a space's dispatcher: may name (02d): anfsd (the default) or none, which leaves the
-// space's rules unloaded for another tool to act on. When the tools: slots arrive it moves there.
+// Dispatchers a space's anfsd.dispatcher may name (02d): anfsd (the default) or none, which leaves
+// the space's rules unloaded for another tool to act on.
 const (
 	DispatcherAnfsd = "anfsd"
 	DispatcherNone  = "none"
@@ -86,7 +88,7 @@ type Access struct {
 	Mode string `json:"mode"`
 }
 
-// Role is one of agents:.
+// Role is one of agm.agents (agm's block: the roles the space runs).
 type Role struct {
 	Name        string  `json:"name"`
 	Harness     string  `json:"harness"`
@@ -98,7 +100,7 @@ type Role struct {
 	Tools           []string `json:"tools,omitempty"`
 	DisallowedTools []string `json:"disallowed_tools,omitempty"`
 	// Agent, Run and Session are agm's (anfs-1msga): the agent definition the role is (an agents/
-	// catalog entry, <org>/<name>), whether it is woken per event (event, the default: rules:'
+	// catalog entry, <org>/<name>), whether it is woken per event (event, the default: anfsd.rules'
 	// wake:) or runs always (a long-running agent, agm up; anfsd supervises it, internal/resident),
 	// and how it runs (interactive, in a session host's terminal, or headless). Run and Session are
 	// empty when the entry does not say: its definition's then (agm resolves it)
@@ -151,7 +153,7 @@ func (r Rate) String() string {
 	return fmt.Sprintf("%d/h", r.N)
 }
 
-// Rule is one of rules: (or the old dispatch:). As is the role it wakes (wake:, dispatch:'s as:).
+// Rule is one of anfsd.rules that wakes a role. As is the role it wakes (its wake:).
 type Rule struct {
 	Name       string
 	Enabled    bool
@@ -203,7 +205,7 @@ func (r *Rule) Loaded() bool {
 // Address is who a run of the rule is: <space path>/<role>.
 func (r *Rule) Address() string { return r.Space.Path + "/" + r.As }
 
-// Space is one space.yml's agents.
+// Space is one space.yml's agents: its anfsd: block and agm.agents.
 type Space struct {
 	ID     string
 	Path   string // wsm's path (anfs, lgat/tech/web)
@@ -213,22 +215,23 @@ type Space struct {
 	Roles  map[string]*Role
 	Rules  []*Rule
 	Err    error // the file could not be read or parsed: no rule loads
-	// Dispatcher is who acts on the space's rules: anfsd, or none (its rules are shown, off)
+	// Dispatcher is anfsd.dispatcher, who acts on the space's rules: anfsd, or none (its rules are
+	// shown, off)
 	Dispatcher string
-	// Approvals is what approvals: says (04), every step set; ApprovalsErr why it is invalid, and
+	// Approvals is what anfsd.approvals says (04), every step set; ApprovalsErr why it is invalid, and
 	// then Approvals is all person. Discover merges it down the spaces above it, tightened only
 	// (policies.go: a step the space leaves out is its parent's). A tightening is in force at once,
 	// a loosening not until the person accepts it (internal/land).
 	Approvals    Approvals
 	ApprovalsErr error
-	// NotifyRules are rules:'s notify: person entries, enabled and valid (notify.go): none by
+	// NotifyRules are anfsd.rules' notify: person entries, enabled and valid (notify.go): none by
 	// default (anfs-hgiui decision 8)
 	NotifyRules []*NotifyRule
-	// PostMerge is post_merge: (dev-speed post-merge), a source's suite run on its main after main
+	// PostMerge is anfsd.post_merge (dev-speed post-merge), a source's suite run on its main after main
 	// moves: source -> argv; nil when absent or invalid (PostMergeErr says why)
 	PostMerge    map[string][]string
 	PostMergeErr error
-	// Warnings are the space's own (not a rule's): an old key read for a while (dispatch:)
+	// Warnings are the space's own (not a rule's), said and not fatal
 	Warnings []string
 }
 
@@ -284,7 +287,7 @@ func SourceID(sources, dir string) string {
 }
 
 // skipFlags are harness options that turn permissions off, or override what anfsd hands the
-// harness for access: refused in a rule's args:.
+// harness for anfsd.access: refused in a rule's args:.
 var skipFlags = []string{
 	"--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--auto", "--yolo",
 	"bypassPermissions", "--permission-mode", "--permission-prompts", "--settings", "--setting-sources",
@@ -295,8 +298,9 @@ var skipFlags = []string{
 	"--extension", "--approve",
 }
 
-// Load reads one space.yml. path is the space's wsm path and dir its directory (both for display
-// and for relative paths); a file with no id: or an unreadable one is a Space with Err set.
+// Load reads one space.yml (anfsd rules <file>: the files named). path is the space's wsm path and
+// dir its directory (both for display and for relative paths); a file with no id: or an
+// unreadable one is a Space with Err set. The installed spaces are Discover's, from wsm's sections.
 func Load(file, spacePath, dir string, env Env) *Space {
 	s := &Space{Path: spacePath, Dir: dir, File: file, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
 	b, err := os.ReadFile(file)
@@ -310,6 +314,36 @@ func Load(file, spacePath, dir string, env Env) *Space {
 // Parse is Load from bytes (tests).
 func Parse(b []byte, spacePath, dir string, env Env) *Space {
 	return parse(&Space{Path: spacePath, Dir: dir, Roles: map[string]*Role{}, Approvals: DefaultApprovals()}, b, env)
+}
+
+// The blocks anfsd reads (anfs-98gdy: a block is its package's, by the package's name): its own,
+// and agm's for the roles.
+const (
+	BlockAnfsd = "anfsd"
+	BlockAgm   = "agm"
+)
+
+// AnfsdKeys are the keys of anfsd's block, in the order they are written.
+var AnfsdKeys = []string{"approvals", "access", "rules", "post_merge", "dispatcher"}
+
+// oldKeys: the top-level keys of the shape before the blocks that anfsd read, and where each is now
+// (in the order wsm migrate writes them). dispatch: and notify: are not keys any more: their
+// entries are anfsd.rules'.
+var oldKeys = [][2]string{
+	{"agents", "agm.agents"},
+	{"approvals", "anfsd.approvals"},
+	{"access", "anfsd.access"},
+	{"rules", "anfsd.rules"},
+	{"post_merge", "anfsd.post_merge"},
+	{"dispatcher", "anfsd.dispatcher"},
+	{"dispatch", "anfsd.rules (each entry a rule, as: is wake:)"},
+	{"notify", "anfsd.rules (a notification is a rule: - {on: <type>, notify: person})"},
+}
+
+// gone: dispatch: and notify: inside anfsd:, never keys of the block
+var gone = map[string]string{
+	"dispatch": "dispatch: is no key: each entry is an anfsd.rules entry (as: is wake:)",
+	"notify":   "notify: is no key: a notification is an anfsd.rules entry, - {on: <type>, notify: person}",
 }
 
 func parse(s *Space, b []byte, env Env) *Space {
@@ -338,45 +372,111 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if n := m["id"]; n != nil {
 		s.ID = n.Value
 	}
+	var errs []string
 	if !idRE.MatchString(s.ID) {
-		s.Err = errors.New("no id: (wsm id --new)")
+		errs = append(errs, "no id: (wsm id --new)")
 		if s.ID != "" {
-			s.Err = fmt.Errorf("id %q is not 10 of a-z0-9", s.ID)
+			errs = append(errs[:0], fmt.Sprintf("id %q is not 10 of a-z0-9", s.ID))
+		}
+	}
+	// the shape before the blocks: refused, never read (only wsm migrate knows it)
+	var old []string
+	for _, k := range oldKeys {
+		if m[k[0]] != nil {
+			old = append(old, fmt.Sprintf("%s: is %s now", k[0], k[1]))
+		}
+	}
+	if len(old) > 0 {
+		errs = append(errs, fmt.Sprintf("the old shape: %s (next: wsm migrate %s)", strings.Join(old, "; "), s.migrateSpec()))
+	}
+	// anfsd: its keys; anything else in it is refused
+	a := map[string]*yaml.Node{}
+	switch n := m[BlockAnfsd]; {
+	case isNull(n):
+	case n.Kind != yaml.MappingNode:
+		errs = append(errs, "anfsd: is a map ("+strings.Join(AnfsdKeys, ", ")+")")
+	default:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := n.Content[i].Value
+			switch {
+			case gone[k] != "":
+				errs = append(errs, fmt.Sprintf("anfsd.%s (next: wsm migrate %s)", gone[k], s.migrateSpec()))
+			case !isAnfsdKey(k):
+				errs = append(errs, fmt.Sprintf("anfsd.%s: not a key of anfsd's (%s)", k, strings.Join(AnfsdKeys, ", ")))
+			default:
+				a[k] = n.Content[i+1]
+			}
+		}
+	}
+	if len(errs) > 0 {
+		s.Err = errors.New(strings.Join(errs, "; "))
+	}
+	// agm: its agents (the rest is agm's)
+	var agents *yaml.Node
+	var agmErr error
+	switch n := m[BlockAgm]; {
+	case isNull(n):
+	case n.Kind != yaml.MappingNode:
+		agmErr = errors.New("agm: is a map (agents, hooks, mcp)")
+	default:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if n.Content[i].Value == "agents" {
+				agents = n.Content[i+1]
+			}
 		}
 	}
 	s.Dispatcher = DispatcherAnfsd
 	var dispErr error
-	if n := m["dispatcher"]; n != nil {
+	if n := a["dispatcher"]; !isNull(n) {
 		switch {
 		case n.Kind == yaml.ScalarNode && (n.Value == DispatcherAnfsd || n.Value == DispatcherNone):
 			s.Dispatcher = n.Value
 		default:
-			dispErr = fmt.Errorf("dispatcher: %q is anfsd or none (another tool's name waits for the tools: slots; until then, none)", n.Value)
+			dispErr = fmt.Errorf("anfsd.dispatcher: %q is anfsd or none", n.Value)
 		}
 	}
-	s.Approvals, s.ApprovalsErr = parseApprovals(m["approvals"])
-	if m["notify"] != nil {
-		s.Warnings = append(s.Warnings, errOldNotify.Error())
-	}
-	s.PostMerge, s.PostMergeErr = parsePostMerge(m["post_merge"], env)
-	accessErr := s.parseAccess(m["access"], env)
+	s.Approvals, s.ApprovalsErr = parseApprovals(nullNil(a["approvals"]))
+	s.PostMerge, s.PostMergeErr = parsePostMerge(nullNil(a["post_merge"]), env)
+	accessErr := s.parseAccess(nullNil(a["access"]), env)
 	if accessErr == nil {
 		accessErr = dispErr
 	}
-	rolesErr := s.parseRoles(m["agents"], env)
-	// rules: (anfs-hgiui decision 12: on:, then wake: <role> or notify:); dispatch: is the old
-	// key (as: for wake:), read while a space has no rules:
-	switch {
-	case m["rules"] != nil:
-		if m["dispatch"] != nil {
-			s.Warnings = append(s.Warnings, "dispatch: is not read beside rules: (rules: is); remove it")
-		}
-		s.parseRules(m["rules"], "rules", env, accessErr, rolesErr)
-	case m["dispatch"] != nil:
-		s.Warnings = append(s.Warnings, "dispatch: is now rules: (as: is wake:); read for a while (wsm migrate)")
-		s.parseRules(m["dispatch"], "dispatch", env, accessErr, rolesErr)
+	rolesErr := agmErr
+	if rolesErr == nil {
+		rolesErr = s.parseRoles(nullNil(agents), env)
 	}
+	// anfsd.rules (anfs-hgiui decision 12): on:, then wake: <role> or notify:
+	s.parseRules(nullNil(a["rules"]), env, accessErr, rolesErr)
 	return s
+}
+
+// migrateSpec is the space as wsm migrate takes it: its wsm path, else <space>
+func (s *Space) migrateSpec() string {
+	if s.Path == "" {
+		return "<space>"
+	}
+	return s.Path
+}
+
+func isAnfsdKey(k string) bool {
+	for _, x := range AnfsdKeys {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// isNull: absent, or a YAML (JSON) null: a key with no value is no key
+func isNull(n *yaml.Node) bool {
+	return n == nil || (n.Kind == yaml.ScalarNode && n.Tag == "!!null")
+}
+
+func nullNil(n *yaml.Node) *yaml.Node {
+	if isNull(n) {
+		return nil
+	}
+	return n
 }
 
 // expand: ~ and $VAR / ${VAR} from the environment (an unset one is an error), a relative path
@@ -413,7 +513,7 @@ func (s *Space) parseAccess(n *yaml.Node, env Env) error {
 		return nil
 	}
 	if n.Kind != yaml.SequenceNode {
-		return errors.New("access: is a list of {path, mode}")
+		return errors.New("anfsd.access: is a list of {path, mode}")
 	}
 	home := filepath.Clean(env.Home)
 	for i, e := range n.Content {
@@ -422,38 +522,69 @@ func (s *Space) parseAccess(n *yaml.Node, env Env) error {
 			Mode string `yaml:"mode"`
 		}
 		if err := strictDecode(e, &a); err != nil {
-			return fmt.Errorf("access[%d]: %v", i, err)
+			return fmt.Errorf("anfsd.access[%d]: %v", i, err)
 		}
 		p, err := s.expand(a.Path, env)
 		if err != nil {
-			return fmt.Errorf("access[%d] %s: %v", i, a.Path, err)
+			return fmt.Errorf("anfsd.access[%d] %s: %v", i, a.Path, err)
 		}
 		if p == "/" || p == home {
-			return fmt.Errorf("access[%d] %s: not / or $HOME itself", i, a.Path)
+			return fmt.Errorf("anfsd.access[%d] %s: not / or $HOME itself", i, a.Path)
 		}
 		if a.Mode != "read" && a.Mode != "write" {
-			return fmt.Errorf("access[%d] %s: mode is read or write", i, a.Path)
+			return fmt.Errorf("anfsd.access[%d] %s: mode is read or write", i, a.Path)
 		}
 		s.Access = append(s.Access, Access{Path: p, Mode: a.Mode})
 	}
 	return nil
 }
 
-// HooksKey is the key of agents: that names no role: the space's lifecycle hooks (agm's)
-const HooksKey = "hooks"
+// CoordinatorRole is the role agm's interactive coordinator is (agm.agents.coordinator, anfs-98gdy
+// Q8): its wake, window and arm are agm's settings for that coordinator, not a role's, accepted and
+// ignored here; harness: none is no coordinator (no role, not loaded, no error).
+const CoordinatorRole = "coordinator"
+
+// coordinatorKeys are agm's keys of the coordinator role, ignored by anfsd
+var coordinatorKeys = map[string]bool{"wake": true, "window": true, "arm": true}
+
+// HarnessNone is harness: none, the coordinator role's only: no coordinator
+const HarnessNone = "none"
+
+// coordinator: the coordinator role's node without agm's keys, and whether it is harness: none
+func coordinator(n *yaml.Node) (*yaml.Node, bool) {
+	if n.Kind != yaml.MappingNode {
+		return n, false
+	}
+	c := *n
+	c.Content = nil
+	none := false
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i], n.Content[i+1]
+		if coordinatorKeys[k.Value] {
+			continue
+		}
+		if k.Value == "harness" && v.Kind == yaml.ScalarNode && v.Value == HarnessNone {
+			none = true
+		}
+		c.Content = append(c.Content, k, v)
+	}
+	return &c, none
+}
 
 func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 	if n == nil {
 		return nil
 	}
 	if n.Kind != yaml.MappingNode {
-		return errors.New("agents: is a map of roles")
+		return errors.New("agm.agents: is a map of roles")
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		name := n.Content[i].Value
-		// agents.hooks is no role: the space's lifecycle hooks, agm's (anfs-1msga; agm help hooks)
-		if name == HooksKey {
-			continue
+		name, node := n.Content[i].Value, n.Content[i+1]
+		if name == CoordinatorRole {
+			var none bool
+			if node, none = coordinator(node); none {
+				continue
+			}
 		}
 		var raw struct {
 			Harness     string    `yaml:"harness"`
@@ -473,8 +604,8 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 			r.err = fmt.Errorf("role %q: a-z, 0-9, ., _ and -", name)
 			continue
 		}
-		if err := strictDecode(n.Content[i+1], &raw); err != nil {
-			r.err = fmt.Errorf("agents.%s: %v", name, err)
+		if err := strictDecode(node, &raw); err != nil {
+			r.err = fmt.Errorf("agm.agents.%s: %v", name, err)
 			continue
 		}
 		r.Harness, r.Model = raw.Harness, raw.Model
@@ -494,32 +625,32 @@ func (s *Space) parseRoles(n *yaml.Node, env Env) error {
 		}
 		switch {
 		case terr != nil:
-			r.err = fmt.Errorf("agents.%s: %v", name, terr)
+			r.err = fmt.Errorf("agm.agents.%s: %v", name, terr)
 		case r.Agent != "" && !agentRE.MatchString(r.Agent):
-			r.err = fmt.Errorf("agents.%s: agent %q is an agent definition, <org>/<name> or <name> (agm ls)", name, r.Agent)
+			r.err = fmt.Errorf("agm.agents.%s: agent %q is an agent definition, <org>/<name> or <name> (agm ls)", name, r.Agent)
 		case r.Run != "" && r.Run != RunEvent && r.Run != RunAlways:
-			r.err = fmt.Errorf("agents.%s: run %q is event or always", name, r.Run)
+			r.err = fmt.Errorf("agm.agents.%s: run %q is event or always", name, r.Run)
 		case r.Session != "" && r.Session != SessionInteractive && r.Session != SessionHeadless:
-			r.err = fmt.Errorf("agents.%s: session %q is interactive or headless", name, r.Session)
+			r.err = fmt.Errorf("agm.agents.%s: session %q is interactive or headless", name, r.Session)
 		case r.Harness == "" && r.Agent == "":
 			// an agent definition names its harness (agm resolves it); without one the role must
-			r.err = fmt.Errorf("agents.%s: harness: is required (%s), or agent: a definition that names it", name, harnessList())
+			r.err = fmt.Errorf("agm.agents.%s: harness: is required (%s), or agent: a definition that names it", name, harnessList())
 		case r.Harness != "" && r.Run != RunAlways && Harnesses[r.Harness] == "":
 			// a long-running agent's harness is agm's (its harness packages), not a rule's
-			r.err = fmt.Errorf("agents.%s: harness %q is not one of %s", name, r.Harness, harnessList())
+			r.err = fmt.Errorf("agm.agents.%s: harness %q is not one of %s", name, r.Harness, harnessList())
 		case r.Concurrency < 1:
-			r.err = fmt.Errorf("agents.%s: concurrency is at least 1", name)
+			r.err = fmt.Errorf("agm.agents.%s: concurrency is at least 1", name)
 		case r.Queue < 0:
-			r.err = fmt.Errorf("agents.%s: queue is 0 or more", name)
+			r.err = fmt.Errorf("agm.agents.%s: queue is 0 or more", name)
 		case raw.BudgetUSD != nil && r.BudgetUSD <= 0:
-			r.err = fmt.Errorf("agents.%s: budget_usd is a positive number", name)
+			r.err = fmt.Errorf("agm.agents.%s: budget_usd is a positive number", name)
 		}
 	}
 	return nil
 }
 
 // toolList checks tools: or disallowed_tools: (key): Claude Code's permission rules, Read,
-// Bash(git commit:*); nil when not given. The file tools take no path (access: and the job give
+// Bash(git commit:*); nil when not given. The file tools take no path (anfsd.access and the job give
 // theirs), nothing skips permissions.
 func toolList(v *[]string, key string) ([]string, error) {
 	if v == nil {
@@ -533,7 +664,7 @@ func toolList(v *[]string, key string) ([]string, error) {
 		case m == nil:
 			return nil, fmt.Errorf("%s: %q is not a tool rule (Read, Edit, Bash(git commit:*))", key, t)
 		case m[2] != "" && harness.FileTools[m[1]]:
-			return nil, fmt.Errorf("%s: %s takes no path: access: and the job give the paths a run reads and writes", key, t)
+			return nil, fmt.Errorf("%s: %s takes no path: anfsd.access and the job give the paths a run reads and writes", key, t)
 		case strings.Contains(t, "dangerously") || strings.Contains(t, "bypassPermissions"):
 			return nil, fmt.Errorf("%s: %s is refused: anfsd never skips permissions", key, t)
 		}
@@ -558,7 +689,6 @@ type rawRule struct {
 	Name       string    `yaml:"name"`
 	Enabled    *bool     `yaml:"enabled"`
 	On         yaml.Node `yaml:"on"`
-	As         string    `yaml:"as"`
 	Wake       string    `yaml:"wake"`
 	Notify     yaml.Node `yaml:"notify"`
 	Harness    string    `yaml:"harness"`
@@ -578,7 +708,7 @@ type rawRule struct {
 	Disallowed *[]string `yaml:"disallowed_tools"`
 }
 
-// notifyRule: a rules: entry with notify: and no wake: (a notification: notify.go)
+// notifyRule: an anfsd.rules entry with notify: and no wake: (a notification: notify.go)
 func notifyRule(n *yaml.Node) bool {
 	if n.Kind != yaml.MappingNode {
 		return false
@@ -587,38 +717,39 @@ func notifyRule(n *yaml.Node) bool {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		has[n.Content[i].Value] = true
 	}
-	return has["notify"] && !has["wake"] && !has["as"]
+	return has["notify"] && !has["wake"]
 }
 
-// parseRules reads key's list (rules:, or the old dispatch:) into s.Rules
-func (s *Space) parseRules(n *yaml.Node, key string, env Env, accessErr, rolesErr error) {
+// parseRules reads anfsd.rules into s.Rules (a wake: rule) and s.NotifyRules (notify.go)
+func (s *Space) parseRules(n *yaml.Node, env Env, accessErr, rolesErr error) {
 	if n == nil {
 		return
 	}
 	if n.Kind != yaml.SequenceNode {
-		s.Rules = append(s.Rules, &Rule{Name: key, Space: s, Status: StatusInvalid, Reason: key + ": is a list of rules"})
+		s.Rules = append(s.Rules, &Rule{Name: "rules", Space: s, Status: StatusInvalid, Reason: "anfsd.rules: is a list of rules"})
 		return
 	}
 	seen := map[string]bool{}
 	for i, e := range n.Content {
-		if key == "rules" && notifyRule(e) {
+		if notifyRule(e) {
 			s.parseNotifyRule(e, i)
 			continue
 		}
 		r := &Rule{Space: s, Enabled: true}
 		s.Rules = append(s.Rules, r)
-		err := s.parseRule(r, e, key, env)
+		err := s.parseRule(r, e, env)
 		if err == nil && r.Name != "" && seen[r.Name] {
 			err = fmt.Errorf("rule %s is named twice in this space", r.Name)
 		}
 		if r.Name == "" {
-			r.Name = fmt.Sprintf("%s[%d]", key, i)
+			r.Name = fmt.Sprintf("rules[%d]", i)
 		}
 		seen[r.Name] = true
+		// the space's errors before the rule's own (a role it names is none when agm.agents is not
+		// a map)
 		switch {
 		case s.Err != nil:
 			err = s.Err
-		case err != nil:
 		case accessErr != nil:
 			err = accessErr
 		case rolesErr != nil:
@@ -630,7 +761,7 @@ func (s *Space) parseRules(n *yaml.Node, key string, env Env, accessErr, rolesEr
 		}
 		switch {
 		case s.Dispatcher == DispatcherNone:
-			r.Status, r.Reason = StatusOff, "dispatcher: none"
+			r.Status, r.Reason = StatusOff, "anfsd.dispatcher: none"
 		case !r.Enabled:
 			r.Status = StatusDisabled
 			for _, m := range r.missing {
@@ -652,7 +783,7 @@ func (s *Space) parseRules(n *yaml.Node, key string, env Env, accessErr, rolesEr
 	}
 }
 
-func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
+func (s *Space) parseRule(r *Rule, n *yaml.Node, env Env) error {
 	var raw rawRule
 	if err := strictDecode(n, &raw); err != nil {
 		return err
@@ -667,30 +798,22 @@ func (s *Space) parseRule(r *Rule, n *yaml.Node, key string, env Env) error {
 	if raw.Enabled != nil {
 		r.Enabled = *raw.Enabled
 	}
-	on, oerr := parseOn(&raw.On, key, true)
+	on, oerr := parseOn(&raw.On, true)
 	if oerr != nil {
 		return oerr
 	}
 	r.On = on
-	// wake: (rules:; dispatch:'s as:), harness:
+	// wake:, harness:
 	if raw.Notify.Kind != 0 {
 		return errors.New("notify: and wake: are two rules (one wakes a role, one notifies)")
 	}
 	field, want := "wake", raw.Wake
-	if key == "dispatch" {
-		if raw.Wake != "" {
-			return errors.New("wake: is rules:'s; in dispatch: it is as: (or move the rule to rules:)")
-		}
-		field, want = "as", raw.As
-	} else if raw.As != "" {
-		return errors.New("as: is dispatch:'s; in rules: it is wake: <role>")
-	}
 	if want == "" {
-		return fmt.Errorf("%s: is required (a role of agents:)", field)
+		return fmt.Errorf("%s: is required (a role of agm.agents)", field)
 	}
 	role := s.Roles[want]
 	if role == nil {
-		return fmt.Errorf("%s: %s is not a role of agents:", field, want)
+		return fmt.Errorf("%s: %s is not a role of agm.agents", field, want)
 	}
 	if role.err != nil {
 		return role.err
@@ -875,10 +998,10 @@ func durationOr(v string, def time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
-// parseOn reads a rule's on: (key is rules: or dispatch:): a map, or (rules:) a bare type, on:
-// source.updated for on: {type: source.updated}. The type is a glob on the short type; a rule that
+// parseOn reads a rule's on:: a map, or a bare type, on: source.updated for
+// on: {type: source.updated}. The type is a glob on the short type; a rule that
 // wakes a role (wake) matches none of anfsd's own run.* (a run would start runs).
-func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
+func parseOn(n *yaml.Node, wake bool) (On, error) {
 	if n.Kind == 0 {
 		return On{}, errors.New("on: is required (on: {type: source.updated})")
 	}
@@ -888,7 +1011,7 @@ func parseOn(n *yaml.Node, key string, wake bool) (On, error) {
 		Data    map[string]string `yaml:"data"`
 		Space   string            `yaml:"space"`
 	}
-	if n.Kind == yaml.ScalarNode && key == "rules" {
+	if n.Kind == yaml.ScalarNode {
 		on.Type = n.Value
 	} else if err := strictDecode(n, &on); err != nil {
 		return On{}, fmt.Errorf("on: %v", err)

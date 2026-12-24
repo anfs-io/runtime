@@ -70,8 +70,9 @@ func (o *opts) value(n string) string {
 	return ""
 }
 
-// loadSpaces: the files named (each its own space), or every installed space (wsm ls --json). A
-// file's space path is what wsm calls the space with its id, else its directory's name.
+// loadSpaces: the files named (each its own space, read from the file), or every installed space
+// (wsm ls --json's rows: Discover). A file's space path is what wsm calls the space with its id,
+// else its directory's name.
 func loadSpaces(files []string) ([]*space.Space, error) {
 	env := validationEnv()
 	if len(files) == 0 {
@@ -93,8 +94,9 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 		}
 		dir := filepath.Dir(abs)
 		s := space.Load(abs, filepath.Base(dir), dir, env)
-		if p := paths[s.ID]; p != "" {
-			s.Path = p
+		if p := paths[s.ID]; p != "" && p != s.Path {
+			// again with wsm's path: what its messages name (wsm migrate <space>)
+			s = space.Load(abs, p, dir, env)
 		}
 		out = append(out, s)
 	}
@@ -120,11 +122,11 @@ type ruleRow struct {
 	Tools           []string `json:"tools"`
 	ToolsFrom       string   `json:"tools_from"`
 	DisallowedTools []string `json:"disallowed_tools"`
-	// the space's approvals: as the files say, its own merged down the spaces above it (wsm policy
-	// ls; not what is in force: agm message, the policy)
+	// the space's anfsd.approvals as the files say, its own merged down the spaces above it (wsm
+	// policy ls; not what is in force: agm message, the policy)
 	Approvals      string `json:"approvals"`
 	ApprovalsError string `json:"approvals_error"`
-	// the space's post_merge: (a source's suite after its main moves), and why it is invalid
+	// the space's anfsd.post_merge (a source's suite after its main moves), and why it is invalid
 	PostMerge      map[string][]string `json:"post_merge"`
 	PostMergeError string              `json:"post_merge_error"`
 	Reason         string              `json:"reason"`
@@ -166,7 +168,7 @@ func rowOf(r *space.Rule) ruleRow {
 	if r.Space.PostMergeErr != nil {
 		row.PostMergeError = r.Space.PostMergeErr.Error()
 	}
-	// the space's own (dispatch: read for rules:) beside the rule's
+	// the space's own beside the rule's
 	row.Warnings = append(append([]string{}, r.Warnings...), r.Space.Warnings...)
 	row.Tools, row.ToolsFrom = append([]string{}, r.Tools...), r.ToolsFrom
 	row.DisallowedTools = append([]string{}, r.DisallowedTools...)
@@ -358,8 +360,8 @@ func matchCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 				continue
 			}
 			if r.Status == space.StatusOff {
-				// the space's dispatcher: is none: anfsd never acts on it (02d)
-				row.Result, row.Why = "off", "dispatcher: none: anfsd does not dispatch this space"
+				// the space's anfsd.dispatcher is none: anfsd never acts on it (02d)
+				row.Result, row.Why = "off", "anfsd.dispatcher: none: anfsd does not dispatch this space"
 				if !r.Matches(ev, d.SpacePath(ev.Scope)) {
 					row.Why += " (and it would not match)"
 				}

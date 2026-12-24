@@ -10,17 +10,20 @@ import (
 	"time"
 )
 
-// Installed is a row of `wsm ls --json`, as far as anfsd needs it.
+// Installed is a row of `wsm ls --json`, as far as anfsd needs it: Sections is every block of the
+// space's file but wsm's own, by its package's name (anfs-98gdy): anfsd reads its own and agm's.
 type Installed struct {
-	Space  string  `json:"space"`
-	Status *string `json:"status"`
-	Dir    *string `json:"dir"`
-	ID     *string `json:"id"`
+	Space    string                     `json:"space"`
+	Status   *string                    `json:"status"`
+	Dir      *string                    `json:"dir"`
+	ID       *string                    `json:"id"`
+	Sections map[string]json.RawMessage `json:"sections"`
 }
 
 // Discover lists the installed spaces with an id (`wsm ls --json`: a tool reads another's list
-// with --json) and loads each one's space.yml, its approvals: as the spaces above it merge them
-// (`wsm policy ls --json`, policies.go). wsm is the program (wsm on PATH by default).
+// with --json, never its files) and loads each one from its row: its anfsd and agm blocks
+// (sections), their relative paths from its dir, its anfsd.approvals as the spaces above it merge
+// them (`wsm policy ls --json`, policies.go). wsm is the program (wsm on PATH by default).
 func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 	if wsm == "" {
 		wsm = "wsm"
@@ -49,16 +52,36 @@ func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 		if r.Status != nil && (*r.Status == "invalid" || *r.Status == "not in the source") {
 			continue
 		}
-		s := Load(filepath.Join(*r.Dir, "space.yml"), r.Space, *r.Dir, env)
-		if s.Err == nil && s.ID != *r.ID {
-			s.Err = fmt.Errorf("id %s, but wsm says %s", s.ID, *r.ID)
-		}
-		spaces = append(spaces, s)
+		spaces = append(spaces, FromRow(r, env))
 	}
-	// approvals: down the spaces, tightened only (policies.go)
+	// anfsd.approvals down the spaces, tightened only (policies.go)
 	pol, perr := ReadPolicies(ctx, wsm)
 	ApplyPolicies(spaces, pol, perr)
 	return spaces, nil
+}
+
+// FromRow is the space a wsm ls --json row says (its id, dir and the blocks anfsd reads), parsed as
+// the file would be: {id, anfsd: sections.anfsd, agm: sections.agm} (JSON is YAML). File is the
+// space's space.yml, for display and the policy's sha (internal/land).
+func FromRow(r Installed, env Env) *Space {
+	dir, id := "", ""
+	if r.Dir != nil {
+		dir = *r.Dir
+	}
+	if r.ID != nil {
+		id = *r.ID
+	}
+	doc := map[string]json.RawMessage{}
+	idJSON, _ := json.Marshal(id)
+	doc["id"] = idJSON
+	for _, k := range []string{BlockAnfsd, BlockAgm} {
+		if v, ok := r.Sections[k]; ok {
+			doc[k] = v
+		}
+	}
+	b, _ := json.Marshal(doc)
+	s := &Space{Path: r.Space, Dir: dir, File: filepath.Join(dir, "space.yml"), Roles: map[string]*Role{}, Approvals: DefaultApprovals()}
+	return parse(s, b, env)
 }
 
 // Rules is every rule of the spaces, in order.

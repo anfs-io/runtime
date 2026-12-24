@@ -392,16 +392,16 @@ func TestOff(t *testing.T) {
 func TestSpaceDispatcherNoneAndInvalidRole(t *testing.T) {
 	r := newRig(t)
 	r.marker("up")
-	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\ndispatcher: none\nagents: {coordinator: {agent: anfs/coordinator, run: always}}\n"), "anfs", "/sp", testEnv())})
+	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\nanfsd: {dispatcher: none}\nagm: {agents: {coordinator: {agent: anfs/coordinator, run: always}}}\n"), "anfs", "/sp", testEnv())})
 	r.start()
-	if st := r.until(StateOff); !strings.Contains(st.Reason, "dispatcher: none") {
+	if st := r.until(StateOff); !strings.Contains(st.Reason, "anfsd.dispatcher: none") {
 		t.Error(st.Reason)
 	}
-	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\nagents: {coordinator: {agent: anfs/coordinator, run: forever}}\n"), "anfs", "/sp", testEnv())})
+	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\nagm: {agents: {coordinator: {agent: anfs/coordinator, run: forever}}}\n"), "anfs", "/sp", testEnv())})
 	if st := r.until(StateInvalid); !strings.Contains(st.Reason, "event or always") {
 		t.Error(st.Reason)
 	}
-	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\nagents: {coordinator: {agent: anfs/coordinator, run: always}}\n"), "anfs", "/sp", testEnv())})
+	r.m.Spaces([]*space.Space{space.Parse([]byte("id: abcde23456\nagm: {agents: {coordinator: {agent: anfs/coordinator, run: always}}}\n"), "anfs", "/sp", testEnv())})
 	r.until(StateRunning)
 }
 

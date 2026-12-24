@@ -13,9 +13,9 @@ import (
 
 // The effective policy is not a space's file: it is the one the person last accepted, kept in
 // <PolicyDir>/<space id>.json. A space first seen gets all person. At each rule load the file's
-// approvals: (down the spaces: internal/space's policies.go) is compared with it: equal, nothing;
+// anfsd.approvals (down the spaces: internal/space's policies.go) is compared with it: equal, nothing;
 // a tightening (no step from person to auto: a parent's auto to person, inherited or the space's
-// own, an invalid approvals: read as all person), in force at once, by anfsd, a request for an
+// own, an invalid anfsd.approvals read as all person), in force at once, by anfsd, a request for an
 // earlier change superseded (a policy only tightened needs no consent: anfs-30w1u); a loosening,
 // the accepted one stays in force and a policy approval is requested (was, now) once per distinct
 // content, a newer change superseding it. A policy approval is always the person's and answered
@@ -77,7 +77,7 @@ func fileSha(path string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// Spaces compares each space's approvals: with the policy in force, after each rule load
+// Spaces compares each space's anfsd.approvals with the policy in force, after each rule load
 // (dispatch.Dispatcher.Loaded); then the lander looks at what waits.
 func (l *Lander) Spaces(spaces []*space.Space) {
 	l.mu.Lock()
@@ -149,7 +149,7 @@ func (l *Lander) comparePolicy(s *space.Space, all []*Approval) {
 		File: s.File, FileSha: fileSha(s.File), Policy: space.PolicyPerson + " (always: a policy change)", Terminal: true,
 		Commands: [][]string{}}
 	if s.ApprovalsErr != nil {
-		a.Detail = "the file's approvals: is invalid (" + s.ApprovalsErr.Error() + "): read as all person"
+		a.Detail = "the file's anfsd.approvals is invalid (" + s.ApprovalsErr.Error() + "): read as all person"
 	}
 	if err := l.request(a); err != nil {
 		l.logf("policy of %s: not requested: %v", s.Path, err)
