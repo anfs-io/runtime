@@ -642,7 +642,7 @@ func ReadLink(p Paths) (Link, error) {
 }
 
 // Host is this host's name, the host extension anfsd's own events carry and the one dispatch
-// and the report sink act for (spec 0.50.0): ANFS_HOST, else the host link.env names (anfs/nats
+// acts for (spec 0.50.0): ANFS_HOST, else the host link.env names (anfs/nats
 // writes ANFS_NATS_HOST: ANFS_HOST as anfs's settings have it), else its domain, else the
 // OS's host name; each as cloudevent.HostName makes it (the kernel's events.sh does the same).
 func Host(getenv func(string) string, link Link, osHost func() (string, error)) string {

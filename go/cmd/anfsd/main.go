@@ -3,8 +3,7 @@
 // dispatcher (the dispatch rules in the installed spaces' space.yml, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
-// anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the report sink (anfsd-sink-report: anfs bug __sink --commit renders
-// and commits the report records), the recorder (anfsd-recorder: what a layer
+// anfs inbox, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's rules: turn on, notify: person;
 // on the hub or a host alone, every host's), the spaces' long-running agents (agm up; internal/
@@ -59,7 +58,6 @@ import (
 	"github.com/anfs-io/runtime/go/internal/schedule"
 	"github.com/anfs-io/runtime/go/internal/sessionwatch"
 	"github.com/anfs-io/runtime/go/internal/shipper"
-	"github.com/anfs-io/runtime/go/internal/sink"
 	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/spool"
 	"github.com/anfs-io/runtime/go/internal/supervise"
@@ -333,12 +331,8 @@ func daemon(logf func(string, ...any)) int {
 	lander.Start(ctx)
 	summary.Start(ctx)
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(2)
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
-	go func() {
-		defer wg.Done()
-		(&sink.Sink{Logf: logf, Host: cfg.Host}).Run(ctx, b)
-	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()
 	// the hubs this host joined (a hub may be a leaf of another): their shared spaces only

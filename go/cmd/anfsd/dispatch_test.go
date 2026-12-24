@@ -192,8 +192,8 @@ func TestRenderCommand(t *testing.T) {
 }
 
 // anfsd run with a rule: a report.created line in the spool is a run (the fake harness), and its
-// run.submitted, run.working, run.completed, run.resolved are in the spool and on the bus; the report sink got
-// the report.created; SIGTERM leaves anfsd with exit 0
+// run.submitted, run.working, run.completed, run.resolved are in the spool and on the bus;
+// SIGTERM leaves anfsd with exit 0
 func TestRunDispatches(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
@@ -216,12 +216,10 @@ func TestRunDispatches(t *testing.T) {
 	}
 	defer b.Close()
 	ctx := context.Background()
-	// the consumers exist (deliver new: only what comes after them)
+	// the consumer exists (deliver new: only what comes after them)
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		_, e1 := b.JetStream().Consumer(ctx, bus.Stream, "anfsd-dispatch")
-		_, e2 := b.JetStream().Consumer(ctx, bus.Stream, "anfsd-sink-report")
-		if e1 == nil && e2 == nil {
+		if _, e1 := b.JetStream().Consumer(ctx, bus.Stream, "anfsd-dispatch"); e1 == nil {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -265,22 +263,6 @@ func TestRunDispatches(t *testing.T) {
 	starts := f.Starts()
 	if len(starts) != 1 || starts[0].Env["ANFS_AS"] != "anfs-dev/maintainer" || !strings.Contains(starts[0].Argv[len(starts[0].Argv)-1], filed.ID) {
 		t.Errorf("starts %+v", starts)
-	}
-	// the sink: anfs bug __sink got the report.created (and the run.* never)
-	deadline = time.Now().Add(10 * time.Second)
-	for {
-		ents, _ := filepath.Glob(filepath.Join(f.Log, "sink.*"))
-		if len(ents) == 1 {
-			b, _ := os.ReadFile(ents[0])
-			if !strings.Contains(string(b), filed.ID) {
-				t.Errorf("sink got %s", b)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("sink: %d calls\n%s", len(ents), stderr.String())
-		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	// the spool has every transition, each one valid
 	n := 0

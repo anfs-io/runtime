@@ -91,7 +91,7 @@ func HostName(raw string) string {
 
 // Foreign says whether the event was written on another host than host: it names a host, and
 // not this one. An event with no host (written before the host extension) is this host's. What acts on
-// events (dispatch, the report sink, notifications) acts only on its own host's; the recorder
+// events (dispatch, notifications) acts only on its own host's; the recorder
 // records every host's.
 func (e Event) Foreign(host string) bool { return e.Host != "" && host != "" && e.Host != host }
 

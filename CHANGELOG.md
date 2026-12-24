@@ -7,15 +7,10 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
-- **A hub's report sink takes this host's events only** (anfs-860hm): another host's `report.*`
-  is acked, never handed to `anfs bug __sink`, which no longer makes a docs store's item from it
-  (a report makes no item until `agm message` lands). `sink.Sink.Role` is gone.
-
-- **The report sink only delivers** (anfs-zf3vi): it runs `anfs bug __sink --commit`, and the
-  kernel commits what it rendered through core's `commit.sh`, as cxm and rsm commit (its hooks
-  run; the message and trailers unchanged). `internal/sink/commit.go` is gone, with its pending
-  changes in memory: a refused commit is the command's exit 1, delivered again like a failed
-  render. Needs the kernel's `__sink --commit` (anfs/kernel, the same release).
+- **The report sink is gone, with `anfs bug`** (anfs-tu6kr): the consumer `anfsd-sink-report`
+  and `internal/sink` are removed; nothing renders `report.*` events into a report file. Reports
+  between spaces come back as `agm message` (anfs-iwpr3). An existing `anfsd-sink-report`
+  consumer on a stream is left as it is: `nats consumer rm ANFS anfsd-sink-report` drops it.
 
 - **A hub takes 64 devices at the defaults, not one** (anfs-ytxbm): a staging stream
   (`ANFS_SRC_<device>`) is made at `ANFSD_STAGING_MAX_BYTES` (16MiB; never more than
@@ -33,7 +28,7 @@ tagged together with one version, runtime too when it did not change.
   Needs anfs/agm 0.51.0-dev.11 (one watch a machine) and anfs/herdr 0.6.1 (a watch never starts
   the core).
 
-- **`anfs report` is `anfs bug`** (anfs-x11ls): the report sink runs `anfs bug __sink`, the
+- **`anfs report` is `anfs bug`** (anfs-x11ls): the
   post-merge suite `anfs bug new|status|note`, landing `anfs bug close`; the agents' brief says
   `anfs bug close` is the person's. The events keep their type (`report.*`) and the reports their
   ids. Needs the kernel's `anfs bug`: an anfsd before this one gets 64 from each of those calls.

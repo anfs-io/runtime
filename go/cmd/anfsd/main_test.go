@@ -293,7 +293,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			s, _ := os.ReadFile(st)
-			_, rerr := b.JetStream().Consumer(context.Background(), bus.Stream, "anfsd-sink-report")
+			_, rerr := b.JetStream().Consumer(context.Background(), bus.Stream, "anfsd-dispatch")
 			if strings.Contains(string(s), want) && rerr == nil {
 				break
 			}

@@ -60,8 +60,6 @@ go/internal/postmerge        the full suite after a merge (post_merge:): on each
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
                              limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
-go/internal/sink             the consumer anfsd-sink-report: anfs bug __sink --commit per report.* event (this host's
-                             only); the kernel renders and commits, anfsd only delivers (anfs-zf3vi)
 go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
                              default; notify.test always), a 10 s window per space, one a minute;
                              delivered by the kernel's anfs notify (a fixed argv, its --json answer);
@@ -84,7 +82,7 @@ go/internal/sessionwatch     agm session watch kept running (ANFSD_WATCH): resta
 go/internal/testnats         an embedded nats-server for tests (restartable, same port and store; a
                              config's leafnodes, Leaves, FreePort: bus/leaf_test.go's hub and leaf)
 go/internal/testfake         the fakes tests run instead of programs: an agent CLI (as claude, opencode,
-                             pi, agy), anfs (report __sink, close, new, note, status), agm (work:
+                             pi, agy), anfs (bug close, new, note, status), agm (work:
                              path, new, env, with origins as worktrees),
                              wsm, podman (away, or recorded lines), ppm (install recorded, git diff),
                              pcm (git diff)

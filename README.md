@@ -35,14 +35,7 @@ notification, below) are read
 by one parser here, matched against the stream through the durable consumer `anfsd-dispatch`, and
 each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm work`
 job, in its own session, with the access its harness can enforce, its life recorded in
-`~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
-sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
-`anfs bug __sink --commit`, which renders the report records into the report file (the kernel's
-`lib/anfs/report.sh`; a file in a docs store is a plain file, and a report makes no item:
-anfs-860hm), and commits that one path itself through core's `commit.sh` (`Generated-By: anfsd
-report sink`, never pushed; anfs-zf3vi). anfsd only delivers:
-a failure, a render's or a refused commit's (mid-rebase or -merge, a detached HEAD), is delivered
-again, 5 tries in all, then logged and dropped. A rule's `on.type` is
+`~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
 and `{{data.<key>}}` read data's top-level strings (a number or an object never matches and
 renders empty). `run.completed` (and `run.failed` when known) carries the run usage: `model`,
@@ -225,7 +218,7 @@ read (warned).
 **A space can turn anfsd's dispatcher off**: `dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
 filters; its queued and held runs end `run.canceled by=dispatcher:none` at the reload, working
-runs go on, and `redispatch` refuses it. The shipper and the report sink are unaffected.
+runs go on, and `redispatch` refuses it. The shipper is unaffected.
 
 And **the podman follower** (agents/02c): one child, `podman events --format json --filter
 type=container --filter type=pod`, whose container and pod lifecycle (created, started, stopped,
@@ -281,7 +274,7 @@ anfsd version
 It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), `anfs bug __sink`, the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs bug new|status|note` for it, and to
+--json`, `agm work new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `post_merge:` suite and `anfs bug new|status|note` for it, and to
 land `git`, `ppm install` and `anfs bug close` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).
@@ -320,7 +313,7 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
   a device that slept catches up. A host can be a leaf in one join and the hub of another.
 - A star, never a mesh: no stream sources a stream that sources it, so nothing loops and nothing
   relies on the duplicate window to stop an echo.
-- **Only this host's events act here**: dispatch and the report sink skip an event whose `host`
+- **Only this host's events act here**: dispatch skips an event whose `host`
   names another host (an event with none is this host's): its record, checkouts, rules and inbox
   are on the host that wrote it (a hub skips its leaves' too).
 - **One host tells the person of each event, so nothing is told twice** (anfs-9i7j): the hub, or
