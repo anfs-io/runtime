@@ -337,7 +337,7 @@ func daemon(logf func(string, ...any)) int {
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
 	go func() {
 		defer wg.Done()
-		(&sink.Sink{Logf: logf, Host: cfg.Host, Role: cfg.Nats.Link.Role}).Run(ctx, b)
+		(&sink.Sink{Logf: logf, Host: cfg.Host}).Run(ctx, b)
 	}()
 	rec := &recorder.Recorder{Events: cfg.Paths.Events, Logf: logf}
 	go func() { defer wg.Done(); rec.Run(ctx, b) }()

@@ -41,26 +41,3 @@ func TestForeignHostNotRendered(t *testing.T) {
 		t.Errorf("the foreign one not acked: %+v", ci)
 	}
 }
-
-// a hub hands another host's report.* to __sink too (which writes it into a docs store only)
-func TestForeignHostRenderedOnHub(t *testing.T) {
-	f, b, ctx := setup(t)
-	s := &Sink{Anfs: f.Anfs, Logf: (&logs{}).logf, Host: "mbp2", Role: "hub"}
-	go s.Run(ctx, b)
-	waitFor(t, "the consumer", func() bool {
-		_, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
-		return err == nil
-	})
-	l, ev, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: "r-1", Actor: "shell:t", Host: "sapphire",
-		Data: map[string]string{"to": "file"}}, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.JetStream().Publish(ctx, ev.NatsSubject(), l); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "a render", func() bool { return len(sinkCalls(f)) == 1 })
-	if calls := sinkCalls(f); calls[0] != strings.TrimSpace(string(l)) {
-		t.Errorf("calls %v", calls)
-	}
-}

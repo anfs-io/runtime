@@ -37,10 +37,10 @@ each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states). And **the report
 sink**: the consumer `anfsd-sink-report` (`anfs.*.anfs.report.>`) hands each `report.*` event to
-`anfs bug __sink --commit`, which renders the report records into the report file, or, when that file is
-in a docs store (anfs/dsm's format 2), each report as the store's item (`items/<id>-<slug>.md`, the kernel's
-`lib/anfs/report.sh`), and commits that one path itself through core's `commit.sh` (`Dsm-Item:`
-for an item, `Generated-By: anfsd report sink`, never pushed; anfs-zf3vi). anfsd only delivers:
+`anfs bug __sink --commit`, which renders the report records into the report file (the kernel's
+`lib/anfs/report.sh`; a file in a docs store is a plain file, and a report makes no item:
+anfs-860hm), and commits that one path itself through core's `commit.sh` (`Generated-By: anfsd
+report sink`, never pushed; anfs-zf3vi). anfsd only delivers:
 a failure, a render's or a refused commit's (mid-rebase or -merge, a detached HEAD), is delivered
 again, 5 tries in all, then logged and dropped. A rule's `on.type` is
 the short type (`report.*`; another layer's with its namespace, `cnfs.partitia.*`), its `on.data`
@@ -322,10 +322,7 @@ and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spa
   relies on the duplicate window to stop an echo.
 - **Only this host's events act here**: dispatch and the report sink skip an event whose `host`
   names another host (an event with none is this host's): its record, checkouts, rules and inbox
-  are on the host that wrote it. One exception: one host per bus writes into a docs store, the
-  hub, so a hub's report sink hands another host's `report.*` to `anfs bug __sink` too, which
-  makes or updates that report's item from the event's data (a leaf's sink writes nothing into a
-  docs store; a person's own report file takes this host's reports only, as before).
+  are on the host that wrote it (a hub skips its leaves' too).
 - **One host tells the person of each event, so nothing is told twice** (anfs-9i7j): the hub, or
   a host alone, runs the notify sink for every host's events (its stream holds its leaves'); a
   space's rule matches a leaf's event as its own (a space has one id on every host), and the text

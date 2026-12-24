@@ -2,15 +2,13 @@
 // anfsd-sink-report (anfs.*.anfs.report.>) hands each event, one at a time, to `anfs bug __sink
 // --commit` (the kernel's plumbing) on stdin. The render and its commit are the kernel's (anfsd
 // is the bus: it moves the event, the tool does the work; anfs-zf3vi): idempotent, under its own
-// lock, into a person's own file, the file as a view of the records, or into a docs store (dsm's
-// format 2), the report as its item (items/<id>-<slug>.md); what it wrote committed through
+// lock, into the report file, the file as a view of the records; what it wrote committed through
 // core's commit.sh. A failure (a render, or a commit refused) is delivered again, at most 5 times
 // in all, then logged and dropped (the record is still there; the next report.* of it renders it
 // and commits what is not committed, and so does `anfs bug new` or `close` while anfsd is down).
 //
-// Another host's events (spec 0.50.0's host extension) are acked, not rendered, but on a hub: there
-// they go to __sink too, which writes them into a docs store only (one host per bus writes into
-// the store, the hub; its record is on that host, so the item is made from the event's data).
+// Another host's events (spec 0.50.0's host extension) are acked, not rendered: its record is on
+// that host. A report makes no docs store's item (anfs-860hm).
 package sink
 
 import (
@@ -47,16 +45,13 @@ type Sink struct {
 	// unique only per host and space. __sink is told it (ANFS_HOST), so both agree on what is
 	// another host's
 	Host string
-	// Role is this host's part on the bus (link.env: alone, hub, leaf): on a hub another host's
-	// report.* goes to __sink too, which renders it into a docs store only
-	Role string
 }
 
 // Config is the consumer's.
 func Config() jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
 		Durable:       Consumer,
-		Description:   "anfsd's report sink: anfs bug __sink renders each report.* into the report file or a docs store's item",
+		Description:   "anfsd's report sink: anfs bug __sink renders each report.* into the report file",
 		FilterSubject: Filter,
 		DeliverPolicy: jetstream.DeliverNewPolicy,
 		AckPolicy:     jetstream.AckExplicitPolicy,
@@ -111,7 +106,7 @@ func (s *Sink) Render(ctx context.Context, line []byte) error {
 // Handle is one message: delivered to the render (which commits what it wrote), acked; a failure
 // delivered again after a delay, or after the last try logged and dropped.
 func (s *Sink) Handle(ctx context.Context, m jetstream.Msg) {
-	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) && s.Role != "hub" {
+	if ev, perr := cloudevent.Parse(m.Data()); perr == nil && ev.Foreign(s.Host) {
 		m.Ack()
 		return
 	}

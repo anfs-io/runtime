@@ -7,6 +7,10 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **A hub's report sink takes this host's events only** (anfs-860hm): another host's `report.*`
+  is acked, never handed to `anfs bug __sink`, which no longer makes a docs store's item from it
+  (a report makes no item until `agm message` lands). `sink.Sink.Role` is gone.
+
 - **The report sink only delivers** (anfs-zf3vi): it runs `anfs bug __sink --commit`, and the
   kernel commits what it rendered through core's `commit.sh`, as cxm and rsm commit (its hooks
   run; the message and trailers unchanged). `internal/sink/commit.go` is gone, with its pending

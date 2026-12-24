@@ -60,8 +60,8 @@ go/internal/postmerge        the full suite after a merge (post_merge:): on each
 go/internal/harness          one file per harness: claude, opencode, pi, antigravity (argv, env, files),
                              the summary of a run's output, its usage (usage.go), the text of its stream
                              limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
-go/internal/sink             the consumer anfsd-sink-report: anfs bug __sink --commit per report.* event (a hub: every
-                             host's); the kernel renders and commits, anfsd only delivers (anfs-zf3vi)
+go/internal/sink             the consumer anfsd-sink-report: anfs bug __sink --commit per report.* event (this host's
+                             only); the kernel renders and commits, anfsd only delivers (anfs-zf3vi)
 go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
                              default; notify.test always), a 10 s window per space, one a minute;
                              delivered by the kernel's anfs notify (a fixed argv, its --json answer);
