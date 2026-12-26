@@ -2,8 +2,8 @@
 // the tools, to NATS JetStream's stream ANFS, each line as it is, exactly once per event id), the
 // dispatcher (the rules of the installed spaces' anfsd.routes, from wsm ls --json, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
-// $XDG_STATE_HOME/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
-// agm message, performed here; $XDG_STATE_HOME/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
+// $XDG_STATE_HOME/anfs/tools/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
+// agm message, performed here; $XDG_STATE_HOME/anfs/tools/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
 // notify sink (anfsd-notify: anfs notify for the events a space's anfsd.routes turn on, notify: person;
 // on the hub or a host alone, every host's), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
@@ -93,7 +93,7 @@ Usage:
                      lines' scope and month; noncanonical is said, not failed.
                      Exit 1 when a line is invalid
   anfsd migrate      what an older anfsd kept in files moved to the bus: the pause flag
-                     (~/.local/state/anfsd/paused) into anfsd's bucket as dispatch.pause,
+                     (~/.local/state/anfs/tools/anfsd/paused) into anfsd's bucket as dispatch.pause,
                      read back, and what the bus says of the pause; the flag stays for the
                      person to remove. Exit 1 when the bus then says not paused
   anfsd hooks serve  the webhook receiver alone, in the foreground, until SIGTERM: what
@@ -114,12 +114,12 @@ Usage:
   anfsd version      print the version
   anfsd help         this
 
-Reads ~/.config/anfsd/anfsd.env and anfsd.local.env (the environment wins), NATS's
-port and the anfsd user's password from ~/.local/state/nats; keeps its cursors in
-~/.local/state/anfsd/cursors.json, its runs in ~/.local/state/anfsd/runs/ and
-podman's state in ~/.local/state/anfsd/podman.json, the notifier's in notify.json, the
-approvals in ~/.local/state/anfsd/approvals/, the policies in force in ~/.local/state/anfsd/policy/ and
-the post-merge suite's runs (anfsd.post_merge) in ~/.local/state/anfsd/post-merge/<source>/.
+Reads ~/.config/anfs/tools/anfsd/anfsd.env and anfsd.local.env (the environment wins), NATS's
+port and the anfsd user's password from ~/.local/state/anfs/tools/nats; keeps its cursors in
+~/.local/state/anfs/tools/anfsd/cursors.json, its runs in ~/.local/state/anfs/tools/anfsd/runs/ and
+podman's state in ~/.local/state/anfs/tools/anfsd/podman.json, the notifier's in notify.json, the
+approvals in ~/.local/state/anfs/tools/anfsd/approvals/, the policies in force in ~/.local/state/anfs/tools/anfsd/policy/ and
+the post-merge suite's runs (anfsd.post_merge) in ~/.local/state/anfs/tools/anfsd/post-merge/<source>/.
 Logs to stderr.
 `
 
@@ -534,7 +534,7 @@ func hooksCmd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if cfg.Settings.HooksPort == 0 {
-		fmt.Fprintln(stderr, "anfsd: hooks: off (set ANFSD_HOOKS_PORT in ~/.config/anfsd/anfsd.local.env, then anfs bus restart)")
+		fmt.Fprintln(stderr, "anfsd: hooks: off (set ANFSD_HOOKS_PORT in ~/.config/anfs/tools/anfsd/anfsd.local.env, then anfs bus restart)")
 		return 1
 	}
 	if serve {

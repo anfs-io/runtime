@@ -42,7 +42,7 @@ func TestCommandLine(t *testing.T) {
 // A temp HOME as anfs/nats leaves it: the port and the anfsd user's password in STATE
 func home(t *testing.T, srv *testnats.Server, pw string) string {
 	h := t.TempDir()
-	ns := filepath.Join(h, ".local/state/nats")
+	ns := filepath.Join(h, ".local/state/anfs/tools/nats")
 	os.MkdirAll(filepath.Join(ns, "users"), 0o700)
 	os.WriteFile(filepath.Join(ns, "port"), []byte(strconv.Itoa(srv.Port)+"\n"), 0o600)
 	os.WriteFile(filepath.Join(ns, "users/anfsd"), []byte(pw+"\n"), 0o600)
@@ -131,7 +131,7 @@ func TestRunIdleAndStop(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	pidf := filepath.Join(h, ".local/state/anfsd/anfsd.pid")
+	pidf := filepath.Join(h, ".local/state/anfs/tools/anfsd/anfsd.pid")
 	b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: "pw"}, t.Logf)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestRunIdleAndStop(t *testing.T) {
 	}
 	// agm session watch (ANFSD_WATCH, on): the fake's, running all along, started once
 	var sw sessionwatch.State
-	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/session-watch.json")); json.Unmarshal(b, &sw) != nil || sw.State != "running" || sw.Restarts != 0 {
+	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/session-watch.json")); json.Unmarshal(b, &sw) != nil || sw.State != "running" || sw.Restarts != 0 {
 		t.Errorf("session-watch.json %s", b)
 	}
 	cmd.Process.Signal(syscall.SIGTERM)
@@ -207,10 +207,10 @@ func TestRunIdleAndStop(t *testing.T) {
 	if n := strings.Count(stderr.String(), "podman away: "); n != 1 {
 		t.Errorf("%d podman away lines:\n%s", n, stderr.String())
 	}
-	if st, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/podman.json")); !strings.Contains(string(st), `"state":"away"`) {
+	if st, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/podman.json")); !strings.Contains(string(st), `"state":"away"`) {
 		t.Errorf("podman.json %s", st)
 	}
-	c, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/cursors.json"))
+	c, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/cursors.json"))
 	if !strings.Contains(string(c), "machine/") {
 		t.Errorf("cursors %s", c)
 	}
@@ -236,7 +236,7 @@ func TestShipOnce(t *testing.T) {
 		t.Fatalf("again: exit %d out %q", c, out.String())
 	}
 	// no port file: says what to install
-	os.Remove(filepath.Join(h, ".local/state/nats/port"))
+	os.Remove(filepath.Join(h, ".local/state/anfs/tools/nats/port"))
 	errb.Reset()
 	if c := run([]string{"ship", "--once"}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "ppm install anfs/nats") {
 		t.Fatalf("exit %d err %q", c, errb.String())
@@ -248,8 +248,8 @@ func TestShipOnce(t *testing.T) {
 func TestPodmanOff(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
-	os.MkdirAll(filepath.Join(h, ".config/anfsd"), 0o755)
-	os.WriteFile(filepath.Join(h, ".config/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\nANFSD_WATCH=off\n"), 0o644)
+	os.MkdirAll(filepath.Join(h, ".config/anfs/tools/anfsd"), 0o755)
+	os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\nANFSD_WATCH=off\n"), 0o644)
 	bin := build(t)
 	cmd := exec.Command(bin, "run")
 	f, e := env(t, h)
@@ -259,7 +259,7 @@ func TestPodmanOff(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	st := filepath.Join(h, ".local/state/anfsd/podman.json")
+	st := filepath.Join(h, ".local/state/anfs/tools/anfsd/podman.json")
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		b, _ := os.ReadFile(st)
@@ -278,7 +278,7 @@ func TestPodmanOff(t *testing.T) {
 	if n := f.PodmanStarts(); n != 0 {
 		t.Errorf("podman started %d times", n)
 	}
-	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/session-watch.json")); !strings.Contains(string(b), `"state":"off"`) {
+	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/session-watch.json")); !strings.Contains(string(b), `"state":"off"`) {
 		t.Errorf("session-watch.json %s", b)
 	}
 	if _, err := os.Stat(filepath.Join(f.Log, "watch.started")); err == nil {
@@ -296,12 +296,12 @@ func TestNotifyOnAndOff(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 		h := home(t, srv, "pw")
-		os.MkdirAll(filepath.Join(h, ".config/anfsd"), 0o755)
+		os.MkdirAll(filepath.Join(h, ".config/anfs/tools/anfsd"), 0o755)
 		local := "ANFSD_PODMAN=off\n"
 		if !on {
 			local += "ANFSD_NOTIFY=off\n"
 		}
-		os.WriteFile(filepath.Join(h, ".config/anfsd/anfsd.local.env"), []byte(local), 0o644)
+		os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte(local), 0o644)
 		cmd := exec.Command(build(t), "run")
 		_, e := env(t, h)
 		cmd.Env = e
@@ -318,7 +318,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		if !on {
 			want = `"state":"off"`
 		}
-		st := filepath.Join(h, ".local/state/anfsd/notify.json")
+		st := filepath.Join(h, ".local/state/anfs/tools/anfsd/notify.json")
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			s, _ := os.ReadFile(st)

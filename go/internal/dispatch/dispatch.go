@@ -8,7 +8,7 @@
 // never overtakes an earlier one (02d). One record per rule and event id: a redelivery finds it
 // and is acked. The message is acked only once the record is written.
 //
-// agm session create --event (02d) leaves a request in ~/.local/state/anfsd/redispatch/: read at start
+// agm session create --event (02d) leaves a request in ~/.local/state/anfs/tools/anfsd/redispatch/: read at start
 // and after each reload (SIGHUP), it submits a run skipping stale, rate and loop.
 //
 // The rules are read at start, on SIGHUP (anfs bus reload) and on a source.updated event, which

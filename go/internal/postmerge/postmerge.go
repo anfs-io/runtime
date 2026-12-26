@@ -11,7 +11,7 @@
 // under a timeout. Two things are shared with this machine on purpose: the suite runner's cache
 // directory ($XDG_CACHE_HOME/anfs: tests/all's one-full-run lock and its file times) is linked in,
 // and the runner's history lines ($XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl) are appended to the
-// host's after the run. Its output and result stay in ~/.local/state/anfsd/post-merge/<org>/<label>/<commit>/
+// host's after the run. Its output and result stay in ~/.local/state/anfs/tools/anfsd/post-merge/<org>/<label>/<commit>/
 // (output.log, result.json), the source by its id; <org>/<label>/status.json is what runs, waits and last ended (anfs bus
 // status reads it).
 //
@@ -108,7 +108,7 @@ type Running struct {
 // Runner runs the suites. Fill the fields, Start, then Spaces (each load) and Updated (each
 // source.updated); Wait after ctx is done.
 type Runner struct {
-	Dir     string   // ~/.local/state/anfsd/post-merge
+	Dir     string   // ~/.local/state/anfs/tools/anfsd/post-merge
 	Sources string   // ANFS_SOURCES_HOME: <Sources>/<org>/<label> is the source <org>/<label>'s live checkout
 	Events  string   // the spool
 	Env     []string // anfsd's environment (nil: the process's)

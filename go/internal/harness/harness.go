@@ -132,7 +132,7 @@ func Secrets(home, state string) []string {
 		home + "/.git-credentials",
 		home + "/.netrc",
 		home + "/.claude/.credentials.json",
-		state + "/nats",
+		state + "/anfs/tools/nats",
 		state + "/anfs/rpc",
 	}
 }

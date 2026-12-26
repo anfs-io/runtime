@@ -165,7 +165,7 @@ func TestMatchCommand(t *testing.T) {
 		t.Errorf("passes:\n%s", s)
 	}
 	// nothing written, nothing started
-	if _, err := os.Stat(filepath.Join(f.Home, ".local/state/anfsd/runs")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(f.Home, ".local/state/anfs/tools/anfsd/runs")); !os.IsNotExist(err) {
 		t.Error("match wrote runs/")
 	}
 	if len(f.Starts()) != 0 || len(f.AnfsCalls()) != 0 {
@@ -347,7 +347,7 @@ anfsd:
 `)
 	events := filepath.Join(h, ".local/state/anfs/events")
 	os.MkdirAll(filepath.Join(events, "abcde23456"), 0o755)
-	reqs := filepath.Join(h, ".local/state/anfsd/redispatch")
+	reqs := filepath.Join(h, ".local/state/anfs/tools/anfsd/redispatch")
 	os.MkdirAll(reqs, 0o700)
 	old := func(subject string) string {
 		l, _, err := cloudevent.Line(cloudevent.New{Scope: "abcde23456", Type: "report.created", Subject: subject, Actor: "shell:t"},
@@ -371,7 +371,7 @@ anfsd:
 		t.Fatal(err)
 	}
 	defer cmd.Process.Kill()
-	runs := filepath.Join(h, ".local/state/anfsd/runs")
+	runs := filepath.Join(h, ".local/state/anfs/tools/anfsd/runs")
 	states := func() map[string]string {
 		out := map[string]string{}
 		recs, _ := (supervise.Store{Dir: runs}).All()
@@ -436,7 +436,7 @@ anfsd:
 	cmd.Process.Signal(syscall.SIGHUP)
 	waitFor("r-new", "completed")
 	// the policy change asked at start; given at a terminal (message.answered, on the bus): in force
-	store := land.Store{Dir: filepath.Join(h, ".local/state/anfsd/approvals")}
+	store := land.Store{Dir: filepath.Join(h, ".local/state/anfs/tools/anfsd/approvals")}
 	all, _ := store.All()
 	if len(all) != 1 || all[0].Step != "policy" || all[0].State != land.Requested || all[0].Now != "merge=auto,install=person,push=person" {
 		t.Fatalf("%+v\n%s", all, stderr.String())
@@ -445,7 +445,7 @@ anfsd:
 		Actor: "shell:person", Data: map[string]string{"kind": "approval", "verb": "approve", "via": "cli", "terminal": "true"}}); err != nil {
 		t.Fatal(err)
 	}
-	pol := filepath.Join(h, ".local/state/anfsd/policy/abcde23456.json")
+	pol := filepath.Join(h, ".local/state/anfs/tools/anfsd/policy/abcde23456.json")
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if b, _ := os.ReadFile(pol); strings.Contains(string(b), `"approvals": "merge=auto,install=person,push=person"`) {
 			break

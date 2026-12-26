@@ -22,7 +22,7 @@ import (
 // anfsd.post_merge end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
 // main in the machine scope's spool is a run of the suite (a script committed in the temp source) in a
 // scratch checkout, then tests.passed in the space on the bus and the result in
-// ~/.local/state/anfsd/post-merge/anfs/kernel/<commit>/. anfsd routes --json shows the space's anfsd.post_merge.
+// ~/.local/state/anfs/tools/anfsd/post-merge/anfs/kernel/<commit>/. anfsd routes --json shows the space's anfsd.post_merge.
 func TestRunPostMerge(t *testing.T) {
 	bin := build(t)
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
@@ -107,7 +107,7 @@ func TestRunPostMerge(t *testing.T) {
 		t.Errorf("%+v", passed)
 	}
 	var res postmerge.Result
-	rb, _ := os.ReadFile(filepath.Join(h, ".local/state/anfsd/post-merge/anfs/kernel", head, "result.json"))
+	rb, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/post-merge/anfs/kernel", head, "result.json"))
 	if json.Unmarshal(rb, &res) != nil || res.Result != postmerge.Passed || res.Space != "anfs-dev" {
 		t.Errorf("result.json: %s", rb)
 	}

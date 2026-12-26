@@ -17,7 +17,7 @@ import (
 )
 
 // migrateCmd is `anfsd migrate`: what an older anfsd kept in files moved to where this one reads
-// it. Today the pause flag ($XDG_STATE_HOME/anfsd/paused, anfs-1e99h): its line into anfsd's own
+// it. Today the pause flag ($XDG_STATE_HOME/anfs/tools/anfsd/paused, anfs-1e99h): its line into anfsd's own
 // bucket as the bus's dispatch.pause, read back, and what the bus then says of the pause. The flag
 // is left where it is, for the person to remove once anfsd says it is paused. Run it with the new
 // anfsd stopped or before it starts; a second run moves nothing again.

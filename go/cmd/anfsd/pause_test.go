@@ -95,7 +95,7 @@ anfsd:
 	if err != nil {
 		t.Fatal(err)
 	}
-	runs := supervise.Store{Dir: filepath.Join(h, ".local/state/anfsd/runs")}
+	runs := supervise.Store{Dir: filepath.Join(h, ".local/state/anfs/tools/anfsd/runs")}
 	state := func() string {
 		recs, _ := runs.All()
 		for _, r := range recs {
@@ -117,11 +117,11 @@ anfsd:
 		t.Fatalf("paused, the run is %s with %d starts:\n%s", st, len(f.Starts()), d.stderr.String())
 	}
 	d.waitLog("dispatch paused (since "+since+" by shell:person: held across a restart): 1 runs wait", time.Second)
-	if _, err := os.Stat(filepath.Join(h, ".local/state/anfsd/paused")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(h, ".local/state/anfs/tools/anfsd/paused")); !os.IsNotExist(err) {
 		t.Errorf("a pause flag file: %v", err)
 	}
 	// dispatch.json says it (anfs bus status's pause row)
-	dj := filepath.Join(h, ".local/state/anfsd/dispatch.json")
+	dj := filepath.Join(h, ".local/state/anfs/tools/anfsd/dispatch.json")
 	paused := func() string {
 		var st supervise.SpendState
 		b, _ := os.ReadFile(dj)
@@ -176,7 +176,7 @@ func TestMigrateMovesThePauseFlag(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "the pause flag: none") {
 		t.Fatalf("no flag: %d %q", code, out)
 	}
-	flag := filepath.Join(h, ".local/state/anfsd/paused")
+	flag := filepath.Join(h, ".local/state/anfs/tools/anfsd/paused")
 	os.MkdirAll(filepath.Dir(flag), 0o700)
 	line := "since 2026-12-23T16:49:54Z by shell:person: the person's pause, restored"
 	os.WriteFile(flag, []byte(line+"\n"), 0o600)

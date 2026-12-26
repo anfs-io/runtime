@@ -32,7 +32,7 @@ setup() {
   command -v nats >/dev/null || skip "no nats CLI on PATH (the pinned v0.5.0: anfs/nats's pins.yml)"
   export HOME="$BATS_TEST_TMPDIR/home"
   unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
-  NS="$HOME/.local/state/nats"
+  NS="$HOME/.local/state/anfs/tools/nats"
   EV="$HOME/.local/state/anfs/events"
   mkdir -p "$NS/users" "$NS/jetstream" "$EV/machine" "$EV/abcde23456" "$BATS_TEST_TMPDIR/ports"
   chmod 700 "$NS"
@@ -143,7 +143,7 @@ ids() {
   [[ "$output" == *'"anfs.machine.anfs.report.created": 20'* ]]
   [[ "$output" == *'"anfs.abcde23456.anfs.report.created": 5'* ]]
   grep -q 'not shipped, not an event: machine/2026-10.jsonl at byte' "$BATS_TEST_TMPDIR/anfsd.log"
-  [ "$(cat "$HOME/.local/state/anfsd/anfsd.pid")" = "$ANFSD_PID" ]
+  [ "$(cat "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid")" = "$ANFSD_PID" ]
   # the stream as anfs/nats's settings make it
   run nats stream info ANFS --json
   [ "$(yq -p json -oy -r '.config.max_age' <<< "$output")" = 7776000000000000 ]
@@ -186,7 +186,7 @@ ids() {
   wait "$ANFSD_PID" 2>/dev/null || true
   spool machine 31 40
   # a crash between an ack and the cursor's write: the cursor behind, some lines sent again
-  printf '{"machine/2026-10.jsonl":0}\n' > "$HOME/.local/state/anfsd/cursors.json"
+  printf '{"machine/2026-10.jsonl":0}\n' > "$HOME/.local/state/anfs/tools/anfsd/cursors.json"
   start_anfsd
   wait_msgs 40
   sleep 1
@@ -204,8 +204,8 @@ ids() {
   wait "$ANFSD_PID" || rc=$?
   [ "$rc" -eq 0 ]
   ANFSD_PID=""
-  [ "$(cat "$HOME/.local/state/anfsd/cursors.json")" = "{\"machine/2026-10.jsonl\":$(wc -c < "$EV/machine/2026-10.jsonl" | tr -d ' ')}" ]
-  [ ! -e "$HOME/.local/state/anfsd/anfsd.pid" ]
+  [ "$(cat "$HOME/.local/state/anfs/tools/anfsd/cursors.json")" = "{\"machine/2026-10.jsonl\":$(wc -c < "$EV/machine/2026-10.jsonl" | tr -d ' ')}" ]
+  [ ! -e "$HOME/.local/state/anfs/tools/anfsd/anfsd.pid" ]
 }
 
 @test "dispatch: a report.created line in the spool is a run, its run.* in the stream" {
@@ -269,13 +269,13 @@ YML
   # record: ls, show, logs (rendered by this anfsd)
   [[ -n "${ANFS_CORE_LIB:-}" ]] || return 0
   local core="${ANFS_CORE_LIB%/distro/lib/anfs}" id sys="$BATS_TEST_TMPDIR/sys"
-  mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfsd" "$sys"
+  mkdir -p "$HOME/.local/lib/anfs.d" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd" "$sys"
   ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   : > "$HOME/.config/anfs/system.list"
-  printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfsd/anfsd.local.env"
+  printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$sys/yq"; ln -s "$(command -v bash)" "$sys/bash"; ln -s "$(command -v perl)" "$sys/perl"
-  id=$(basename "$(ls -d "$HOME"/.local/state/anfsd/runs/*/ | head -1)")
+  id=$(basename "$(ls -d "$HOME"/.local/state/anfs/tools/anfsd/runs/*/ | head -1)")
   agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/agm/home/.local/bin/agm" run "$@" </dev/null; }
   run agents ls --all
   [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*coordinator*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
@@ -422,7 +422,7 @@ SH
   [ "$(yq -p json -oy -r '.actor' <<< "$ev")" = podman ]
   [ "$(yq -p json -oy -r '.data.pcm' <<< "$ev")" = glitchtip ]
   [ "$(yq -p json -oy -r '.data.id' <<< "$ev")" = 2f820df40bb2 ]
-  grep -q '"state":"connected"' "$HOME/.local/state/anfsd/podman.json"
+  grep -q '"state":"connected"' "$HOME/.local/state/anfs/tools/anfsd/podman.json"
 }
 
 # The notify sink through the kernel (anfs-hgiui), when ANFS_CORE_LIB names a kernel checkout's lib/anfs:
@@ -434,7 +434,7 @@ SH
   [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
   local core="${ANFS_CORE_LIB%/distro/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
   local notes="$BATS_TEST_TMPDIR/notes"
-  mkdir -p "$bin" "$sp" "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfsd"
+  mkdir -p "$bin" "$sp" "$HOME/.local/lib/anfs.d" "$HOME/.local/bin" "$HOME/.config/anfs" "$HOME/.config/anfs/tools/anfsd"
   ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   ln -s "$core/packages/anfs/home/.config/anfs/anfs.env" "$HOME/.config/anfs/anfs.env"

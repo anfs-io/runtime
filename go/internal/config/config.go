@@ -27,17 +27,17 @@ import (
 // Paths are where anfsd's files are, from HOME and the XDG variables.
 type Paths struct {
 	Home      string
-	Config    string // $XDG_CONFIG_HOME/anfsd
-	State     string // $XDG_STATE_HOME/anfsd: cursors.json, anfsd.pid, anfsd.log (macOS), runs/, podman.json
-	Runs      string // $XDG_STATE_HOME/anfsd/runs: one directory per run (02b)
+	Config    string // $XDG_CONFIG_HOME/anfs/tools/anfsd
+	State     string // $XDG_STATE_HOME/anfs/tools/anfsd: cursors.json, anfsd.pid, anfsd.log (macOS), runs/, podman.json
+	Runs      string // $XDG_STATE_HOME/anfs/tools/anfsd/runs: one directory per run (02b)
 	Events    string // $XDG_STATE_HOME/anfs/events: the spool (lib/anfs/events.sh writes it)
-	NatsState string // $XDG_STATE_HOME/nats: port, users/anfsd (anfs/nats writes them)
+	NatsState string // $XDG_STATE_HOME/anfs/tools/nats: port, users/anfsd (anfs/nats writes them)
 	// Landing (04): the approvals' records and the policies in force (anfsd's), the sources'
 	// clones ($ANFS_DATA_HOME/sources)
-	Approvals string // $XDG_STATE_HOME/anfsd/approvals
-	Policy    string // $XDG_STATE_HOME/anfsd/policy
+	Approvals string // $XDG_STATE_HOME/anfs/tools/anfsd/approvals
+	Policy    string // $XDG_STATE_HOME/anfs/tools/anfsd/policy
 	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
-	InboxSummary string // $XDG_STATE_HOME/anfsd/inbox/summary.json
+	InboxSummary string // $XDG_STATE_HOME/anfs/tools/anfsd/inbox/summary.json
 	Sources      string
 	// Jobs is agm's jobs, a standard with no setting (core's anfs_jobs_home): <Jobs>/<job>/
 	Jobs string // $ANFS_DATA_HOME/jobs ($XDG_DATA_HOME/anfs/jobs)
@@ -100,7 +100,7 @@ type Nats struct {
 	Link Link
 }
 
-// Link is ~/.local/state/nats/link.env (spec 0.50.0, "Several hosts, one bus"): anfs/nats writes
+// Link is ~/.local/state/anfs/tools/nats/link.env (spec 0.50.0, "Several hosts, one bus"): anfs/nats writes
 // it from nats.env with server.conf, so anfsd and NATS never disagree. Absent: alone.
 //
 //	ANFS_NATS_ROLE=alone|hub|leaf
@@ -206,15 +206,24 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 		}
 		return filepath.Join(home, def)
 	}
-	cfg := xdg("XDG_CONFIG_HOME", ".config")
+	// anfs's own directory of each kind (paths.sh's ANFS_<KIND>_HOME), each tool's under its
+	// tools/<tool> (anfs_tool_paths): anfsd's and nats's among them
+	anfsCfg := filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "anfs")
+	if v := getenv("ANFS_CONFIG_HOME"); v != "" {
+		anfsCfg = v
+	}
 	state := xdg("XDG_STATE_HOME", ".local/state")
+	anfsState := filepath.Join(state, "anfs")
+	if v := getenv("ANFS_STATE_HOME"); v != "" {
+		anfsState = v
+	}
 	data := xdg("XDG_DATA_HOME", ".local/share")
 	p := Paths{
 		Home:      home,
-		Config:    filepath.Join(cfg, "anfsd"),
-		State:     filepath.Join(state, "anfsd"),
+		Config:    filepath.Join(anfsCfg, "tools", "anfsd"),
+		State:     filepath.Join(anfsState, "tools", "anfsd"),
 		Events:    filepath.Join(state, "anfs", "events"),
-		NatsState: filepath.Join(state, "nats"),
+		NatsState: filepath.Join(anfsState, "tools", "nats"),
 	}
 	if v := getenv("ANFSD_CONFIG_HOME"); v != "" {
 		p.Config = v

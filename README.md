@@ -38,7 +38,7 @@ and the rest at the top, `dispatch:` and `notify:` anywhere, is refused with `ne
 <space>`, never read), matched against the stream through the durable consumer `anfsd-dispatch`,
 and each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm job`
 job, in its own session, with the access its harness can enforce, its life recorded in
-`~/.local/state/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states).
+`~/.local/state/anfs/tools/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states).
 
 **A space has one standing position, its coordinator** (anfs-5biq8: roles are retired).
 `agm.coordinator` is a map: `harness` (default claude; `none`: no coordinator), `model`,
@@ -106,12 +106,12 @@ after `ANFSD_BREAKER` (3) runs failing in a row, anfsd's own), `{"paused":…,"s
 "reason":…}`, the newest by `since` holding (a pause wins a tie). anfsd names no bucket but its
 own: it lists them all and watches each. It fails closed: NATS away, a bucket not read, no
 `dispatch.pause` anywhere or one it cannot read, and nothing starts. `anfsd migrate` moves an
-older anfsd's flag file (`~/.local/state/anfsd/paused`) into its bucket, leaving the file; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
+older anfsd's flag file (`~/.local/state/anfs/tools/anfsd/paused`) into its bucket, leaving the file; the budget per event (each run's cost, its harness's `total_cost_usd` or, when it said
 nothing, its whole allowance, is `cost_usd` in `run.json`; a run whose trigger event's runs spent
 its rule's `budget_usd` is rejected `budget`, a run that starts gets the rest as
 `--max-budget-usd`); and the daily ceiling `ANFSD_DAILY_USD` (20): the last 24 h's spend plus the
 working runs' allowances plus the next run's stays under it, else runs wait; anfsd writes the
-count to `~/.local/state/anfsd/dispatch.json` (`day_usd`, `reserved_usd`, `ceiling_usd`, `at`) for
+count to `~/.local/state/anfs/tools/anfsd/dispatch.json` (`day_usd`, `reserved_usd`, `ceiling_usd`, `at`) for
 `anfs bus status`. A rule this machine lacks
 a program for (its harness, `agm` for a `job:`) is `unavailable`, not `invalid`. The trigger's
 `traceparent`/`tracestate` reach the run as `TRACEPARENT`/`TRACESTATE`. With
@@ -125,14 +125,14 @@ retired, and anfsd supervises no agent beyond its runs (`internal/resident`, `AN
 anfsd starting a headless coordinator on a message.
 
 An event rejected for `queue` or `rate` is unhandled; `agm session create --event` leaves a request in
-`~/.local/state/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
+`~/.local/state/anfs/tools/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
 
 **Landing** (agents/04): a rule may say which steps follow a run that ends with commits,
 `land: [merge, install]` (merge first; then install, push), and the check anfsd runs in the job
 first, `verify:` (an argv, templates allowed; required with `land:`). When the harness exits 0
 with commits and the verdict fixed, anfsd runs `verify:` (`run.working`, data `step: verify`); a
 failure is `run.failed reason=verify`, nothing requested, then its outcome (below). Then it records an **approval** for the merge
-(`~/.local/state/anfsd/approvals/<id>/`: `approval.json` with the shas, the counts and **the exact
+(`~/.local/state/anfs/tools/anfsd/approvals/<id>/`: `approval.json` with the shas, the counts and **the exact
 commands approve will run**, `commits.txt`, `diffstat.txt`, `verify.log`) and emits
 `approval.requested`; the run is `auth-required` and holds no slot. Given, anfsd performs the step
 with those fixed argv and no shell (merge: checks, then `git -C <origin> merge --ff-only <head>`
@@ -154,7 +154,7 @@ applied, the stricter stands, and `anfsd routes` warns). anfsd keeps no cascade 
 the steps from `wsm policy ls --json` (the kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`:
 the rows whose `field` is `anfsd.approvals.<step>`) at each rule load, and each space's own
 `anfsd.approvals` when wsm cannot say (a warning). What is in force is the policy the person last accepted
-(`~/.local/state/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
+(`~/.local/state/anfs/tools/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
 load a tightening (no step from `person` to `auto`: the space's own, or inherited when a space above
 it goes from `auto` to `person`) is in force at once, by `anfsd`, without asking (a policy only
 tightened needs no consent); a loosening keeps the old policy in force and requests a `policy`
@@ -184,7 +184,7 @@ stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismiss
 (`inbox.dismissed`, `dismissed.json` in its record; a held run is canceled), or redispatched (`agm session create --event`; a run
 held for the rate is released from that hold).
 
-**The inbox's summary** (agents/06b): `~/.local/state/anfsd/inbox/summary.json`, what waits on
+**The inbox's summary** (agents/06b): `~/.local/state/anfs/tools/anfsd/inbox/summary.json`, what waits on
 the person per space, so a Claude session's prompt hook (anfs/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
 one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs",
 "approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge kernel +3 (r-1)","install anfs/pcm"]}}}`
@@ -216,7 +216,7 @@ were sent on `day`; `rules`, the notify rules loaded; `test`, the last `notify.t
 for a while (off, with a warning); `ANFSD_NOTIFY_CMD` is not read (warned), and a `notify:` list
 (at the top or in `anfsd:`) is refused (`wsm migrate`).
 
-**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<org>/<source>: [argv...]}`, the source by its id as `source.updated` names it (the space anfs: `{anfs/kernel: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; a bare label or any other key: invalid; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd routes --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs source update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to this machine's, and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfsd/post-merge/<org>/<source>/<commit>/` (`output.log`, `result.json`) and `<org>/<source>/status.json` (running, queued, last; `anfs bus status` reads it). The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, and with failing files, from the runner's history lines else its `== <file>` sections, `first`, `files`, `tests`). A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
+**The full suite after a merge** (anfs-io/docs `notes/dev-speed/post-merge.md`): a space's `anfsd.post_merge: {<org>/<source>: [argv...]}`, the source by its id as `source.updated` names it (the space anfs: `{anfs/kernel: [packages/anfs/tests/all, --slow, --rerun, --no-timing]}`; a bare label or any other key: invalid; the program a path inside the checkout or a program on anfsd's PATH, no templates; invalid: none, the reason in `anfsd routes --json`'s `post_merge_error`) is run on that source's main each time main moves: a `source.updated` (the merge anfsd landed, a pull by `anfs source update`) whose `to` is on the source's `refs/heads/main` and has no result yet. In the background, outside the land lock: at most one running and one queued per source (a newer commit replaces the queued one), normal priority, under 1 h. The checkout is anfsd's own: `git clone --shared --no-checkout` of the live source into a scratch directory under `/tmp`, then a detached checkout of the commit; never the live checkout's working tree, never a worktree of it. The run has a temp HOME and every `XDG_*` and `TMPDIR` in that directory, of anfsd's environment only PATH, USER, LOGNAME, SHELL and the locale (no `ANFS_*`, `WSM_*`, `ANFSD_*` or credentials), git asking nobody, stdin `/dev/null`, its own session; the runner's cache directory (`$XDG_CACHE_HOME/anfs`: `tests/all`'s one-full-run lock and file times) is linked to this machine's, and its history lines are appended to this machine's `$XDG_STATE_HOME/anfs/tests/<YYYY-MM>.jsonl` after the run. Kept: `~/.local/state/anfs/tools/anfsd/post-merge/<org>/<source>/<commit>/` (`output.log`, `result.json`) and `<org>/<source>/status.json` (running, queued, last; `anfs bus status` reads it). The outcome is an event in the configuring space, subject the source, actor `anfsd`: `tests.passed` (data `commit`, `summary`: the runner's `N passed, N failed, ...` line verbatim, `log`, `trigger`) or `tests.failed` (also `detail`, and with failing files, from the runner's history lines else its `== <file>` sections, `first`, `files`, `tests`). A run that anfsd's stop interrupted keeps `running` in `status.json` and is queued again at the next start. When two spaces name the same source, the first by id is in force (logged).
 
 **A space can turn anfsd's dispatcher off**: `anfsd.dispatcher: none` in its `space.yml` (absent:
 `anfsd`). Its rules are still parsed and shown (status `off`), never loaded nor in the consumer's
@@ -249,7 +249,7 @@ service, the issue's link, its title, release, environment and `trace_id`), Graf
 `telemetry.alert` (subject `grafana:<fingerprint>`, data the rule, `status`, service, route, status
 code, the rule's link). A doorbell, not the record: an agent reads the rest from GlitchTip and
 Grafana. Deduped by fingerprint (written again when its status changes, or a day later), 10 posts a
-second, 1 MiB a body, loopback only. The token (32 random bytes, `~/.local/state/anfsd/hooks/token`,
+second, 1 MiB a body, loopback only. The token (32 random bytes, `~/.local/state/anfs/tools/anfsd/hooks/token`,
 0600) is in every path: `anfsd hooks url glitchtip|grafana` prints a source's whole address for the
 service's own settings (GlitchTip's bind `webhook=anfsd`, telemetry's `TELEMETRY_ALERT_WEBHOOK`),
 never for a log. `anfsd hooks serve` runs the receiver alone, beside a running anfsd.
@@ -274,8 +274,8 @@ anfsd inbox ask merge|install|push --job J [--repo R]... [--space ID [--space-pa
 anfsd version
 ```
 
-It reads `~/.config/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
-the `anfsd` user's password from `~/.local/state/nats/`, and keeps `~/.local/state/anfsd/`
+It reads `~/.config/anfs/tools/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
+the `anfsd` user's password from `~/.local/state/anfs/tools/nats/`, and keeps `~/.local/state/anfs/tools/anfsd/`
 (`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
 --json`, `agm job new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
 land `git` and `ppm install` from its service's PATH (as `ANFS_ACTOR=anfsd`,
@@ -286,7 +286,7 @@ uses it through `anfs bus` (status, start, stop, logs).
 
 anfs/nats joins hosts by NATS leaf nodes, only through anfs/dvm's joins (a device's own key,
 approved by the hub: anfs-u8krt; no shared-password leaves), and writes
-`~/.local/state/nats/link.env` beside `server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf;
+`~/.local/state/anfs/tools/nats/link.env` beside `server.conf` (`ANFS_NATS_ROLE` alone, hub or leaf;
 `ANFS_NATS_HOST`, this host's name as anfs's settings have it, any role; `ANFS_NATS_DOMAIN`, this
 host's JetStream domain; on a hub `ANFS_NATS_SOURCES` and `ANFS_NATS_SOURCE_SPACES`, the devices
 and each one's spaces; `ANFS_NATS_HUBS`, the hubs this host joined and their spaces;
@@ -331,7 +331,7 @@ Go is `anfs/go` (the version is `go.mod`'s `go` line).
 
 ```bash
 cd go
-go build -o ~/.local/share/anfsd/dev/anfsd ./cmd/anfsd    # from source: ANFSD_BIN in anfsd.local.env
+go build -o ~/.local/share/anfs/tools/anfsd/dev/anfsd ./cmd/anfsd    # from source: ANFSD_BIN in anfsd.local.env
 gofmt -l . && go vet ./... && go test -race ./...           # an embedded nats-server and fakes, nothing else
 bats test/e2e.bats </dev/null                               # needs nats-server and nats on PATH
 go test ./internal/harness -update                          # rewrite the harnesses' golden files

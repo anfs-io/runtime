@@ -7,6 +7,11 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **Each tool's directories under anfs** (anfs-vssaf; nothing in production, no link at the old
+  path): anfsd's config and state are `$XDG_CONFIG_HOME/anfs/tools/anfsd` and
+  `$XDG_STATE_HOME/anfs/tools/anfsd` (`ANFS_CONFIG_HOME`/`ANFS_STATE_HOME` when set), NATS's
+  `$XDG_STATE_HOME/anfs/tools/nats` (`config.Paths.NatsState`); the sandbox's secrets rule
+  follows. The event log stays `$XDG_STATE_HOME/anfs/events`.
 - **`agm job`, and route for rule** (anfs-gptfs part B; anfs-wro23 Q15; nothing in production,
   no alias): a route's `job:` runs `agm job new|path|env` (was `agm work`), the lander asks
   `agm job path` for a job worked in by hand; the jobs are `$XDG_DATA_HOME/anfs/jobs` (`config.Paths.Jobs`, was `Work`);

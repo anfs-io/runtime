@@ -127,7 +127,7 @@ type Outcome struct {
 // Last8 is the id's last 8 characters (what agm message shows and takes).
 func (a *Approval) Last8() string { return a.ID[len(a.ID)-8:] }
 
-// Store is ~/.local/state/anfsd/approvals: a directory per approval, like run records. OnSave,
+// Store is ~/.local/state/anfs/tools/anfsd/approvals: a directory per approval, like run records. OnSave,
 // when set, is called after each save (the inbox summary's Poke).
 type Store struct {
 	Dir    string

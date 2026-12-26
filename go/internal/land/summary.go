@@ -15,7 +15,7 @@ import (
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
 
-// The inbox's summary (agents/06b): ~/.local/state/anfsd/inbox/summary.json, what waits on the
+// The inbox's summary (agents/06b): ~/.local/state/anfs/tools/anfsd/inbox/summary.json, what waits on the
 // person per space, cheap to read on every prompt of a Claude session (the kernel's claude hook reads
 // this one file, without jq, so the line's layout is fixed: compact JSON, the keys in this
 // order). A projection: the records (approvals/, runs/) stay the inbox; agm message reads those.

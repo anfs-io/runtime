@@ -17,8 +17,8 @@ func TestPathsAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Events != filepath.Join(home, ".local/state/anfs/events") || p.State != filepath.Join(home, ".local/state/anfsd") ||
-		p.NatsState != filepath.Join(home, ".local/state/nats") || p.Config != filepath.Join(home, ".config/anfsd") {
+	if p.Events != filepath.Join(home, ".local/state/anfs/events") || p.State != filepath.Join(home, ".local/state/anfs/tools/anfsd") ||
+		p.NatsState != filepath.Join(home, ".local/state/anfs/tools/nats") || p.Config != filepath.Join(home, ".config/anfs/tools/anfsd") {
 		t.Fatalf("paths: %+v", p)
 	}
 	env["XDG_STATE_HOME"] = filepath.Join(home, "st")
@@ -142,7 +142,7 @@ func TestPathsAndSettings(t *testing.T) {
 	if (runtime.GOOS == "linux") != (err == nil) {
 		t.Errorf("ANFSD_RUN_UNITS=systemd on %s: %v", runtime.GOOS, err)
 	}
-	if p.Runs != filepath.Join(home, ".local/state/anfsd/runs") {
+	if p.Runs != filepath.Join(home, ".local/state/anfs/tools/anfsd/runs") {
 		t.Errorf("runs %s", p.Runs)
 	}
 }

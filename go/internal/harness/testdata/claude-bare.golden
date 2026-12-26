@@ -118,7 +118,7 @@ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
         "/home/u/.config/gh",
         "/home/u/.git-credentials",
         "/home/u/.local/state/anfs/rpc",
-        "/home/u/.local/state/nats",
+        "/home/u/.local/state/anfs/tools/nats",
         "/home/u/.netrc",
         "/home/u/.ssh"
       ],

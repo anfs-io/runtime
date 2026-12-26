@@ -101,7 +101,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 ## Rules
 
 - **A change under `go/` needs anfsd rebuilt and restarted** (`cd go && go build -o
-  ~/.local/share/anfsd/dev/anfsd ./cmd/anfsd`, then `anfs bus restart anfsd`): no tool says it after
+  ~/.local/share/anfs/tools/anfsd/dev/anfsd ./cmd/anfsd`, then `anfs bus restart anfsd`): no tool says it after
   a merge (packages are `ppm git diff`'s, containers `pcm git diff`'s); the coordinator does.
 - **Runtime is kernel-level: it never calls or names anything in the extensions (anfs/extensions), and knows no specific agent**
   (the kernel's AGENTS.md, "Layering"). A harness is an adapter in its extensions package behind a contract
@@ -113,7 +113,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   events to the kernel's renderer. It is not a broker and owns no state a person edits; its one API is the toolkit's
   (`internal/rpc`, anfs-rgori), and that keeps no logic of its own: the method table and every
   refusal are the CLI's, a request one tool's process. Its listeners are the webhook receiver and that: the
-  files under `~/.local/state/anfsd/` and the stream are its only outputs. `anfs bus status`
+  files under `~/.local/state/anfs/tools/anfsd/` and the stream are its only outputs. `anfs bus status`
   reads them and NATS's monitoring port.
 - **The files are the record.** Tools only append lines (one `write(2)`, `O_APPEND`, at most 4096
   bytes); anfsd's own events go through `cloudevent.Append` the same way, and what a layer

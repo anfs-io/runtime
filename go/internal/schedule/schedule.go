@@ -19,7 +19,7 @@
 // when every has passed since its last start (status.json's, so a restart does not run it again
 // early); never twice at once. Its process: anfsd's allow-listed environment
 // (supervise.RunEnv(nil, "")) and ANFS_ACTOR=anfsd, in HOME, stdin /dev/null, a process group of
-// its own (killed whole at the timeout). Its state, $XDG_STATE_HOME/anfsd/schedule/<org>/<package>/<name>/:
+// its own (killed whole at the timeout). Its state, $XDG_STATE_HOME/anfs/tools/anfsd/schedule/<org>/<package>/<name>/:
 // status.json (the job, last start and end, exit, reason) and out.log (the last run's output, at
 // most MaxLog bytes). An exit that is not 0, or the timeout, is a schedule.failed event in the
 // machine scope (data: package, name, exit, reason).
@@ -223,7 +223,7 @@ type Runner struct {
 	// Declared is the packages' declarations on the bus, the ones that cannot be read as errors;
 	// ok false while the bus's state cannot be read (the jobs known are kept). nil: none
 	Declared func() (ds []Declaration, errs []error, ok bool)
-	Dir      string // $XDG_STATE_HOME/anfsd/schedule
+	Dir      string // $XDG_STATE_HOME/anfs/tools/anfsd/schedule
 	Events   string // the event log's directory (an outcome's event)
 	Tick     time.Duration
 	Off      string // why it runs nothing ("": on)

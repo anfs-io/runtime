@@ -1,5 +1,5 @@
 // Package supervise runs what the dispatcher submits: each run a child of anfsd in its own
-// session, its record and files in ~/.local/state/anfsd/runs/<run id>/, its life as run.* events
+// session, its record and files in ~/.local/state/anfs/tools/anfsd/runs/<run id>/, its life as run.* events
 // (A2A's task states: submitted, working, completed, failed, canceled, rejected) through the spool.
 //
 // A run is a task, not a service: it is never restarted (a rule's retries: aside, after a

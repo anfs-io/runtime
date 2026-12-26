@@ -5,8 +5,8 @@
 // holds. Steps: merge, install and push (a rule's land:, in that order, each requested when the
 // one before is done) and policy (a change to a space's anfsd.approvals).
 //
-// Records: ~/.local/state/anfsd/approvals/<id>/ (approval.json, commits.txt, diffstat.txt,
-// verify.log, step.log, answer.json). The policy in force: ~/.local/state/anfsd/policy/<space
+// Records: ~/.local/state/anfs/tools/anfsd/approvals/<id>/ (approval.json, commits.txt, diffstat.txt,
+// verify.log, step.log, answer.json). The policy in force: ~/.local/state/anfs/tools/anfsd/policy/<space
 // id>.json, the one the person last accepted (a space first seen gets all person).
 //
 // An answer arrives on the bus (anfs-1e99h): message.answered, which agm message answer writes
