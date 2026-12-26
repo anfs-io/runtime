@@ -27,7 +27,7 @@ var Never = []string{"git push", "gh", "sudo", "launchctl", "systemctl", "anfs r
 // Denied are the commands a dispatched agent may not run (anfs-x11ls): Never, then every command
 // of the toolkit that needs more than the read grant (Spec.Writes, from the toolkit's method
 // table: rpc.discover's x-anfs-grant), less those the rule's tools: open by name
-// (Bash(dsm new:*) opens `dsm new`; a bare Bash opens none). So what an agent may run is derived
+// (Bash(wim new:*) opens `wim new`; a bare Bash opens none). So what an agent may run is derived
 // from the commands' own declarations: a command renamed or added is denied until a rule names
 // it, never opened by a list here falling behind. agm message answers approvals: a run never does
 // (it also refuses with ANFS_RUN set).

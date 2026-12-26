@@ -264,9 +264,9 @@ func TestDenialsFromTheGrants(t *testing.T) {
 	if len(r.f.Starts()) != 0 {
 		t.Errorf("started without its denials: %v", r.f.Starts())
 	}
-	spec := harness.Spec{Tools: []string{"Bash(dsm new:*)"}, Writes: []string{"dsm new", "ppm install"}}
+	spec := harness.Spec{Tools: []string{"Bash(wim new:*)"}, Writes: []string{"wim new", "ppm install"}}
 	f := Footer(rc, "/tmp", []byte("{}"), nil, nil, spec)
-	if !strings.Contains(f, "but those your rule opens: dsm new;") || !strings.Contains(f, "You may not: git push; gh;") {
+	if !strings.Contains(f, "but those your rule opens: wim new;") || !strings.Contains(f, "You may not: git push; gh;") {
 		t.Errorf("%s", f)
 	}
 }

@@ -22,7 +22,7 @@ func spec(h string) Spec {
 		Tools:           []string{"Read", "Grep", "Glob", "Edit", "Write", "Bash(git commit:*)", "Bash(agm job run:*)"},
 		DisallowedTools: []string{"WebFetch"},
 		Writes: []string{"anfs organization remove", "anfs package install", "anfs source add",
-			"anfs source set", "agm job run", "agm job run x", "dsm new", "ppm install"},
+			"anfs source set", "agm job run", "agm job run x", "wim new", "ppm install"},
 	}
 }
 
@@ -31,14 +31,14 @@ func TestDenied(t *testing.T) {
 	s := spec("claude")
 	got := strings.Join(Denied(s), "; ")
 	want := "git push; gh; sudo; launchctl; systemctl; anfs rpc; anfs organization remove; anfs package install; " +
-		"anfs source add; anfs source set; dsm new; ppm install"
+		"anfs source add; anfs source set; wim new; ppm install"
 	if got != want {
 		t.Errorf("denied:\n%s\nwant:\n%s", got, want)
 	}
 	// a prefix opens the words after it; a bare Bash opens nothing; another word is no prefix
-	s.Tools = []string{"Bash", "Bash(dsm:*)", "Bash(anfs source)", "Bash(ppm ins:*)"}
+	s.Tools = []string{"Bash", "Bash(wim:*)", "Bash(anfs source)", "Bash(ppm ins:*)"}
 	got = strings.Join(Denied(s), "; ")
-	if strings.Contains(got, "dsm new") || strings.Contains(got, "anfs source add") || !strings.Contains(got, "ppm install") ||
+	if strings.Contains(got, "wim new") || strings.Contains(got, "anfs source add") || !strings.Contains(got, "ppm install") ||
 		!strings.Contains(got, "agm job run") {
 		t.Errorf("opened: %s", got)
 	}

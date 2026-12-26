@@ -77,7 +77,7 @@ credential files (`sandbox.filesystem.denyRead`) or its own key, and with no net
 **What a run may not run is derived from the commands' grants** (anfs-x11ls): every command of
 the toolkit whose grant is not read (the method table, `anfs __rpctable`'s rpc.discover document:
 `x-anfs-grant`; through anfs's forwarders too, `anfs package install`; every tool's `implode`) is
-denied unless the rule's `tools:` name it (`Bash(dsm new:*)`; a bare `Bash` names none), and
+denied unless the rule's `tools:` name it (`Bash(wim new:*)`; a bare `Bash` names none), and
 `harness.Never` (`git push`, `gh`, `sudo`, `launchctl`, `systemctl`, `anfs rpc`) always is. A
 command renamed or added is denied until a rule names it, never opened by a list falling behind.
 The table is read on the first run and again when it is stale; a run whose denials cannot be read
