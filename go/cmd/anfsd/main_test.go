@@ -18,7 +18,6 @@ import (
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/kv"
 	"github.com/anfs-io/runtime/go/internal/recorder"
-	"github.com/anfs-io/runtime/go/internal/sessionwatch"
 	"github.com/anfs-io/runtime/go/internal/testfake"
 	"github.com/anfs-io/runtime/go/internal/testnats"
 )
@@ -206,20 +205,10 @@ func TestRunIdleAndStop(t *testing.T) {
 	if m, _ := filepath.Glob(filepath.Join(events, "*", "*.bus.jsonl")); len(m) != 0 {
 		t.Errorf("recorded the spool's lines: %v", m)
 	}
-	// agm session watch (ANFSD_WATCH, on): the fake's, running all along, started once
-	var sw sessionwatch.State
-	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/session-watch.json")); json.Unmarshal(b, &sw) != nil || sw.State != "running" || sw.Restarts != 0 {
-		t.Errorf("session-watch.json %s", b)
-	}
 	cmd.Process.Signal(syscall.SIGTERM)
 	err = cmd.Wait()
 	if err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
-	}
-	// anfsd's stop ended it
-	if sw.Pid > 0 && syscall.Kill(sw.Pid, 0) == nil {
-		t.Errorf("session watch %d still runs", sw.Pid)
-		syscall.Kill(sw.Pid, syscall.SIGKILL)
 	}
 	cpu := cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
 	t.Logf("CPU over ~11 s: %v", cpu)
@@ -272,13 +261,13 @@ func TestShipOnce(t *testing.T) {
 	}
 }
 
-// ANFSD_PODMAN=off and ANFSD_WATCH=off (anfsd.local.env): podman and agm session watch are never
-// started, podman.json and session-watch.json say off
+// ANFSD_PODMAN=off (anfsd.local.env): podman is never started, podman.json says off; anfsd runs
+// no agm session watch (agm's own service: anfs-1e99h Q8)
 func TestPodmanOff(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
 	os.MkdirAll(filepath.Join(h, ".config/anfs/tools/anfsd"), 0o755)
-	os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\nANFSD_WATCH=off\n"), 0o644)
+	os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\n"), 0o644)
 	bin := build(t)
 	cmd := exec.Command(bin, "run")
 	f, e := env(t, h)
@@ -307,11 +296,8 @@ func TestPodmanOff(t *testing.T) {
 	if n := f.PodmanStarts(); n != 0 {
 		t.Errorf("podman started %d times", n)
 	}
-	if b, _ := os.ReadFile(filepath.Join(h, ".local/state/anfs/tools/anfsd/session-watch.json")); !strings.Contains(string(b), `"state":"off"`) {
-		t.Errorf("session-watch.json %s", b)
-	}
 	if _, err := os.Stat(filepath.Join(f.Log, "watch.started")); err == nil {
-		t.Error("agm session watch started with ANFSD_WATCH=off")
+		t.Error("anfsd started agm session watch")
 	}
 	if !strings.Contains(stderr.String(), "podman: off (ANFSD_PODMAN=off)") {
 		t.Errorf("log:\n%s", stderr.String())

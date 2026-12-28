@@ -7,8 +7,9 @@
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
 export FAKE_LOG FAKE_CTL FAKE_JOBS
-# agm session watch (anfsd keeps one running, ANFSD_WATCH): runs until anfsd ends it; not logged,
-# so the other calls' lines and environment are the tests' own
+# agm session watch (agm's own service, anfs-1e99h Q8: anfsd never starts one, which
+# watch.started would say): sleeps; not logged, so the other calls' lines and environment are the
+# tests' own
 if [ "$1 $2" = "session watch" ]; then
   [ -z "${FAKE_LOG:-}" ] || : >> "$FAKE_LOG/watch.started"
   exec sleep 3600

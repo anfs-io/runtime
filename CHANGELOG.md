@@ -7,6 +7,9 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **No session watch** (anfs-1e99h Q8): `internal/sessionwatch`, `ANFSD_WATCH` and
+  `session-watch.json` are gone; `agm session watch` is agm's own user service (anfs/agm installs
+  it).
 - **The spaces from wsm's projection** (anfs-1e99h Q6): anfsd calls no wsm. `space.Discover` reads
   wsm's bucket: `spaces.<host>` (the installed spaces' list) and `space.<host>.<id>` (each one's
   row, its blocks as sections, with its rows of `wsm policy ls --json`), and agm's projections;
