@@ -73,23 +73,26 @@ func (o *opts) value(n string) string {
 }
 
 // loadSpaces: the files named (each its own space, read from the file: its blocks as written), or
-// every installed space (wsm ls --json's rows and agm's projections on the bus, read once:
-// Discover, as anfsd run does). A file's space path is what wsm calls the space with its id, else
-// its directory's name.
+// every installed space (wsm's and agm's projections on the bus, read once: Discover, as anfsd
+// run does). A file's space path is what wsm calls the space with its id (its projection, when
+// the bus can be read), else its directory's name.
 func loadSpaces(files []string) ([]*space.Space, error) {
 	env := validationEnv()
 	if len(files) == 0 {
-		look, host, err := busState()
+		look, host, err := busState(10 * time.Second)
 		if err != nil {
 			return nil, err
 		}
-		return space.Discover(context.Background(), "wsm", env, look, host)
+		return space.Discover(env, look, host)
 	}
 	paths := map[string]string{}
-	if installed, err := space.Discover(context.Background(), "wsm", env, nil, ""); err == nil {
-		for _, s := range installed {
-			if s.ID != "" {
-				paths[s.ID] = s.Path
+	// the bus asked briefly: a file is checked without it (agm route check), its path then its dir's
+	if look, host, err := busState(2 * time.Second); err == nil {
+		if installed, err := space.Discover(env, look, host); err == nil {
+			for _, s := range installed {
+				if s.ID != "" {
+					paths[s.ID] = s.Path
+				}
 			}
 		}
 	}
@@ -112,7 +115,7 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 
 // busState is the bus's current state, read once (every bucket's keys: kv.Read), as anfsd's own
 // user, and this host's name: what a one-shot command reads the projections from
-func busState() (space.Lookup, string, error) {
+func busState(wait time.Duration) (space.Lookup, string, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, "", err
@@ -123,7 +126,7 @@ func busState() (space.Lookup, string, error) {
 		return nil, "", fmt.Errorf("the bus cannot be read: %v", err)
 	}
 	defer b.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	if err := b.WaitConnected(ctx); err != nil {
 		return nil, "", fmt.Errorf("the bus cannot be read: NATS is not reachable at %s (anfs bus status)", cfg.Nats.URL)

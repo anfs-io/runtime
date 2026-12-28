@@ -456,38 +456,42 @@ func TestTemplates(t *testing.T) {
 	}
 }
 
-// Discover (anfs-860hm Q5: commands only): each space from its wsm ls --json row, its anfsd and
-// agm blocks from sections (the file is never read: here there is none), relative paths from its
-// dir; a row without an id or a dir, or an invalid one, is left out
+// Discover (anfs-1e99h Q6: from the bus, no wsm called): each space from its row of wsm's
+// projection, its anfsd block from sections, agm's from agm's projection (the file is never read:
+// here there is none), relative paths from its dir; a row without an id or a dir, or an invalid
+// one, is left out; wsm's projection missing, unreadable or another host's is ErrSpacesMissing
 func TestDiscover(t *testing.T) {
 	sp := filepath.Join(t.TempDir(), "anfs-dev")
 	os.MkdirAll(filepath.Join(sp, "prompts"), 0o755)
 	os.WriteFile(filepath.Join(sp, "prompts/p.md"), []byte("A report: {{subject}}\n"), 0o644)
-	bin := t.TempDir()
-	os.WriteFile(filepath.Join(bin, "wsm"), []byte(`#!/bin/sh
-[ "$1" = policy ] && { echo '[]'; exit 0; }
-cat <<EOF
-[{"space":"anfs-dev","status":"ok","dir":"`+sp+`","id":"abcde23456","sections":{
+	rows := map[string]string{
+		"abcde23456": `{"space":"anfs-dev","status":"ok","dir":"` + sp + `","id":"abcde23456","sections":{
    "psm":{"skills":["anfs/dsm"]},
    "agm":{"coordinator":{"harness":"opencode"},"mcp":[]},
    "anfsd":{"access":[{"path":"shared","mode":"read"}],"approvals":{"merge":"auto"},
      "routes":[{"on":"run.failed","notify":"person"}],
-     "post_merge":{"anfs/kernel":["make","test"]}}}},
- {"space":"bare","status":"ok","dir":"/bare","id":"bbbbb23456","sections":{}},
- {"space":"noid","status":"ok","dir":"/nowhere","id":null},
- {"space":"gone","status":null,"dir":null,"id":"zzzzz23456"},
- {"space":"bad","status":"invalid","dir":"/bad","id":"ccccc23456","sections":{}}]
-EOF
-`), 0o755)
-	// agm's projections (projection.go): anfs-dev's coordinator and routes; bare's none
+     "post_merge":{"anfs/kernel":["make","test"]}}}}`,
+		"bbbbb23456": `{"space":"bare","status":"ok","dir":"/bare","id":"bbbbb23456","sections":{}}`,
+		"zzzzz23456": `{"space":"gone","status":null,"dir":null,"id":"zzzzz23456"}`,
+		"ccccc23456": `{"space":"bad","status":"invalid","dir":"/bad","id":"ccccc23456","sections":{}}`,
+	}
+	list := `[{"space":"anfs-dev","id":"abcde23456"},{"space":"bare","id":"bbbbb23456"},{"space":"noid","id":""},
+	  {"space":"gone","id":"zzzzz23456"},{"space":"bad","id":"ccccc23456"}]`
+	// wsm's projection of h1's and h2's spaces (the list, then each), and agm's (projection.go):
+	// anfs-dev's coordinator and routes; bare's none
 	bus := map[string]string{
+		SpacesKey("h1"): `{"host":"h1","published":"2026-12-28T00:00:00Z","spaces":` + list + `}`,
+		SpacesKey("h2"): `{"host":"h2","published":"2026-12-28T00:00:00Z","spaces":` + list + `}`,
 		RoutesKey("h1", "abcde23456"): `{"space":"anfs-dev","id":"abcde23456","host":"h1","published":"2026-12-28T00:00:00Z",
 		  "agm":{"coordinator":{"harness":"claude","wake":["report.created"]},
 		  "routes":[{"name":"fix","on":"report.created","wake":"coordinator","prompt_file":"prompts/p.md"}]}}`,
 		RoutesKey("h1", "bbbbb23456"): `{"space":"bare","id":"bbbbb23456","host":"h1","agm":null}`,
 	}
+	for id, r := range rows {
+		bus[SpaceKey("h1", id)], bus[SpaceKey("h2", id)] = r, r
+	}
 	look := func(k string) ([]byte, bool) { v, ok := bus[k]; return []byte(v), ok }
-	spaces, err := Discover(t.Context(), filepath.Join(bin, "wsm"), env(t), look, "h1")
+	spaces, err := Discover(env(t), look, "h1")
 	if err != nil || len(spaces) != 2 {
 		t.Fatalf("%v %+v", err, spaces)
 	}
@@ -508,12 +512,24 @@ EOF
 	if b := spaces[1]; b.Err != nil || b.ID != "bbbbb23456" || len(b.Routes) != 0 || b.Coordinator != nil || b.Approvals.String() != "merge=person,install=person,push=person" {
 		t.Errorf("bare: %v %+v", b.Err, b)
 	}
-	if _, err := Discover(t.Context(), filepath.Join(bin, "nope"), env(t), look, "h1"); err == nil {
-		t.Error("no wsm: no error")
+	// wsm's projection missing, unreadable, another host's, or no bus read: no space at all
+	for name, c := range map[string]struct {
+		look Lookup
+		host string
+		want string
+	}{
+		"missing": {look, "h3", "spaces.h3): no space loads until wsm publishes it"},
+		"no bus":  {nil, "h1", "the bus's state is not read"},
+		"bad":     {func(string) ([]byte, bool) { return []byte("{"), true }, "h1", "spaces.h1 cannot be read"},
+		"another": {func(string) ([]byte, bool) { return []byte(bus[SpacesKey("h2")]), true }, "h1", `is of host "h2"`},
+	} {
+		if sp, err := Discover(env(t), c.look, c.host); !errors.Is(err, ErrSpacesMissing) || sp != nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v %v", name, sp, err)
+		}
 	}
-	// another host's projections are not this one's; a projection missing, or of another space,
-	// dispatches nothing of the space: one route, missing, says why (anfs-1e99h Q13)
-	spaces, _ = Discover(t.Context(), filepath.Join(bin, "wsm"), env(t), look, "h2")
+	// another host's agm projections are not this one's; a projection missing, or of another
+	// space, dispatches nothing of the space: one route, missing, says why (anfs-1e99h Q13)
+	spaces, _ = Discover(env(t), look, "h2")
 	for _, sp := range spaces {
 		if len(sp.Routes) != 1 || sp.Routes[0].Status != StatusMissing || sp.Routes[0].Loaded() || sp.Coordinator != nil ||
 			!strings.Contains(sp.Routes[0].Reason, "routes.h2."+sp.ID) || len(sp.NotifyRules) != map[string]int{"anfs-dev": 1}[sp.Path] {
@@ -521,9 +537,22 @@ EOF
 		}
 	}
 	bus[RoutesKey("h1", "bbbbb23456")] = `{"space":"anfs-dev","id":"abcde23456","agm":null}`
-	spaces, _ = Discover(t.Context(), filepath.Join(bin, "wsm"), env(t), look, "h1")
+	spaces, _ = Discover(env(t), look, "h1")
 	if r := spaces[1].Routes; len(r) != 1 || r[0].Status != StatusMissing || !strings.Contains(r[0].Reason, `is of space "abcde23456"`) {
 		t.Errorf("another's: %+v", r)
+	}
+	// a space's own projection missing, or of another space: nothing of it loads, one route
+	// missing says why; the others load
+	delete(bus, SpaceKey("h1", "abcde23456"))
+	bus[SpaceKey("h1", "bbbbb23456")] = rows["abcde23456"]
+	spaces, err = Discover(env(t), look, "h1")
+	if err != nil || len(spaces) != 2 {
+		t.Fatalf("%v %+v", err, spaces)
+	}
+	for i, want := range []string{"is not on the bus (space.h1.abcde23456)", "space.h1.bbbbb23456 is of another space"} {
+		if r := spaces[i].Routes; len(r) != 1 || r[0].Status != StatusMissing || !strings.Contains(r[0].Reason, want) || len(spaces[i].NotifyRules) != 0 {
+			t.Errorf("%d: %+v", i, r)
+		}
 	}
 }
 
@@ -599,27 +628,22 @@ func TestApplyPolicies(t *testing.T) {
 	}
 }
 
-// Discover reads the steps in force from wsm policy ls: a subspace that states none inherits
-// the root's auto, and its own looser merge under the root's person is not applied
+// Discover reads the steps in force from the rows of wsm policy ls each space has in wsm's
+// projection: a subspace that states none inherits the root's auto, and its own looser merge under
+// the root's person is not applied
 func TestDiscoverPolicies(t *testing.T) {
 	dir := t.TempDir()
-	bin := t.TempDir()
-	os.WriteFile(filepath.Join(bin, "wsm"), []byte(`#!/bin/sh
-if [ "$1 $2" = "policy ls" ]; then cat <<EOF
-[{"space":"acme","field":"anfsd.approvals.merge","value":"person","from":"acme","declared":"person","by":"anfsd","id":"rootroot22"},
- {"space":"acme","field":"anfsd.approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"rootroot22"},
- {"space":"acme","field":"anfsd.approvals.push","value":"auto","from":"acme","declared":"auto","by":"anfsd","id":"rootroot22"},
- {"space":"acme/team","field":"anfsd.approvals.merge","value":"person","from":"acme","declared":"auto","by":"anfsd","id":"subsub2222"},
- {"space":"acme/team","field":"anfsd.approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"subsub2222"},
- {"space":"acme/team","field":"anfsd.approvals.push","value":"auto","from":"acme","declared":"","by":"anfsd","id":"subsub2222"}]
-EOF
-exit 0; fi
-cat <<EOF
-[{"space":"acme","status":"ok","dir":"`+filepath.Join(dir, "acme")+`","id":"rootroot22","sections":{"anfsd":{"approvals":{"merge":"person","push":"auto"}}}},
- {"space":"acme/team","status":"ok","dir":"`+filepath.Join(dir, "acme/team")+`","id":"subsub2222","sections":{"anfsd":{"approvals":{"merge":"auto"}}}}]
-EOF
-`), 0o755)
-	spaces, err := Discover(t.Context(), filepath.Join(bin, "wsm"), env(t), func(string) ([]byte, bool) { return nil, false }, "h1")
+	bus := map[string]string{SpacesKey("h1"): `{"host":"h1","spaces":[{"space":"acme","id":"rootroot22"},{"space":"acme/team","id":"subsub2222"}]}`,
+		SpaceKey("h1", "rootroot22"): `{"space":"acme","status":"ok","dir":"` + filepath.Join(dir, "acme") + `","id":"rootroot22","sections":{"anfsd":{"approvals":{"merge":"person","push":"auto"}}},
+  "policies":[{"space":"acme","field":"anfsd.approvals.merge","value":"person","from":"acme","declared":"person","by":"anfsd","id":"rootroot22"},
+   {"space":"acme","field":"anfsd.approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"rootroot22"},
+   {"space":"acme","field":"anfsd.approvals.push","value":"auto","from":"acme","declared":"auto","by":"anfsd","id":"rootroot22"}]}`,
+		SpaceKey("h1", "subsub2222"): `{"space":"acme/team","status":"ok","dir":"` + filepath.Join(dir, "acme/team") + `","id":"subsub2222","sections":{"anfsd":{"approvals":{"merge":"auto"}}},
+  "policies":[{"space":"acme/team","field":"anfsd.approvals.merge","value":"person","from":"acme","declared":"auto","by":"anfsd","id":"subsub2222"},
+   {"space":"acme/team","field":"anfsd.approvals.install","value":"","from":"","declared":"","by":"anfsd","id":"subsub2222"},
+   {"space":"acme/team","field":"anfsd.approvals.push","value":"auto","from":"acme","declared":"","by":"anfsd","id":"subsub2222"}]}`}
+	look := func(k string) ([]byte, bool) { v, ok := bus[k]; return []byte(v), ok }
+	spaces, err := Discover(env(t), look, "h1")
 	if err != nil || len(spaces) != 2 {
 		t.Fatalf("%v %+v", err, spaces)
 	}

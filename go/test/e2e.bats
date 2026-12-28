@@ -3,7 +3,7 @@
 # dir, with the users anfs/nats renders, anfsd built from this tree, and a temp HOME holding a
 # spool of fixture lines. Every line is in the stream ANFS once; kill -9 anfsd, append, restart:
 # still once each. A dispatch rule (02b) with the fake harness (internal/testfake: never a real
-# one) and a fake wsm, anfs and agm on PATH: one report.created line in the spool is a run, its
+# one) and a fake anfs and agm on PATH (wsm's and agm's projections on the bus): one report.created line in the spool is a run, its
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.machine.anfs.container.started. A run's own events (02d): the fake harness emits into
@@ -71,6 +71,7 @@ CONF
   export NATS_URL="$url" NATS_USER=admin NATS_PASSWORD=adminpw
   # dispatch fails closed without a pause key on the bus (anfs-1e99h): agm dispatch resume's, an hour ago
   nats kv add agm --history=1 >/dev/null
+  nats kv add wsm --history=1 >/dev/null
   nats kv put agm dispatch.pause "{\"paused\":false,\"since\":\"$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)\",\"by\":\"shell:e2e\"}" >/dev/null
   ANFSD_PID=""
 }
@@ -81,7 +82,7 @@ teardown() {
 }
 
 # This host's name as anfsd makes it (config.Host: no ANFS_HOST, the OS's name's first label,
-# lower-cased, other characters -), and agm's projection of a space's coordinator and routes on the
+# lower-cased, other characters -), agm's projection of a space's coordinator and routes on the
 # bus as agm route apply publishes it (anfs-1e99h Q5): routes_put <id> <space> <agm block JSON>
 e2e_host() {
   local h
@@ -90,6 +91,18 @@ e2e_host() {
 }
 routes_put() {
   nats kv put agm "routes.$(e2e_host).$1" "{\"space\":\"$2\",\"id\":\"$1\",\"host\":\"$(e2e_host)\",\"published\":\"2026-12-28T00:00:00Z\",\"agm\":$3}" >/dev/null
+}
+# wsm's projection of this host's spaces as wsm projection apply publishes it (anfs-1e99h Q6):
+# spaces_put [<id> <space> <dir> <sections JSON>]: the space's key (its row as wsm ls --json has
+# it: its blocks as sections), then the list of this host's spaces (it alone; none: empty)
+spaces_put() {
+  local h list="[]"
+  h=$(e2e_host)
+  if (( $# )); then
+    nats kv put wsm "space.$h.$1" "{\"space\":\"$2\",\"id\":\"$1\",\"host\":\"$h\",\"published\":\"2026-12-28T00:00:00Z\",\"status\":\"ok\",\"dir\":\"$3\",\"sections\":$4,\"policies\":[]}" >/dev/null
+    list="[{\"space\":\"$2\",\"id\":\"$1\"}]"
+  fi
+  nats kv put wsm "spaces.$h" "{\"host\":\"$h\",\"published\":\"2026-12-28T00:00:00Z\",\"spaces\":$list}" >/dev/null
 }
 
 # A valid line of the profile with id ...-<n> (UUIDv7: version 7, variant 10)
@@ -226,14 +239,8 @@ ids() {
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$fakes/fake-agm" "$bin/agm"
-  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
-  cat > "$bin/wsm" <<WSM
-#!/bin/sh
-cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}}}}]
-JSON
-WSM
-  chmod +x "$bin/wsm"
+  # wsm's projection: the space's row, its blocks (anfsd's, agm's) as sections, as wsm makes them
+  spaces_put abcde23456 anfs-dev "$sp" '{"agm":{"coordinator":{"harness":"claude"}}}'
   routes_put abcde23456 anfs-dev '{"coordinator":{"harness":"claude"},"routes":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}'
   cat > "$sp/space.yml" <<YML
 id: abcde23456
@@ -313,14 +320,8 @@ stream_events() {
   ln -s "$fakes/fake-harness" "$bin/claude"
   ln -s "$fakes/fake-anfs" "$bin/anfs"
   ln -s "$(command -v bash)" "$bin/bash"     # the kernel's lib needs bash 5; nothing else of the person's
-  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
-  cat > "$bin/wsm" <<WSM
-#!/bin/sh
-cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}}}}]
-JSON
-WSM
-  chmod +x "$bin/wsm"
+  # wsm's projection: the space's row, its blocks (anfsd's, agm's) as sections, as wsm makes them
+  spaces_put abcde23456 anfs-dev "$sp" '{"agm":{"coordinator":{"harness":"claude","concurrency":3}}}'
   routes_put abcde23456 anfs-dev '{"coordinator":{"harness":"claude","concurrency":3},"routes":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}'
   cat > "$sp/space.yml" <<YML
 id: abcde23456
@@ -408,8 +409,7 @@ SH
   local fakes="$BATS_TEST_DIRNAME/../internal/testfake/testdata" bin="$BATS_TEST_TMPDIR/bin" i
   mkdir -p "$bin" "$BATS_TEST_TMPDIR/flog" "$BATS_TEST_TMPDIR/fctl"
   ln -s "$fakes/fake-podman" "$bin/podman"
-  printf '#!/bin/sh\necho "[]"\n' > "$bin/wsm"
-  chmod +x "$bin/wsm"
+  spaces_put
   echo "run forever" > "$BATS_TEST_TMPDIR/fctl/podman"
   # the recorded glitchtip lifecycle: its start, and the noise around it
   grep '"Name":"glitchtip_web_1"' "$BATS_TEST_DIRNAME/../internal/podman/testdata/events.jsonl" > "$BATS_TEST_TMPDIR/fctl/podman.lines"
@@ -455,14 +455,8 @@ SH
   ln -s "$core/distro/bin/anfs" "$bin/anfs"
   ln -s "$core/packages/anfsd/home/.local/bin/anfs-bus" "$bin/anfs-bus"
   ln -s "$(command -v bash)" "$bin/bash"; ln -s "$(command -v yq)" "$bin/yq"
-  # wsm ls --json's row: the space's blocks (anfsd's, agm's) as sections, as wsm makes them
-  cat > "$bin/wsm" <<WSM
-#!/bin/sh
-cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"anfsd":{"routes":[{"on":"report.created","notify":"person"}]}}}]
-JSON
-WSM
-  chmod +x "$bin/wsm"
+  # wsm's projection: the space's row, its blocks (anfsd's, agm's) as sections, as wsm makes them
+  spaces_put abcde23456 anfs-dev "$sp" '{"anfsd":{"routes":[{"on":"report.created","notify":"person"}]}}'
   printf 'id: abcde23456\nanfsd:\n  routes:\n    - {on: report.created, notify: person}\n' > "$sp/space.yml"
   ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!

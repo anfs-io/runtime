@@ -18,6 +18,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -94,9 +95,14 @@ func (d *Dispatcher) logf(f string, a ...any) {
 // Reload reads the rules again; one log line per invalid rule and a count.
 func (d *Dispatcher) Reload(ctx context.Context) error {
 	spaces, err := d.Load(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, space.ErrSpacesMissing) {
 		d.logf("rules not read: %v (the last ones stay)", err)
 		return err
+	}
+	if err != nil {
+		// wsm's projection is missing (anfs-1e99h Q13): no space loads, the last ones neither
+		d.logf("no space loaded: %v", err)
+		spaces = nil
 	}
 	var loaded []*space.Route
 	paths := map[string]string{}

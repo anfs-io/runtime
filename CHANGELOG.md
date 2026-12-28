@@ -7,6 +7,13 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The spaces from wsm's projection** (anfs-1e99h Q6): anfsd calls no wsm. `space.Discover` reads
+  wsm's bucket: `spaces.<host>` (the installed spaces' list) and `space.<host>.<id>` (each one's
+  row, its blocks as sections, with its rows of `wsm policy ls --json`), and agm's projections;
+  `ReadPolicies` and the fake wsm are gone. Without the list no space loads, not even the last
+  ones read (`space.ErrSpacesMissing`: the dispatcher fails closed); a space without its key loads
+  nothing of it (status `missing`). `anfsd routes <file>` asks the bus 2 s
+  at most for the space's path.
 - **An ask carries its job's directory** (anfs-1e99h Q9): `message.sent` of kind approval has
   `job_dir` (agm's), and `Lander.RequestManual` takes it (absolute, clean, its last element the
   job's name) instead of running `agm job path`; `Lander.Agm` is gone. An ask without it is

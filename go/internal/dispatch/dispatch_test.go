@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -131,6 +132,24 @@ func TestLoadAndFilters(t *testing.T) {
 		if strings.Join(got, " ") != strings.Join(sortedCopy(want), " ") {
 			t.Errorf("%v: %v, want %v", c.in, got, want)
 		}
+	}
+}
+
+// a Load that fails keeps the last routes; wsm's projection missing (anfs-1e99h Q13) loads none,
+// the last ones neither (failing closed)
+func TestLoadFailsClosed(t *testing.T) {
+	r := newRig(t, spaceYML)
+	r.d.Load = func(context.Context) ([]*space.Space, error) {
+		return nil, errors.New("the bus's state is not read yet")
+	}
+	if err := r.d.Reload(context.Background()); err == nil || len(r.d.Routes()) != 1 {
+		t.Fatalf("%v %d", err, len(r.d.Routes()))
+	}
+	r.d.Load = func(context.Context) ([]*space.Space, error) {
+		return nil, fmt.Errorf("%w (spaces.h1): no space loads", space.ErrSpacesMissing)
+	}
+	if err := r.d.Reload(context.Background()); err != nil || len(r.d.Routes()) != 0 || !strings.Contains(strings.Join(r.logs, "\n"), "no space loaded: %v") {
+		t.Errorf("%v %d %q", err, len(r.d.Routes()), r.logs)
 	}
 }
 

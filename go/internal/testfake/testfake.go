@@ -1,8 +1,8 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
 // anfs notify and the method table), a fake agm (testdata/fake-agm: agm job
-// path, new and env, a rule's job:), a fake wsm that prints a fixed
-// `wsm ls --json` (WsmRow: a space's row as wsm makes it, its blocks as sections), and a fake
+// path, new and env, a rule's job:), the projections wsm and agm publish on the bus (WsmRow,
+// SpacesProjection, AgmProjection: a test puts them in its own bus's buckets), and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a
 // fake ppm (testdata/fake-ppm: install recorded, failing when told; git diff from the range and
 // ctl/ppm-installed), a fake pcm (testdata/fake-pcm: git diff from the range and
@@ -71,21 +71,46 @@ func New(t testing.TB) *Fakes {
 	os.Symlink(filepath.Join(Dir(), "fake-anfs"), f.Anfs)
 	f.Agm = filepath.Join(f.Bin, "agm")
 	os.WriteFile(f.Agm, []byte("#!/bin/sh\nexec '"+filepath.Join(Dir(), "fake-agm")+"' \"$@\"\n"), 0o755)
-	f.Wsm("[]")
 	return f
 }
 
-// Wsm sets what the fake wsm prints for `wsm ls --json`.
-func (f *Fakes) Wsm(json string) {
-	os.WriteFile(filepath.Join(f.Ctl, "wsm.json"), []byte(json+"\n"), 0o644)
-	// wsm policy ls: wsm-policy.json (WsmPolicies), else none
-	pol := filepath.Join(f.Ctl, "wsm-policy.json")
-	os.WriteFile(filepath.Join(f.Bin, "wsm"), []byte("#!/bin/sh\nif [ \"$1\" = policy ]; then cat \""+pol+"\" 2>/dev/null || echo '[]'; exit 0; fi\ncat \""+filepath.Join(f.Ctl, "wsm.json")+"\"\n"), 0o755)
+// SpacesProjection is wsm's projection of host's spaces as wsm projection apply publishes it
+// (anfs-1e99h Q6): the list, spaces.<host> = {host, published, spaces: [{space, id}]}, and each
+// space with an id, space.<host>.<id> = its row with host and published; rows each a space's
+// (WsmRow, or any JSON object of the row's fields, policies among them). Its keys and values, the
+// list last: a test puts them in wsm's bucket in that order.
+func SpacesProjection(t testing.TB, host string, rows ...string) (keys []string, values [][]byte) {
+	t.Helper()
+	list := []map[string]string{}
+	for _, r := range rows {
+		var row map[string]any
+		if err := json.Unmarshal([]byte(r), &row); err != nil {
+			t.Fatalf("not a row: %s: %v", r, err)
+		}
+		id, _ := row["id"].(string)
+		if id == "" {
+			continue
+		}
+		sp, _ := row["space"].(string)
+		row["host"], row["published"] = host, "2026-12-28T00:00:00Z"
+		v, err := json.Marshal(row)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys, values = append(keys, "space."+host+"."+id), append(values, v)
+		list = append(list, map[string]string{"space": sp, "id": id})
+	}
+	v, err := json.Marshal(map[string]any{"host": host, "published": "2026-12-28T00:00:00Z", "spaces": list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(keys, "spaces."+host), append(values, v)
 }
 
-// WsmRow is the wsm ls --json row wsm makes of the space in dir (anfs-98gdy): space, status ok,
-// dir, its space.yml's id and every block but wsm's own as sections, read now: after the file
-// changes, Wsm it again. A file that cannot be read or parsed fails the test.
+// WsmRow is the row wsm's projection has of the space in dir, as wsm ls --json makes it
+// (anfs-98gdy): space, status ok, dir, its space.yml's id and every block but wsm's own as
+// sections, read now: after the file changes, publish it again. A file that cannot be read or
+// parsed fails the test.
 func WsmRow(t testing.TB, space, dir string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, "space.yml"))
@@ -161,11 +186,6 @@ func AgmProjection(t testing.TB, space, dir, host string) (string, []byte) {
 		t.Fatal(err)
 	}
 	return "routes." + host + "." + id, v
-}
-
-// WsmPolicies is what the fake wsm's policy ls --json prints (none by default: each space's own).
-func (f *Fakes) WsmPolicies(json string) {
-	os.WriteFile(filepath.Join(f.Ctl, "wsm-policy.json"), []byte(json+"\n"), 0o644)
 }
 
 // Mode tells the fake harness what to do next (ok, exit N, sleep N, child, fail-once).

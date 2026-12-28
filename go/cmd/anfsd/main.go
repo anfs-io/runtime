@@ -1,6 +1,6 @@
 // anfsd is the anfs daemon: the shipper (the event log, $XDG_STATE_HOME/anfs/events, written by
 // the tools, to NATS JetStream's stream ANFS, each line as it is, exactly once per event id), the
-// dispatcher (the rules of the installed spaces' anfsd.routes, from wsm ls --json, on the durable consumer
+// dispatcher (the routes of the installed spaces, from wsm's and agm's projections on the bus, on the durable consumer
 // anfsd-dispatch), the supervisor (each run a child in its own session, recorded in
 // $XDG_STATE_HOME/anfs/tools/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
 // agm message, performed here; $XDG_STATE_HOME/anfs/tools/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
@@ -78,7 +78,7 @@ Usage:
   anfsd ship --once  ship what is pending, then exit
   anfsd routes [--json] [--notify] [space.yml...]
                      every route of the installed spaces (agm.routes, from agm's projection on
-                     the bus; the spaces from wsm ls --json), or of the files named: ROUTE
+                     the bus; the spaces from wsm's), or of the files named: ROUTE
                      STATUS SPACE ON HARNESS TOOLS (ok, invalid, disabled, unenforced,
                      partial, off, missing: no projection); the reason in --json (agm route
                      list). Each wakes the space's coordinator (agm.coordinator): its run is
@@ -356,7 +356,7 @@ func daemon(logf func(string, ...any)) int {
 			if ok, why := view.Ready(); !ok {
 				return nil, fmt.Errorf("the bus's state is not read yet (%s)", why)
 			}
-			return space.Discover(ctx, "wsm", validationEnv(), kv.Lookup(view), cfg.Host)
+			return space.Discover(validationEnv(), kv.Lookup(view), cfg.Host)
 		}, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
@@ -525,7 +525,7 @@ func projectionDigest(v *kv.View) string {
 	ok, _ := v.Ready()
 	var b strings.Builder
 	fmt.Fprintf(&b, "%t", ok)
-	for _, p := range []string{space.RoutesPrefix} {
+	for _, p := range []string{space.SpacesPrefix, space.SpacePrefix, space.RoutesPrefix} {
 		for _, e := range v.Prefix(p) {
 			fmt.Fprintf(&b, " %s/%s@%d", e.Bucket, e.Key, e.Revision)
 		}

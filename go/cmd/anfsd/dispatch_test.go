@@ -62,7 +62,7 @@ func spaceWith(key string) string {
 	return strings.Replace(spaceYML, "anfsd:\n", "anfsd:\n  "+key+"\n", 1)
 }
 
-// a space installed in the temp HOME, and the fake wsm listing it (its blocks as sections)
+// a space installed in the temp HOME, and wsm's and agm's projections of it on the test's bus
 func installSpace(t *testing.T, f *testfake.Fakes, home string) string {
 	dir := filepath.Join(home, "spaces", "anfs-dev")
 	os.MkdirAll(filepath.Join(dir, "prompts"), 0o755)
@@ -71,13 +71,16 @@ func installSpace(t *testing.T, f *testfake.Fakes, home string) string {
 	return dir
 }
 
-// writeSpace writes the space's space.yml and has the fake wsm list it as wsm would, and agm's
-// projection of it published on the test's bus (useBus) as agm route apply does (anfs-1e99h Q5)
+// writeSpace writes the space's space.yml and publishes on the test's bus (useBus) wsm's projection
+// of it as wsm projection apply does (anfs-1e99h Q6) and agm's as agm route apply does (Q5)
 func writeSpace(t *testing.T, f *testfake.Fakes, dir, yml string) {
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(yml), 0o644)
-	f.Wsm(`[` + testfake.WsmRow(t, filepath.Base(dir), dir) + `,{"space":"other","status":"ok","dir":null,"id":null}]`)
 	if testBus.srv != nil {
+		keys, values := testfake.SpacesProjection(t, testHost, testfake.WsmRow(t, filepath.Base(dir), dir), `{"space":"other","status":"ok","dir":null,"id":null}`)
+		for i, k := range keys {
+			putKV(t, testBus.srv, testBus.pw, "wsm", k, values[i])
+		}
 		k, v := testfake.AgmProjection(t, filepath.Base(dir), dir, testHost)
 		putKV(t, testBus.srv, testBus.pw, "agm", k, v)
 	}

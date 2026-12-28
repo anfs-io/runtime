@@ -32,10 +32,14 @@ installed space (`space.yml`'s `agm.routes`, beside agm's coordinator, `agm.coor
 anfs-gptfs Q25, Q33 b; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare
 type, and `wake: coordinator`; anfsd's own `anfsd.routes` are the notify routes, `notify: person`,
 below) are read by one parser here (anfs-98gdy: a block per package, read only by its package:
-anfsd reads its own block from `wsm ls --json`'s `sections`, and agm's coordinator and routes
-from agm's projection on the bus, the key `routes.<host>.<space id>` in agm's KV bucket that `agm
-route apply` publishes, anfs-1e99h Q5, Q13: a space whose projection is missing dispatches
-nothing, one route of status `missing` saying why; `anfsd routes <space.yml>` reads the files
+anfsd calls no wsm: the installed spaces, their blocks as `sections` and the policies merged down
+them are wsm's projection on the bus, the keys `spaces.<host>` (the list) and `space.<host>.<space
+id>` (each) in wsm's KV bucket that `wsm projection apply` publishes (anfs-1e99h Q6), and anfsd
+reads its own block from it; agm's
+coordinator and routes are agm's projection, the key `routes.<host>.<space id>` in agm's bucket
+that `agm route apply` publishes (Q5). A projection missing dispatches nothing (Q13): without
+wsm's list no space loads, not even the last ones read; a space without its own key or agm's has
+one route of status `missing` saying why; `anfsd routes <space.yml>` reads the files
 named; the shape before the blocks, `rules:`, `approvals:`, `agents:` and the rest at the top,
 `dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate <space>`, never read; a
 `wake:` route in `anfsd.routes` is invalid, saying it is agm's; the routes are read again when a
@@ -155,9 +159,9 @@ branch moved, main diverged, the job gone, the run stopped (`agm session remove`
 `person`), a policy (anfs-30w1u): a step a space leaves out is its parent space's, up to the root
 space, and a subspace may tighten one (`auto` to `person`), never loosen it (a looser one is not
 applied, the stricter stands, and `anfsd routes` warns). anfsd keeps no cascade of its own: it reads
-the steps from `wsm policy ls --json` (the kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`:
-the rows whose `field` is `anfsd.approvals.<step>`) at each rule load, and each space's own
-`anfsd.approvals` when wsm cannot say (a warning). What is in force is the policy the person last accepted
+the steps from the rows of `wsm policy ls --json` wsm's projection carries with each space (the
+kernel's `lib/anfs/layers.sh` and `lib/anfs/policies`: the rows whose `field` is
+`anfsd.approvals.<step>`) at each rule load. What is in force is the policy the person last accepted
 (`~/.local/state/anfs/tools/anfsd/policy/<space id>.json`; a space first seen gets all `person`). At each rule
 load a tightening (no step from `person` to `auto`: the space's own, or inherited when a space above
 it goes from `auto` to `person`) is in force at once, by `anfsd`, without asking (a policy only
@@ -284,8 +288,7 @@ anfsd version
 
 It reads `~/.config/anfs/tools/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/anfs/tools/nats/`, and keeps `~/.local/state/anfs/tools/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `wsm ls
---json`, `agm job new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `session-watch.json` and `.log`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `agm job new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
 land `git` and `ppm install` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

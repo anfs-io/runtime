@@ -35,9 +35,11 @@ go/internal/space            space.yml's anfsd: block (access, routes: the notif
                              (projection.go: routes.<host>.<space id>; missing: nothing of the space
                              dispatches), a rule's land: and verify: (the one parser: validation,
                              templates, matching, filter subjects; the old top-level keys, dispatch:,
-                             notify: and a wake: route in anfsd.routes refused: wsm migrate); Discover: the installed spaces from wsm ls --json's rows (their
-                             sections, never the file), their anfsd.approvals down the spaces (wsm
-                             policy ls --json, field anfsd.approvals.<step>: policies.go)
+                             notify: refused: wsm migrate; a wake: route in anfsd.routes refused:
+                             agm.routes's); Discover: the installed spaces from wsm's projection on the bus
+                             (spaces.<host>: their rows, sections, never the file; no wsm called),
+                             their anfsd.approvals down the spaces (the rows of wsm policy ls --json
+                             it carries, field anfsd.approvals.<step>: policies.go)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,
                              loop, then rate and the space's queue: held under overflow: delay, up to hold:), one
                              record per rule and event id; Decide (anfsd match); redispatch requests
