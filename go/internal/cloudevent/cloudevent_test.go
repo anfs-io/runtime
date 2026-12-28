@@ -146,7 +146,7 @@ func TestLine(t *testing.T) {
 	if _, _, err := Line(New{Type: "Bad", Actor: "a"}, now); err == nil {
 		t.Error("a bad type was built")
 	}
-	l2, ev2, err := Line(New{Type: "source.updated", Actor: "a"}, now)
+	l2, ev2, err := Line(New{Type: "source.pulled", Actor: "a"}, now)
 	if err != nil || ev2.Scope != "machine" || !strings.Contains(string(l2), `"source":"/anfs/machine"`) || strings.Contains(string(l2), "subject") {
 		t.Errorf("machine scope, no subject: %s %v", l2, err)
 	}

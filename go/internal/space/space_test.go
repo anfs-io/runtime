@@ -325,7 +325,7 @@ agm:
     - {name: r, on: {type: report.created}, wake: coordinator, prompt: x}
     - {name: r, on: {type: report.closed}, wake: coordinator, prompt: x}
     - {name: s, on: {type: report.closed}, wake: coordinator, prompt: "{{bogus}}"}
-    - {name: t, on: {type: source.updated, space: "*"}, wake: coordinator, prompt: x}
+    - {name: t, on: {type: source.pulled, space: "*"}, wake: coordinator, prompt: x}
 `), "sp", "/sp", env(t))
 	got := []string{}
 	for _, r := range s.Routes {
@@ -820,7 +820,7 @@ func TestNotifyRules(t *testing.T) {
 }
 
 // anfsd.post_merge (dev-speed post-merge): a source's argv, the source by its id (<org>/<label>, as
-// source.updated names it), the program a path inside the checkout or a program on anfsd's PATH;
+// source.pulled names it), the program a path inside the checkout or a program on anfsd's PATH;
 // anything else is none, with the reason, and the rules still load
 func TestPostMerge(t *testing.T) {
 	e := env(t, "nosuch")

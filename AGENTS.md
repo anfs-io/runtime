@@ -66,7 +66,7 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              feedback: an answer's outcome on the record (next_id, skipped,
                              outcome, settled: written last; report.go), agm message answer --wait's;
                              the inbox on the bus (inbox.go: message.answered, message.sent; anfsd-inbox)
-go/internal/postmerge        the full suite after a merge (anfsd.post_merge): on each source.updated a
+go/internal/postmerge        the full suite after a merge (anfsd.post_merge): on each source.pulled a
                              scratch clone of main's commit, the suite with a temp HOME, one running and
                              one queued per source, tests.passed/tests.failed;
                              post-merge/<source>/ (status.json, <commit>/)
@@ -74,7 +74,7 @@ go/internal/harness          one file per harness: claude, opencode, pi, antigra
                              the summary of a run's output, its usage (usage.go), the text of its stream
                              limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
 go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
-                             default; notify.test always), a 10 s window per space, one a minute;
+                             default; bus.tested always), a 10 s window per space, one a minute;
                              delivered by the kernel's anfs notification send (a fixed argv, its --json answer);
                              notify.json; the hub (or a host alone) for every host's, a leaf none
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files

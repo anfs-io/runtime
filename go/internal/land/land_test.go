@@ -261,7 +261,7 @@ func change(repo string, paths ...string) string {
 var verifyOK = []string{"sh", "-c", "echo verified; exit 0"}
 
 // A run with commits: verify, the merge requested (auth-required); given: the exact head
-// fast-forwarded, source.updated; the install of the changed installed packages only requested,
+// fast-forwarded, source.pulled; the install of the changed installed packages only requested,
 // given: ppm install; completed with landed merge,install. anfs is never called.
 func TestMergeThenInstall(t *testing.T) {
 	r := newRig(t)
@@ -328,7 +328,7 @@ func TestMergeThenInstall(t *testing.T) {
 		"run.auth-required actor=anfsd scope="+sid+" step=merge",
 		"approval.given actor=shell:person scope="+sid+" step=merge via=cli",
 		"run.working actor=anfsd scope="+sid+" step=merge",
-		"source.updated actor=anfsd scope=machine",
+		"source.pulled actor=anfsd scope=machine",
 		"approval.done actor=anfsd result=kernel="+base[:7]+".."+head[:7]+" scope="+sid+" step=merge",
 		"approval.requested actor=anfsd policy=person scope="+sid+" step=install",
 		"approval.done actor=anfsd result=installed anfs/pcm scope="+sid+" step=install",

@@ -17,7 +17,7 @@
 // what comes meanwhile is counted into the next. A message is acked once its notification was
 // sent (or dropped), so a restart within the window delivers it again.
 //
-// notify.test (anfs bus test-notify) is always delivered, at once: it tries this path end to end,
+// bus.tested (anfs bus test) is always delivered, at once: it tries this path end to end,
 // and its result is notify.json's test.
 //
 // $ANFSD_STATE_HOME/notify.json, which anfs bus status reads: {"state": "ok"|"off"|"unavailable"|
@@ -49,10 +49,10 @@ import (
 // Consumer is the durable consumer's name.
 const Consumer = "anfsd-notify"
 
-// Test is anfs bus test-notify's event type, and its subject on the bus.
+// Test is anfs bus test's event type, and its subject on the bus.
 const (
-	Test        = "notify.test"
-	TestSubject = "anfs.*.anfs.notify.test"
+	Test        = "bus.tested"
+	TestSubject = "anfs.*.anfs.bus.tested"
 	// Approvals is consumed while a rule tells of approval.requested: its answers drop what was
 	// answered within the window
 	Approvals = "anfs.*.anfs.approval.>"
@@ -101,7 +101,7 @@ type batch struct {
 	timer *time.Timer
 }
 
-// TestResult is the last notify.test's.
+// TestResult is the last bus.tested's.
 type TestResult struct {
 	Subject string `json:"subject"`
 	Host    string `json:"host,omitempty"`
@@ -186,7 +186,7 @@ func (s *Sink) Spaces(spaces []*space.Space) {
 	}
 }
 
-// Filters are the consumer's subjects: notify.test, each rule's, and the approvals' answers
+// Filters are the consumer's subjects: bus.tested, each rule's, and the approvals' answers
 // while a rule tells of approval.requested (space.Subjects: none covering another).
 func (s *Sink) Filters() []string {
 	s.mu.Lock()
@@ -233,7 +233,7 @@ func (s *Sink) matches(ev cloudevent.Event) bool {
 	return false
 }
 
-// Handle is one message: notify.test at once; an answer drops its request from the batch; an
+// Handle is one message: bus.tested at once; an answer drops its request from the batch; an
 // event a rule tells of joins its space's batch (the first opens the window); anything else is
 // acked at once.
 func (s *Sink) Handle(m jetstream.Msg) {
@@ -308,11 +308,11 @@ func (s *Sink) name(scope string) string {
 	return scope
 }
 
-// test delivers notify.test at once, and keeps its result
+// test delivers bus.tested at once, and keeps its result
 func (s *Sink) test(ev cloudevent.Event) {
-	title, msg := "anfs: a test notification", "anfs bus test-notify: the bus reaches you here"
+	title, msg := "anfs: a test notification", "anfs bus test: the bus reaches you here"
 	if ev.Foreign(s.Host) {
-		title, msg = "anfs: a test notification from "+ev.Host, "anfs bus test-notify on "+ev.Host+": its hub tells you"
+		title, msg = "anfs: a test notification from "+ev.Host, "anfs bus test on "+ev.Host+": its hub tells you"
 	}
 	st, detail := s.send("machine", title, msg)
 	s.mu.Lock()

@@ -19,7 +19,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 )
 
-// anfsd.post_merge end to end: anfsd run with a space naming anfs/kernel's suite; a source.updated for anfs/kernel's
+// anfsd.post_merge end to end: anfsd run with a space naming anfs/kernel's suite; a source.pulled for anfs/kernel's
 // main in the machine scope's spool is a run of the suite (a script committed in the temp source) in a
 // scratch checkout, then tests.passed in the space on the bus and the result in
 // ~/.local/state/anfs/tools/anfsd/post-merge/anfs/kernel/<commit>/. anfsd routes --json shows the space's anfsd.post_merge.
@@ -84,7 +84,7 @@ func TestRunPostMerge(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	events := filepath.Join(h, ".local/state/anfs/events")
-	up, err := cloudevent.Append(events, cloudevent.New{Scope: "machine", Type: "source.updated", Subject: "anfs/kernel", Actor: "shell:t",
+	up, err := cloudevent.Append(events, cloudevent.New{Scope: "machine", Type: "source.pulled", Subject: "anfs/kernel", Actor: "shell:t",
 		Data: map[string]string{"from": strings.Repeat("0", 40), "to": head}})
 	if err != nil {
 		t.Fatal(err)

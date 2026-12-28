@@ -439,10 +439,10 @@ SH
 
 # The notify sink through the kernel (anfs-hgiui), when ANFS_CORE_LIB names a kernel checkout's lib/anfs:
 # the kernel's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
-# appended to, never an OS notifier. the kernel's anfs bus test-notify: through the shipper, the stream
+# appended to, never an OS notifier. the kernel's anfs bus test: through the shipper, the stream
 # and the sink to anfs notification send, sent; a space's rule (notify: person) on report.created tells of
 # one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
-@test "notify: anfs bus test-notify and a space's notify: rule, through the kernel's anfs notification send" {
+@test "notify: anfs bus test and a space's notify: rule, through the kernel's anfs notification send" {
   [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
   local core="${ANFS_CORE_LIB%/distro/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
   local notes="$BATS_TEST_TMPDIR/notes"
@@ -464,10 +464,10 @@ SH
     [[ "$(nats consumer info ANFS anfsd-notify --json 2>/dev/null)" == *anfs.abcde23456.anfs.report.created* ]] && break
     sleep 0.1
   done
-  run env PATH="$bin:/usr/bin:/bin" ANFS_LOG=on "$bin/anfs-bus" test-notify --wait 20
+  run env PATH="$bin:/usr/bin:/bin" ANFS_LOG=on "$bin/anfs-bus" test --wait 20
   [ "$status" -eq 0 ] || { echo "$output"; cat "$BATS_TEST_TMPDIR/anfsd.log"; false; }
-  [[ "$output" == *"notify.test"*"sent"*"ANFS_NOTIFY_CMD"* ]]
-  grep -qx 'anfs: a test notification|anfs bus test-notify: the bus reaches you here' "$notes"
+  [[ "$output" == *"bus.tested"*"sent"*"ANFS_NOTIFY_CMD"* ]]
+  grep -qx 'anfs: a test notification|anfs bus test: the bus reaches you here' "$notes"
   # the space's rule: report.created is told at the window's end (10 s), run.rejected is not
   now
   printf '{"specversion":"1.0","id":"%s-7000-8000-%012x","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.created","subject":"r-20261220-1","time":"%s","datacontenttype":"application/json","actor":"shell:e2e","anfsv":1,"data":{"title":"pcm up hangs"}}\n' \

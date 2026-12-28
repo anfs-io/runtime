@@ -1,5 +1,5 @@
 // Package postmerge is the full suite after a merge (anfs-io/docs notes/dev-speed/post-merge.md):
-// when a source's main moves (source.updated: a merge anfsd landed, or a pull that brought
+// when a source's main moves (source.pulled: a merge anfsd landed, or a pull that brought
 // commits), anfsd runs the suite a space's anfsd.post_merge names for that source on main's new commit,
 // in the background: outside the land lock, at most one running and one queued per source (a
 // newer commit replaces the queued one), at normal priority.
@@ -75,7 +75,7 @@ type Result struct {
 	SpaceID string   `json:"space_id"`
 	Space   string   `json:"space"`
 	Argv    []string `json:"argv"`
-	Trigger string   `json:"trigger,omitempty"` // the source.updated's id
+	Trigger string   `json:"trigger,omitempty"` // the source.pulled's id
 	Result  string   `json:"result"`            // passed, failed
 	Exit    int      `json:"exit"`
 	Detail  string   `json:"detail,omitempty"` // why it failed when no test did (the exit, a timeout, the checkout)
@@ -106,7 +106,7 @@ type Running struct {
 }
 
 // Runner runs the suites. Fill the fields, Start, then Spaces (each load) and Updated (each
-// source.updated); Wait after ctx is done.
+// source.pulled); Wait after ctx is done.
 type Runner struct {
 	Dir     string   // ~/.local/state/anfs/tools/anfsd/post-merge
 	Sources string   // ANFS_SOURCES_HOME: <Sources>/<org>/<label> is the source <org>/<label>'s live checkout
@@ -213,7 +213,7 @@ func (p *Runner) Configured(source string) (Conf, bool) {
 
 var shaRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// Updated: the source's main moved to commit (source.updated's to; trigger its id). A configured
+// Updated: the source's main moved to commit (source.pulled's to; trigger its id). A configured
 // source's commit on main that has no result yet is run, or queued behind the run in progress
 // (replacing what was queued). Anything else is nothing to do.
 func (p *Runner) Updated(source, commit, trigger string) {

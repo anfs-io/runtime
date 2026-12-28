@@ -386,7 +386,7 @@ func TestRunDispatches(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
-	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (anfsd.dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated", "completed"} {
+	for _, w := range []string{"rules: 1 loaded, 1 disabled, 0 off (anfsd.dispatcher: none), 0 unavailable, 1 invalid, from 1 spaces", "rule anfs-dev/loop invalid", "consumer anfsd-dispatch: filters anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.pulled", "completed"} {
 		if !strings.Contains(stderr.String(), w) {
 			t.Errorf("log lacks %q:\n%s", w, stderr.String())
 		}

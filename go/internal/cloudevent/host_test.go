@@ -30,14 +30,14 @@ func TestLineHost(t *testing.T) {
 	if ev.Host != "mini" || !strings.Contains(string(l), `"spacepath":"anfs-dev","host":"mini","anfsv":1`) || Noncanonical(l) {
 		t.Errorf("%s", l)
 	}
-	if _, ev, _ = Line(New{Type: "source.updated", Actor: "anfsd", Host: "mbp2"}, at); ev.Host != "mbp2" {
+	if _, ev, _ = Line(New{Type: "source.pulled", Actor: "anfsd", Host: "mbp2"}, at); ev.Host != "mbp2" {
 		t.Errorf("New.Host: %q", ev.Host)
 	}
 	LocalHost = ""
-	if l, ev, _ = Line(New{Type: "source.updated", Actor: "anfsd"}, at); ev.Host != "" || strings.Contains(string(l), "host\":") {
+	if l, ev, _ = Line(New{Type: "source.pulled", Actor: "anfsd"}, at); ev.Host != "" || strings.Contains(string(l), "host\":") {
 		t.Errorf("no host: %s", l)
 	}
-	if _, _, err := Line(New{Type: "source.updated", Actor: "anfsd", Host: "MBP2"}, at); err == nil {
+	if _, _, err := Line(New{Type: "source.pulled", Actor: "anfsd", Host: "MBP2"}, at); err == nil {
 		t.Error("an upper-case host written")
 	}
 	bad := strings.Replace(string(l), `"anfsv":1`, `"host":"a.b","anfsv":1`, 1)

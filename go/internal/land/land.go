@@ -52,7 +52,7 @@ type Lander struct {
 	RunStore  supervise.Store
 	Env       []string // what the steps' commands run with (anfsd's own; nil: the process's)
 	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
-	// (source.updated, ppm install, anfs bug close --source)
+	// (source.pulled, ppm install, anfs bug close --source)
 	Sources string
 	Logf    func(string, ...any)
 	// StepTimeout is one command's limit (ppm install, git push); 30 min

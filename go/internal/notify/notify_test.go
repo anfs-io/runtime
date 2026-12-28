@@ -165,7 +165,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	start(t, ctx, b, s)
 	c, _ := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 	ci, _ := c.Info(ctx)
-	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.notify.test anfs."+devID+".anfs.run.resolved anfs.lgat234567.anfs.run.rejected" ||
+	if strings.Join(ci.Config.FilterSubjects, " ") != "anfs.*.anfs.approval.> anfs.*.anfs.bus.tested anfs."+devID+".anfs.run.resolved anfs.lgat234567.anfs.run.rejected" ||
 		ci.Config.DeliverPolicy != jetstream.DeliverNewPolicy || ci.Config.AckPolicy != jetstream.AckExplicitPolicy {
 		t.Errorf("config %+v", ci.Config)
 	}
@@ -212,7 +212,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	}
 }
 
-// none by default (anfs-hgiui decision 8): with no notify: rule the consumer takes notify.test
+// none by default (anfs-hgiui decision 8): with no notify: rule the consumer takes bus.tested
 // alone, and an approval waiting is told to no one
 func TestNoneByDefault(t *testing.T) {
 	f := fakes(t)
@@ -286,7 +286,7 @@ func TestTheHubTellsOfItsLeaves(t *testing.T) {
 	settled(t, ctx, b)
 }
 
-// notify.test (anfs bus test-notify) is told at once, whatever the rules, and its result kept in
+// bus.tested (anfs bus test) is told at once, whatever the rules, and its result kept in
 // notify.json; a leaf's names it
 func TestTheTest(t *testing.T) {
 	f := fakes(t)
@@ -312,7 +312,7 @@ func TestTheTest(t *testing.T) {
 	l, ev, _ = cloudevent.Line(cloudevent.New{Scope: "machine", Type: Test, Subject: "t-2", Actor: "shell:x", Host: "sapphire"}, time.Now())
 	b.JetStream().Publish(ctx, ev.NatsSubject(), l)
 	waitFor(t, "the leaf's test", func() bool { return len(notes(f)) == 2 })
-	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus test-notify on sapphire: its hub tells you" {
+	if n := notes(f); tm(n[1]) != "anfs: a test notification from sapphire|anfs bus test on sapphire: its hub tells you" {
 		t.Errorf("%q", n[1])
 	}
 	settled(t, ctx, b)
@@ -411,7 +411,7 @@ func TestFiltersFollowTheSpaces(t *testing.T) {
 	sps := []*space.Space{sp(devID, "anfs-dev", "report.created", "cnfs.partitia.report.filed"), sp(quietID, "quiet")}
 	sps[1].Warnings = []string{`rules[0]: notify: "everyone" is person (the only one for now) (it notifies no one)`}
 	s.Spaces(sps)
-	want := "anfs.*.anfs.notify.test anfs." + devID + ".anfs.report.created anfs." + devID + ".cnfs.partitia.report.filed"
+	want := "anfs.*.anfs.bus.tested anfs." + devID + ".anfs.report.created anfs." + devID + ".cnfs.partitia.report.filed"
 	waitFor(t, "the filters", func() bool {
 		c, err := b.JetStream().Consumer(ctx, bus.Stream, Consumer)
 		if err != nil {

@@ -357,7 +357,7 @@ func daemon(logf func(string, ...any)) int {
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// anfsd.approvals, and delivers through anfs notification send
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
-	// the full suite on a source's main after main moves (anfsd.post_merge, on source.updated)
+	// the full suite on a source's main after main moves (anfsd.post_merge, on source.pulled)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	if !cfg.Settings.Schedule {
 		sched.Off = "ANFSD_SCHEDULE=off"
@@ -372,7 +372,7 @@ func daemon(logf func(string, ...any)) int {
 			return space.Discover(validationEnv(), kv.Lookup(view), cfg.Host)
 		}, Requests: reqs.creates, Answer: reqs.answerCreate, Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
-		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
+		SourcePulled: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
 		return d.RedispatchNow(dispatch.Request{Event: string(line), Route: rule, By: by, Again: true, Note: note})

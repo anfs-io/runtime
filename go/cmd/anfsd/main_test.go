@@ -304,7 +304,7 @@ func TestPodmanOff(t *testing.T) {
 	}
 }
 
-// the notify sink: on, its consumer anfsd-notify (notify.test alone: no space turns anything on)
+// the notify sink: on, its consumer anfsd-notify (bus.tested alone: no space turns anything on)
 // and notify.json ok with the notifier anfs notification send -n names (the fake anfs's, never the OS's);
 // the old ANFSD_NOTIFY=off, no consumer and off, said
 func TestNotifyOnAndOff(t *testing.T) {
@@ -352,7 +352,7 @@ func TestNotifyOnAndOff(t *testing.T) {
 		switch {
 		case on && cerr != nil:
 			t.Errorf("no consumer anfsd-notify: %v", cerr)
-		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.notify.test":
+		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.bus.tested":
 			t.Errorf("filters %v", c.CachedInfo().Config.FilterSubjects)
 		case !on && cerr == nil:
 			t.Error("ANFSD_NOTIFY=off, and a consumer anfsd-notify")

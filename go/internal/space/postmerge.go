@@ -11,9 +11,9 @@ import (
 )
 
 // The full suite after a merge (dev-speed post-merge): anfsd.post_merge maps a source, by its id
-// (<org>/<label>: anfs/kernel, as source.updated's subject names it), to the argv anfsd
+// (<org>/<label>: anfs/kernel, as source.pulled's subject names it), to the argv anfsd
 // runs in a scratch checkout of that source's main each time main moves (a merge anfsd landed, a
-// pull that brought commits: source.updated), outside the land lock. The program is a path inside
+// pull that brought commits: source.pulled), outside the land lock. The program is a path inside
 // the checkout (packages/anfs/tests/all) or a program on anfsd's PATH; no templates. An invalid
 // anfsd.post_merge is none, with the reason (PostMergeErr); the rules are not affected.
 

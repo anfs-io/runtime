@@ -13,8 +13,8 @@
 // key changes (AskRedispatch), it submits a run skipping stale, rate and loop.
 //
 // The rules are read at start, on SIGHUP (anfs bus reload), when a projection they come from
-// changes on the bus (anfsd run asks: AskReload) and on a source.updated event, which is also
-// handed to SourceUpdated (anfsd's post-merge suite).
+// changes on the bus (anfsd run asks: AskReload) and on a source.pulled event, which is also
+// handed to SourcePulled (anfsd's post-merge suite).
 package dispatch
 
 import (
@@ -35,8 +35,8 @@ import (
 // Consumer is the durable consumer's name.
 const Consumer = "anfsd-dispatch"
 
-// SourceUpdated is always in the filter: a source that moved may bring new rules.
-const SourceUpdated = "anfs.machine.anfs.source.updated"
+// SourcePulled is always in the filter: a source that moved may bring new rules.
+const SourcePulled = "anfs.machine.anfs.source.pulled"
 
 // Submitter is what the dispatcher needs of the supervisor.
 type Submitter interface {
@@ -70,8 +70,8 @@ type Dispatcher struct {
 	// Loaded is told the spaces after each load (04: the lander compares their anfsd.approvals with
 	// the policy in force); nil in anfsd match
 	Loaded func([]*space.Space)
-	// SourceUpdated is told each source.updated (the post-merge suite); nil: nothing
-	SourceUpdated func(ev cloudevent.Event)
+	// SourcePulled is told each source.pulled (the post-merge suite); nil: nothing
+	SourcePulled func(ev cloudevent.Event)
 	// Host is this host's name (config.Host): an event another host wrote (its host extension,
 	// spec 0.50.0, names another), which a hub's stream holds once it sources that host's, starts
 	// nothing here: the rule runs on the host that wrote it, where its record and checkouts are
@@ -178,13 +178,13 @@ func (d *Dispatcher) Routes() []*space.Route {
 	return append([]*space.Route(nil), d.rules...)
 }
 
-// Filters are the consumer's filter subjects: each rule's, and source.updated; one covered by
+// Filters are the consumer's filter subjects: each rule's, and source.pulled; one covered by
 // another is left out, and filters that overlap otherwise become anfs.> (NATS refuses them).
 func (d *Dispatcher) Filters() []string { return Filters(d.Routes()) }
 
 // Filters (see Dispatcher.Filters).
 func Filters(rules []*space.Route) []string {
-	set := map[string]bool{SourceUpdated: true}
+	set := map[string]bool{SourcePulled: true}
 	for _, r := range rules {
 		set[r.FilterSubject()] = true
 	}
@@ -228,10 +228,10 @@ func (d *Dispatcher) Handle(line []byte) ([]Decision, error) {
 	if ev.Foreign(d.Host) {
 		return nil, nil
 	}
-	if ev.NatsSubject() == SourceUpdated {
+	if ev.NatsSubject() == SourcePulled {
 		d.askReload()
-		if d.SourceUpdated != nil {
-			d.SourceUpdated(ev)
+		if d.SourcePulled != nil {
+			d.SourcePulled(ev)
 		}
 	}
 	var out []Decision
@@ -447,7 +447,7 @@ func Config(filters []string) jetstream.ConsumerConfig {
 	}
 }
 
-// Run consumes until ctx is done; the rules are read again on AskReload and on source.updated
+// Run consumes until ctx is done; the rules are read again on AskReload and on source.pulled
 // (then the consumer's filters are updated). Reload before Run.
 func (d *Dispatcher) Run(ctx context.Context, b Consuming) error {
 	d.mu.Lock()

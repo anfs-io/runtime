@@ -7,6 +7,7 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The event renames** (anfs-gptfs step 9, events Unreleased): the post-merge suite and the routes' reload run on `source.pulled` (was `source.updated`), and the lander writes `source.pulled` for each source a merge moved; the notify sink's always-told test is `bus.tested` (was `notify.test`; `anfs bus test`). No aliases: a `source.updated` or `notify.test` line already in the log is not acted on.
 - **anfsd's state on the bus, the tools' requests as keys** (anfs-1e99h Q7 a, b; nothing in
   production, no compatibility): anfsd publishes in its own bucket `summary.<host>`,
   `unhandled.<host>`, `run.<host>.<id>`, `approval.<host>.<id>` (the records with what agm shows

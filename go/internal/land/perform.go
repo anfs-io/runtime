@@ -101,7 +101,7 @@ func lastOf(s string, err error) string {
 // merge: every repo checked first (the origin on its main with a clean tracked tree, the job
 // branch at the approved head, main an ancestor of it), then git merge --ff-only of the head in
 // each; a repo merged stays merged when a later one fails (named in the failure). Then
-// source.updated for each source that moved.
+// source.pulled for each source that moved.
 func (l *Lander) merge(a *Approval, log *os.File) (result, expired, detail string, err error) {
 	for _, r := range a.Repos {
 		if a.JobDir != "" {
@@ -140,7 +140,7 @@ func (l *Lander) merge(a *Approval, log *os.File) (result, expired, detail strin
 		a.Repos[i].Result = short(before) + ".." + short(r.Head)
 		done = append(done, r.Name+"="+a.Repos[i].Result)
 		if r.Source != "" && before != r.Head {
-			l.emitEvent("machine", "", "source.updated", r.Source, nil, map[string]string{"from": before, "to": r.Head})
+			l.emitEvent("machine", "", "source.pulled", r.Source, nil, map[string]string{"from": before, "to": r.Head})
 		}
 	}
 	l.Store.Save(a)

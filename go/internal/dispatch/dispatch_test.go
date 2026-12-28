@@ -102,7 +102,7 @@ func TestLoadAndFilters(t *testing.T) {
 	if rules := r.d.Routes(); len(rules) != 1 || rules[0].Name != "fix-core-report" {
 		t.Fatalf("loaded %v", rules)
 	}
-	if got := strings.Join(r.d.Filters(), " "); got != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated" {
+	if got := strings.Join(r.d.Filters(), " "); got != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.pulled" {
 		t.Errorf("filters %s", got)
 	}
 	for _, c := range []struct{ in, want []string }{
@@ -125,7 +125,7 @@ func TestLoadAndFilters(t *testing.T) {
 			rules = append(rules, ru)
 		}
 		got := Filters(rules)
-		want := append(append([]string{}, c.want...), SourceUpdated)
+		want := append(append([]string{}, c.want...), SourcePulled)
 		if c.want[0] == "anfs.>" {
 			want = c.want
 		}
@@ -372,7 +372,7 @@ func TestUnavailableRule(t *testing.T) {
 }
 
 // The consumer on a real JetStream: its filter subjects, an event published is a run submitted
-// once, and a source.updated reads the rules again
+// once, and a source.pulled reads the rules again
 func TestConsumer(t *testing.T) {
 	srv := testnats.Start(t, nil)
 	b, err := bus.Connect(bus.Options{URL: srv.URL()}, t.Logf)
@@ -408,7 +408,7 @@ func TestConsumer(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if strings.Join(info.filters, " ") != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.updated" {
+	if strings.Join(info.filters, " ") != "anfs.abcde23456.anfs.report.created anfs.machine.anfs.source.pulled" {
 		t.Errorf("filters %v", info.filters)
 	}
 	// an event on the old shape's subject (anfs.<scope>.<short type>) is not the dispatcher's
@@ -423,8 +423,8 @@ func TestConsumer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	src := event(t, "machine", "source.updated", "core", "shell:me", time.Now(), nil)
-	js.Publish(ctx, "anfs.machine.anfs.source.updated", src)
+	src := event(t, "machine", "source.pulled", "core", "shell:me", time.Now(), nil)
+	js.Publish(ctx, "anfs.machine.anfs.source.pulled", src)
 	deadline = time.Now().Add(5 * time.Second)
 	for {
 		recs, _ := r.sup.Store.All()
@@ -553,7 +553,7 @@ func TestDispatcherNone(t *testing.T) {
 	c := &cancelLog{Supervisor: r.sup}
 	r.d.Sup = c
 	r.d.Reload(context.Background())
-	if len(r.d.Routes()) != 0 || strings.Join(r.d.Filters(), " ") != SourceUpdated {
+	if len(r.d.Routes()) != 0 || strings.Join(r.d.Filters(), " ") != SourcePulled {
 		t.Errorf("rules %v filters %v", r.d.Routes(), r.d.Filters())
 	}
 	if ds, _ := r.d.Handle(filed(t, r, "r-1", "shell:me", 0)); len(ds) != 0 {
@@ -627,16 +627,16 @@ func TestRedispatchNow(t *testing.T) {
 	}
 }
 
-// a source.updated is handed to SourceUpdated (the post-merge suite); other events are not
-func TestSourceUpdatedHook(t *testing.T) {
+// a source.pulled is handed to SourcePulled (the post-merge suite); other events are not
+func TestSourcePulledHook(t *testing.T) {
 	r := newRig(t, spaceYML)
 	r.now = time.Now()
 	var got []string
-	r.d.SourceUpdated = func(ev cloudevent.Event) { got = append(got, ev.Subject+" "+ev.Data["to"]) }
+	r.d.SourcePulled = func(ev cloudevent.Event) { got = append(got, ev.Subject+" "+ev.Data["to"]) }
 	if _, err := r.d.Handle(filed(t, r, "r-1", "shell:me", 0)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.d.Handle(event(t, "machine", "source.updated", "core", "anfsd", r.now, map[string]string{"from": "a", "to": "b"})); err != nil {
+	if _, err := r.d.Handle(event(t, "machine", "source.pulled", "core", "anfsd", r.now, map[string]string{"from": "a", "to": "b"})); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(got, ",") != "core b" {
