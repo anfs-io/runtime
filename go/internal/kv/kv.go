@@ -60,6 +60,9 @@ type View struct {
 	OnChange func()
 	// Rescan is how often the bucket list is read again (DefaultRescan)
 	Rescan time.Duration
+	// Skip, when set, says which of anfsd's own keys the view neither keeps nor wakes on: the state
+	// anfsd publishes for the tools (internal/land's State) and never reads back
+	Skip func(key string) bool
 
 	mu      sync.Mutex
 	buckets map[string]*watched
@@ -149,6 +152,48 @@ func Put(ctx context.Context, js jetstream.JetStream, key string, value []byte) 
 		return fmt.Errorf("bucket %s, %s: %w", Own, key, err)
 	}
 	return nil
+}
+
+// Delete removes key from anfsd's own bucket (none there: no error).
+func (v *View) Delete(ctx context.Context, key string) error {
+	return Delete(ctx, v.Bus.JetStream(), key)
+}
+
+// Delete removes key from anfsd's own bucket over js.
+func Delete(ctx context.Context, js jetstream.JetStream, key string) error {
+	kv, err := js.CreateOrUpdateKeyValue(ctx, Config(Own))
+	if err != nil {
+		return fmt.Errorf("bucket %s: %w", Own, err)
+	}
+	if err := kv.Delete(ctx, key); err != nil && !errors.Is(err, jetstream.ErrKeyNotFound) {
+		return fmt.Errorf("bucket %s, %s: %w", Own, key, err)
+	}
+	return nil
+}
+
+// OwnKeys is the keys of anfsd's own bucket that match filter (a subject's wildcards: run.h.>),
+// read from the bus now; none when the bucket is not there.
+func OwnKeys(ctx context.Context, js jetstream.JetStream, filter string) ([]string, error) {
+	kv, err := js.KeyValue(ctx, Own)
+	if errors.Is(err, jetstream.ErrBucketNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("bucket %s: %w", Own, err)
+	}
+	l, err := kv.ListKeysFiltered(ctx, filter)
+	if err != nil {
+		if errors.Is(err, jetstream.ErrNoKeysFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("bucket %s: %w", Own, err)
+	}
+	defer l.Stop()
+	var out []string
+	for k := range l.Keys() {
+		out = append(out, k)
+	}
+	return out, nil
 }
 
 // names: the buckets' names, sorted (v.mu held)
@@ -354,6 +399,9 @@ func (v *View) watchOnce(ctx context.Context, name string, w *watched) error {
 		case e, ok := <-kw.Updates():
 			if !ok {
 				return errors.New("its watcher ended")
+			}
+			if e != nil && name == Own && v.Skip != nil && v.Skip(e.Key()) {
+				continue
 			}
 			v.mu.Lock()
 			if e == nil {

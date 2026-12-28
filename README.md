@@ -132,8 +132,13 @@ retired, and anfsd supervises no agent beyond its runs (`internal/resident`, `AN
 `ANFSD_AGENTS_TICK` are gone; `ANFSD_AGM` stays, a `job:` runs it). Their successor is anfs-t1eky:
 anfsd starting a headless coordinator on a message.
 
-An event rejected for `queue` or `rate` is unhandled; `agm session create --event` leaves a request in
-`~/.local/state/anfs/tools/anfsd/redispatch/` and sends SIGHUP: the run skips stale, rate and loop.
+An event rejected for `queue` or `rate` is unhandled; `agm session create --event` asks for a run
+of it after all with a key in agm's bucket, `session.create.<host>.<uuid7>` (anfs-1e99h Q7): the
+run skips stale, rate and loop. `agm session remove` asks the same way, `session.remove.<host>.<run
+id>`: anfsd cancels the run (SIGTERM to its group or unit, SIGKILL after 30 s; a landing one's
+approval expires). anfsd acts on each request once, at its start when it was down, and answers it
+with the same key in its own bucket; agm removes its key once it read the answer, anfsd its answer
+then.
 
 **Landing** (agents/04): a rule may say which steps follow a run that ends with commits,
 `land: [merge, install]` (merge first; then install, push), and the check anfsd runs in the job
@@ -193,15 +198,26 @@ stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismiss
 (`inbox.dismissed`, `dismissed.json` in its record; a held run is canceled), or redispatched (`agm session create --event`; a run
 held for the rate is released from that hold).
 
-**The inbox's summary** (agents/06b): `~/.local/state/anfs/tools/anfsd/inbox/summary.json`, what waits on
+**anfsd's state on the bus** (anfs-1e99h Q7 a): what the tools read of anfsd's records is in
+anfsd's own KV bucket, so agm (and the ui through it) reads the last-known state with anfsd down
+and never anfsd's files. `summary.<host>`, `unhandled.<host>` (the unhandled work's run ids, the
+dismissed marked), `run.<host>.<id>` (run.json with its directory, whether it has output, the
+bytes of its spool not yet moved into the log, the trigger event, its dismissal and its verify
+log's last 20 lines), `approval.<host>.<id>` (approval.json with commits.txt, diffstat.txt and
+the verify tail), and `anfsd.<host>` while anfsd runs (pid, start, version). A run or an approval
+stays there while open and for 30 days after; each value one line of JSON, 60 KiB at most (cut
+in a known order, `"cut": true`). A run's output stream is read through `anfsd log <run>
+[--follow] [--raw]` (anfsd's own files, anfsd down too). agm's watch (its own service) keeps a
+copy of these keys in agm's state as they change, and agm's commands read that.
+
+**The inbox's summary** (agents/06b): `summary.<host>`, what waits on
 the person per space, so a Claude session's prompt hook (anfs/claude's adapter, `~/.local/lib/wsm.d/claude/hook`) can show
-one line without reading every record: `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs",
+one line without reading every record (`agm message count --json` reads agm's copy of it): `{"v":1,"total":N,"spaces":{"<space id>":{"space":"anfs",
 "approvals":2,"unhandled":1,"oldest":"<UTC>","items":["merge kernel +3 (r-1)","install anfs/pcm"]}}}`
 (compact, keys in that order; the first two items, oldest first, as `agm message ls`'s STEP and
-WHAT; a request with no space under `machine`; a space with nothing waiting left out). anfsd rewrites
-it (temp file, rename) half a second after any approval or run record is saved and after each
-answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
-the records stay the inbox (`agm message` reads them).
+WHAT; a request with no space under `machine`; a space with nothing waiting left out). anfsd puts
+it, with the other keys that changed, half a second after any approval or run record is saved and
+after each answer is read; nothing polls. With anfsd down it is the last state published.
 
 **Notifications** (anfs-hgiui): off until a space turns them on. A space's `anfsd.routes` (anfsd's
 own routes, the notify routes; `anfsd routes --notify` lists them, `anfs bus route list`) names the
@@ -282,7 +298,7 @@ anfsd version
 
 It reads `~/.config/anfs/tools/anfsd/anfsd.env` and `anfsd.local.env` (the environment wins), NATS's port and
 the `anfsd` user's password from `~/.local/state/anfs/tools/nats/`, and keeps `~/.local/state/anfs/tools/anfsd/`
-(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `inbox/summary.json`, `post-merge/`). It runs `agm job new|path|env` and `agm session watch` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
+(`cursors.json`, `anfsd.pid`, `runs/`, `podman.json`, `notify.json`, `approvals/`, `policy/`, `post-merge/`), and publishes their state in its KV bucket. It runs `agm job new|path|env` (`ANFSD_AGM`), the harnesses, `podman events`, the notifier, a space's `anfsd.post_merge` suite, and to
 land `git` and `ppm install` from its service's PATH (as `ANFS_ACTOR=anfsd`,
 with its own environment: a push needs its `SSH_AUTH_SOCK`). It is installed and run by the kernel's `anfs/anfsd` package; a person
 uses it through `anfs bus` (status, start, stop, logs).

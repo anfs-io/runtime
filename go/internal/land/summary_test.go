@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,7 +76,8 @@ func TestComputeSummary(t *testing.T) {
 // reader never sees it missing or partial
 func TestSummaryFollowsTheRecords(t *testing.T) {
 	r := newRig(t)
-	sum := &Summary{Path: filepath.Join(r.root, "inbox", "summary.json"), Approvals: r.l.Store, Runs: r.sup.Store, Delay: 20 * time.Millisecond, Logf: r.logs.logf}
+	bus := newMapKV()
+	sum := &Summary{KV: bus, Host: "h", Approvals: r.l.Store, Runs: r.sup.Store, Delay: 20 * time.Millisecond, Logf: r.logs.logf}
 	r.sup.Store.OnSave = sum.Poke
 	r.l.RunStore.OnSave = sum.Poke
 	r.l.Store.OnSave = sum.Poke
@@ -92,8 +95,8 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 				return
 			default:
 			}
-			b, err := os.ReadFile(sum.Path)
-			if err == nil && (len(b) == 0 || b[len(b)-1] != '\n' || !strings.HasPrefix(string(b), `{"v":1,`)) {
+			b, ok := bus.get("summary.h")
+			if ok && (len(b) == 0 || strings.Contains(string(b), "\n") || !strings.HasPrefix(string(b), `{"v":1,`)) {
 				select {
 				case bad <- string(b):
 				default:
@@ -108,58 +111,54 @@ func TestSummaryFollowsTheRecords(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sum.Start(ctx)
-	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	waitSummary(t, bus, `{"v":1,"total":0,"spaces":{}}`)
 
 	rc := r.submit([]string{"merge", "install"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"approvals":1,"unhandled":0`, `"items":["merge kernel +2"]`)
+	waitSummary(t, bus, `"approvals":1,"unhandled":0`, `"items":["merge kernel +2"]`)
 	r.answer(r.approval(rc.ID, "merge"), "approve", false)
 	r.waitRun(rc.ID, supervise.AuthRequired, "install")
-	waitSummary(t, sum.Path, `"items":["install anfs/pcm"]`)
+	waitSummary(t, bus, `"items":["install anfs/pcm"]`)
 	r.answer(r.approval(rc.ID, "install"), "approve", false)
 	r.waitRun(rc.ID, supervise.Completed, "")
-	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	waitSummary(t, bus, `{"v":1,"total":0,"spaces":{}}`)
 
-	// unchanged content: not rewritten
-	st1, _ := os.Stat(sum.Path)
+	// unchanged content: not put again
+	n := bus.puts
 	sum.Write()
-	// (rewritten at all: the waits above saw each change; the stat before them is no test, as Linux
-	// gives a renamed-over file's inode to the next one)
-	if st2, _ := os.Stat(sum.Path); !os.SameFile(st1, st2) {
-		t.Errorf("rewritten without a change")
+	if bus.puts != n {
+		t.Errorf("put again without a change: %d puts, %d before", bus.puts, n)
 	}
 
 	// unhandled work, then dismissed through the inbox path
 	rej := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e9",
 		EventType: "report.created", Subject: "r-2", State: supervise.Rejected, Reason: "rate", Submitted: now(), Ended: now()}
 	r.sup.Store.Save(rej)
-	waitSummary(t, sum.Path, `"unhandled":1`, `dispatch report.created r-2 for fix-core-report (rate)`)
+	waitSummary(t, bus, `"unhandled":1`, `dispatch report.created r-2 for fix-core-report (rate)`)
 	r.l.Dismiss(rej.ID, &Answer{Verb: "dismiss", Actor: "shell:person", Via: "cli", At: now()})
-	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	waitSummary(t, bus, `{"v":1,"total":0,"spaces":{}}`)
 
 	// a held run that starts (a redispatch released it) leaves by itself
 	held := &supervise.Record{ID: supervise.NewID(), Route: "fix-core-report", Space: "anfs", SpaceID: sid, Event: "e10",
 		EventType: "report.created", State: supervise.Submitted, Held: "rate", Submitted: now()}
 	r.sup.Store.Save(held)
-	waitSummary(t, sum.Path, `(held: rate)`)
+	waitSummary(t, bus, `(held: rate)`)
 	held.State, held.Held = supervise.Working, ""
 	r.sup.Store.Save(held)
-	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	waitSummary(t, bus, `{"v":1,"total":0,"spaces":{}}`)
 
 	select {
 	case b := <-bad:
 		t.Errorf("a reader saw %q", b)
 	default:
 	}
-	if fi, _ := os.Stat(sum.Path); fi.Mode().Perm() != 0o600 {
-		t.Errorf("mode %v", fi.Mode())
-	}
 }
 
 // expiry (the job's head moved) takes the merge out of the summary
 func TestSummaryExpiry(t *testing.T) {
 	r := newRig(t)
-	sum := &Summary{Path: filepath.Join(r.root, "inbox", "summary.json"), Delay: 20 * time.Millisecond}
+	bus := newMapKV()
+	sum := &Summary{KV: bus, Host: "h", Delay: 20 * time.Millisecond}
 	r.sup.Store.OnSave = sum.Poke
 	r.l.RunStore.OnSave = sum.Poke
 	r.l.Store.OnSave = sum.Poke
@@ -173,18 +172,18 @@ func TestSummaryExpiry(t *testing.T) {
 	sum.Start(ctx)
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")
-	waitSummary(t, sum.Path, `"items":["merge kernel +2"]`)
+	waitSummary(t, bus, `"items":["merge kernel +2"]`)
 	gitIn(t, filepath.Join(r.f.Jobs, "fix-r-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "later")
 	r.l.Wake()
 	r.waitRun(rc.ID, supervise.Failed, "")
-	waitSummary(t, sum.Path, `{"v":1,"total":0,"spaces":{}}`)
+	waitSummary(t, bus, `{"v":1,"total":0,"spaces":{}}`)
 }
 
-func waitSummary(t *testing.T, path string, want ...string) {
+func waitSummary(t *testing.T, bus *mapKV, want ...string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		b, _ := os.ReadFile(path)
+		b, _ := bus.get("summary.h")
 		ok := len(b) > 0
 		for _, w := range want {
 			ok = ok && strings.Contains(string(b), w)
@@ -200,3 +199,68 @@ func waitSummary(t *testing.T, path string, want ...string) {
 }
 
 func jsonCompact(f *SummaryFile) ([]byte, error) { return json.Marshal(f) }
+
+// mapKV is anfsd's own bucket in a map (land's Publisher)
+type mapKV struct {
+	mu   sync.Mutex
+	m    map[string][]byte
+	puts int
+	err  error
+}
+
+func newMapKV() *mapKV { return &mapKV{m: map[string][]byte{}} }
+
+func (k *mapKV) Put(ctx context.Context, key string, value []byte) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.err != nil {
+		return k.err
+	}
+	k.m[key] = append([]byte(nil), value...)
+	k.puts++
+	return nil
+}
+
+func (k *mapKV) Delete(ctx context.Context, key string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.err != nil {
+		return k.err
+	}
+	delete(k.m, key)
+	return nil
+}
+
+func (k *mapKV) Keys(ctx context.Context, filter string) ([]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.err != nil {
+		return nil, k.err
+	}
+	prefix := strings.TrimSuffix(filter, ">")
+	var out []string
+	for key := range k.m {
+		if strings.HasPrefix(key, prefix) {
+			out = append(out, key)
+		}
+	}
+	return out, nil
+}
+
+func (k *mapKV) get(key string) ([]byte, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	b, ok := k.m[key]
+	return b, ok
+}
+
+func (k *mapKV) keys() []string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	var out []string
+	for key := range k.m {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
+}

@@ -112,7 +112,11 @@ Usage:
                      rpc-write.sock, systemd's when it passes them), for a trial beside a
                      running anfsd; --stdio answers stdin as anfs rpc does
   anfsd render HARNESS
-                     a run's out.log on stdin as text (agm session logs)
+                     a run's out.log on stdin as text
+  anfsd log RUN [--follow] [--raw]
+                     a run's output stream (its harness's, out.log) as text, --raw as it is;
+                     --follow: then what it writes, until it ends (agm session logs). Reads
+                     anfsd's own files: works with anfsd down. Exit 1 when there is no such run
   anfsd version      print the version
   anfsd help         this
 
@@ -174,6 +178,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 64
 		}
 		return renderCmd(args[1], os.Stdin, stdout)
+	case "log":
+		return logCmd(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "anfsd: unknown command %q\n%s", args[0], usage)
 		return 64
@@ -257,8 +263,13 @@ func daemon(logf func(string, ...any)) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	// The inbox's summary (agents/06b): rewritten a moment after any approval or run record is saved
-	summary := &land.Summary{Path: cfg.Paths.InboxSummary, Approvals: land.Store{Dir: cfg.Paths.Approvals},
+	// the bus's current state (anfs-1e99h): every owner's KV bucket watched; the pause is the
+	// newest dispatch.pause of them, failing closed (internal/kv). The state anfsd publishes for the
+	// tools (internal/land's State) is its own to write, never read back.
+	view := &kv.View{Bus: b, Logf: logf, Skip: land.StateKey}
+	// The inbox's summary (agents/06b) and the rest of anfsd's state on the bus (anfs-1e99h Q7):
+	// published a moment after any approval or run record is saved
+	summary := &land.Summary{KV: ownBucket{view}, Host: cfg.Host, Approvals: land.Store{Dir: cfg.Paths.Approvals},
 		Runs: supervise.Store{Dir: cfg.Paths.Runs}, Logf: logf}
 	sup := &supervise.Supervisor{
 		Store:   supervise.Store{Dir: cfg.Paths.Runs, OnSave: summary.Poke},
@@ -276,9 +287,6 @@ func daemon(logf func(string, ...any)) int {
 	if cfg.Settings.RunUnits == supervise.UnitsSystemd {
 		sup.Units = supervise.UnitsSystemd
 	}
-	// the bus's current state (anfs-1e99h): every owner's KV bucket watched; the pause is the
-	// newest dispatch.pause of them, failing closed (internal/kv)
-	view := &kv.View{Bus: b, Logf: logf}
 	sup.Pause = view
 	// packages' scheduled commands (meta.schedule; anfs-qn379): cxm gather --due, on anfsd's clock
 	sched := &schedule.Runner{Dir: filepath.Join(cfg.Paths.State, "schedule"), Events: cfg.Paths.Events, Logf: logf}
@@ -305,9 +313,14 @@ func daemon(logf func(string, ...any)) int {
 	// becoming ready, reads the rules again
 	var d *dispatch.Dispatcher
 	projSaid := ""
+	reqs := &requests{view: view, host: cfg.Host, sup: sup, logf: logf, removed: map[string]bool{}, poke: make(chan struct{}, 1)}
 	view.OnChange = func() {
 		sup.Wake()
 		sched.Reload()
+		reqs.changed()
+		if d != nil {
+			d.AskRedispatch()
+		}
 		if dg := projectionDigest(view); d != nil {
 			saidMu.Lock()
 			changed := dg != projSaid
@@ -340,6 +353,7 @@ func daemon(logf func(string, ...any)) int {
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Host: cfg.Host}
 	sup.Lander = lander
+	reqs.lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// anfsd.approvals, and delivers through anfs notification send
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
@@ -356,7 +370,7 @@ func daemon(logf func(string, ...any)) int {
 				return nil, fmt.Errorf("the bus's state is not read yet (%s)", why)
 			}
 			return space.Discover(validationEnv(), kv.Lookup(view), cfg.Host)
-		}, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
+		}, Requests: reqs.creates, Answer: reqs.answerCreate, Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
@@ -385,7 +399,9 @@ func daemon(logf func(string, ...any)) int {
 	sched.Start(ctx)
 	lander.Start(ctx)
 	summary.Start(ctx)
-	wg.Add(3)
+	unstatus := publishStatus(ctx, view, cfg.Host, logf)
+	wg.Add(4)
+	go func() { defer wg.Done(); reqs.run(ctx) }()
 	go func() { defer wg.Done(); d.Run(ctx, b) }()
 	// the inbox (anfs-1e99h): agm message's answers and asks, from the bus
 	go func() {
@@ -491,6 +507,7 @@ func daemon(logf func(string, ...any)) int {
 	}
 	err = sh.Run(ctx, w.C)
 	stop()
+	unstatus()
 	wg.Wait()
 	sup.Wait()
 	pm.Wait()

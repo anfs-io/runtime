@@ -588,3 +588,83 @@ func renderCmd(h string, stdin io.Reader, stdout io.Writer) int {
 	}
 	return 0
 }
+
+// logCmd: anfsd log RUN [--follow] [--raw]: a run's out.log, rendered as text by its harness (or
+// as it is), then, following, what it writes until the run has ended (anfs-1e99h Q7: agm reads a
+// run's output through anfsd's command, never its files)
+func logCmd(args []string, stdout, stderr io.Writer) int {
+	var id string
+	follow, raw := false, false
+	for _, a := range args {
+		switch a {
+		case "--follow", "-f":
+			follow = true
+		case "--raw":
+			raw = true
+		default:
+			if strings.HasPrefix(a, "-") || id != "" {
+				fmt.Fprintf(stderr, "anfsd: log: %q: anfsd log RUN [--follow] [--raw]\n", a)
+				return 64
+			}
+			id = a
+		}
+	}
+	if id == "" || strings.ContainsAny(id, "/\\") || strings.HasPrefix(id, ".") {
+		fmt.Fprint(stderr, "anfsd: log: anfsd log RUN [--follow] [--raw]\n")
+		return 64
+	}
+	p, err := config.PathsFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintf(stderr, "anfsd: %v\n", err)
+		return 1
+	}
+	st := supervise.Store{Dir: p.Runs}
+	r, err := st.Load(id)
+	if err != nil {
+		fmt.Fprintf(stderr, "anfsd: log: no run %s\n", id)
+		return 1
+	}
+	f, err := os.Open(filepath.Join(st.RunDir(id), "out.log"))
+	if err != nil {
+		fmt.Fprintf(stderr, "anfsd: log: run %s has no output yet (%s)\n", id, r.State)
+		return 1
+	}
+	defer f.Close()
+	w := bufio.NewWriter(stdout)
+	defer w.Flush()
+	rd := bufio.NewReaderSize(f, 64<<10)
+	var part []byte
+	for {
+		line, err := rd.ReadBytes('\n')
+		part = append(part, line...)
+		if err == nil {
+			l := bytes.TrimRight(part, "\n")
+			part = part[:0]
+			if raw {
+				w.Write(l)
+				w.WriteByte('\n')
+			} else if t := harness.Render(r.Harness, l); t != "" {
+				fmt.Fprintln(w, t)
+			}
+			continue
+		}
+		w.Flush()
+		if !follow {
+			if len(part) > 0 && raw {
+				w.Write(part)
+			}
+			return 0
+		}
+		// at the end of what is there: done once the run has ended (its last bytes read)
+		if now, err := st.Load(id); err == nil && supervise.Ended(now.State) {
+			if more, _ := rd.Peek(1); len(more) == 0 {
+				if len(part) > 0 && raw {
+					w.Write(part)
+				}
+				return 0
+			}
+			continue
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}

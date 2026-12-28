@@ -442,21 +442,40 @@ func TestConsumer(t *testing.T) {
 
 type consumerInfo struct{ filters []string }
 
-func request(t *testing.T, dir string, line []byte, rule string, again bool) {
-	t.Helper()
-	os.MkdirAll(dir, 0o700)
-	b, _ := json.Marshal(Request{Event: strings.TrimSpace(string(line)), Route: rule, By: "shell:person", Again: again})
-	if err := os.WriteFile(filepath.Join(dir, supervise.NewID()+".json"), b, 0o600); err != nil {
-		t.Fatal(err)
+// requests is the bus's session.create keys as the dispatcher sees them: asked, then answered
+type requests struct {
+	asked    []RawRequest
+	answered map[string][]string
+}
+
+// queue gives d its requests from a fresh queue
+func queue(d *Dispatcher) *requests {
+	q := &requests{answered: map[string][]string{}}
+	d.Requests = func() []RawRequest {
+		var out []RawRequest
+		for _, r := range q.asked {
+			if _, ok := q.answered[r.Key]; !ok {
+				out = append(out, r)
+			}
+		}
+		return out
 	}
+	d.Answer = func(key string, said, runs []string) { q.answered[key] = said }
+	return q
+}
+
+func request(t *testing.T, q *requests, line []byte, rule string, again bool) {
+	t.Helper()
+	b, _ := json.Marshal(Request{Event: strings.TrimSpace(string(line)), Route: rule, By: "shell:person", Again: again})
+	q.asked = append(q.asked, RawRequest{Key: "session.create.h." + supervise.NewID(), Value: b})
 }
 
 // agm session create --event's requests: a run that skips stale, rate and loop (it can be held for
-// the queue); refused for a run not ended, a handled event without again, a disabled rule; the
-// files removed
+// the queue); refused for a run not ended, a handled event without again, a disabled rule; each
+// answered, and handled once
 func TestRedispatch(t *testing.T) {
 	r := newRig(t, strings.Replace(spaceYML, "      stale: 1h\n", "      stale: 1h\n      overflow: reject\n", 1))
-	r.d.RedispatchDir = filepath.Join(t.TempDir(), "redispatch")
+	q := queue(r.d)
 	a := filed(t, r, "r-1", "shell:me", 0)
 	b := filed(t, r, "r-2", "shell:me", 0)
 	c := filed(t, r, "r-3", "shell:me", 2*time.Hour)
@@ -466,7 +485,7 @@ func TestRedispatch(t *testing.T) {
 	for _, l := range [][]byte{b, c, d} {
 		r.d.Handle(l)
 	}
-	request(t, r.d.RedispatchDir, b, "", false)
+	request(t, q, b, "", false)
 	got := r.d.Redispatch()
 	if len(got) == 0 || !strings.HasPrefix(got[0], "anfs-dev/fix-core-report: submitted run ") || !strings.HasSuffix(got[0], "held for the queue") {
 		t.Errorf("rejected for the queue: %v", got)
@@ -485,7 +504,7 @@ func TestRedispatch(t *testing.T) {
 		{a, "nonesuch", false, "no rule nonesuch"},
 		{event(t, sid, "report.closed", "r-9", "shell:me", r.now, nil), "", false, "no rule matches report.closed r-9"},
 	} {
-		request(t, r.d.RedispatchDir, c.line, c.rule, c.again)
+		request(t, q, c.line, c.rule, c.again)
 		got := r.d.Redispatch()
 		if len(got) == 0 || !strings.HasPrefix(got[0], c.want) {
 			t.Errorf("%s: %v", c.want, got)
@@ -493,12 +512,17 @@ func TestRedispatch(t *testing.T) {
 	}
 	// stale skipped: c, stale and rejected, is handled (a stale rejection is final); with again it
 	// is submitted though 2h old
-	request(t, r.d.RedispatchDir, c, "", true)
+	request(t, q, c, "", true)
 	if got := r.d.Redispatch(); len(got) == 0 || !strings.Contains(got[0], "submitted run ") {
 		t.Errorf("stale with again: %v", got)
 	}
-	if ents, _ := os.ReadDir(r.d.RedispatchDir); len(ents) != 0 {
-		t.Errorf("%d requests left", len(ents))
+	if len(q.answered) != len(q.asked) {
+		t.Errorf("%d of %d requests answered", len(q.answered), len(q.asked))
+	}
+	// handled once: an answer not yet read back from the bus does not make it run again
+	q.answered = map[string][]string{}
+	if got := r.d.Redispatch(); len(got) != 0 {
+		t.Errorf("again: %v", got)
 	}
 	recs, _ := r.sup.Store.All()
 	n := 0
@@ -539,8 +563,8 @@ func TestDispatcherNone(t *testing.T) {
 		t.Errorf("cancel calls %v", c.calls)
 	}
 	// redispatch refuses it
-	r.d.RedispatchDir = filepath.Join(t.TempDir(), "rd")
-	request(t, r.d.RedispatchDir, filed(t, r, "r-2", "shell:me", 0), "fix-core-report", false)
+	q := queue(r.d)
+	request(t, q, filed(t, r, "r-2", "shell:me", 0), "fix-core-report", false)
 	if got := r.d.Redispatch(); len(got) != 1 || !strings.Contains(got[0], "refused: the space's dispatcher is none") {
 		t.Errorf("%v", got)
 	}
@@ -551,7 +575,7 @@ func TestDispatcherNone(t *testing.T) {
 func TestRedispatchReleasesRateHeld(t *testing.T) {
 	yml := strings.Replace(strings.Replace(spaceYML, "rate: 2/h", "rate: 1/h", 1), "queue: 1", "queue: 5", 1)
 	r := newRig(t, yml)
-	r.d.RedispatchDir = filepath.Join(t.TempDir(), "redispatch")
+	q := queue(r.d)
 	a, b := filed(t, r, "r-1", "shell:me", 0), filed(t, r, "r-2", "shell:me", 0)
 	r.d.Handle(a)
 	ds, _ := r.d.Handle(b)
@@ -559,7 +583,7 @@ func TestRedispatchReleasesRateHeld(t *testing.T) {
 		t.Fatalf("%s", actions(ds))
 	}
 	held := ds[0].Record
-	request(t, r.d.RedispatchDir, b, "", false)
+	request(t, q, b, "", false)
 	got := r.d.Redispatch()
 	if len(got) == 0 || got[0] != "anfs-dev/fix-core-report: run "+held.ID+" released from hold (the rate skipped; it may still wait for the queue)" {
 		t.Errorf("%v", got)
@@ -568,7 +592,7 @@ func TestRedispatchReleasesRateHeld(t *testing.T) {
 		t.Errorf("%+v", rec)
 	}
 	// again: it is released already
-	request(t, r.d.RedispatchDir, b, "", false)
+	request(t, q, b, "", false)
 	if got := r.d.Redispatch(); len(got) == 0 || !strings.Contains(got[0], "refused: it has a run for this event that has not ended") {
 		t.Errorf("%v", got)
 	}

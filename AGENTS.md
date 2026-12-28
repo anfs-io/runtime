@@ -60,7 +60,8 @@ go/internal/land             04: approvals (approvals/<id>/), requests, auto, th
                              SIGUSR1), performing merge/install/push with fixed argv, expiry, the
                              restart; what a merge needs after it, the tools' (ppm git diff, pcm git
                              diff: git.go installs); the policy in force per space (policy/<id>.json); dismissals;
-                             06b: the inbox's summary.json (summary.go), poked by both stores' OnSave
+                             06b: the inbox's summary and anfsd's state on the bus (summary.go,
+                             state.go: summary, unhandled, run, approval keys), poked by both stores' OnSave
                              dismissals take Record.Unhandled (an outcome in the inbox too)
                              feedback: an answer's outcome on the record (next_id, skipped,
                              outcome, settled: written last; report.go), agm message answer --wait's;

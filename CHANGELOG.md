@@ -7,6 +7,17 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **anfsd's state on the bus, the tools' requests as keys** (anfs-1e99h Q7 a, b; nothing in
+  production, no compatibility): anfsd publishes in its own bucket `summary.<host>`,
+  `unhandled.<host>`, `run.<host>.<id>`, `approval.<host>.<id>` (the records with what agm shows
+  of their files) and `anfsd.<host>` while it runs (internal/land's state.go, by the summary;
+  internal/kv's `Skip` keeps them out of anfsd's own view). `inbox/summary.json` and the
+  `redispatch/` directory are gone: `agm session create --event` is a `session.create.<host>.<id>`
+  key in agm's bucket, `agm session remove` a `session.remove.<host>.<run id>` key (anfsd cancels
+  the run itself: `Supervisor.Cancel`), each acted on once and answered with the same key in
+  anfsd's bucket (internal/kv's requests.go); a key's change is enough, no SIGHUP. `anfsd log RUN
+  [--follow] [--raw]`: a run's output, read from anfsd's own files (agm session logs).
+
 - **No session watch** (anfs-1e99h Q8): `internal/sessionwatch`, `ANFSD_WATCH` and
   `session-watch.json` are gone; `agm session watch` is agm's own user service (anfs/agm installs
   it).

@@ -4,16 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/space"
 )
 
-// Request is one agm session create --event request: <state>/anfsd/redispatch/<uuid>.json.
+// Request is one agm session create --event request (anfs-1e99h Q7: a key on the bus, kv's
+// session.create.<host>.<uuid7> in agm's bucket, its value this).
 type Request struct {
 	Event string `json:"event"` // the event's line, as in the log
 	Route string `json:"route"` // one rule's name, or "" for every rule that matches
@@ -24,55 +22,51 @@ type Request struct {
 	Note string `json:"note,omitempty"`
 }
 
-// Redispatch handles every request in RedispatchDir, oldest first, and removes it: for each rule
-// that matches (or the one named), a run is submitted that skips stale, rate and loop (the person
-// asked for it); it may still be held for its space's queue. Refused, and logged: a rule that is
-// disabled or invalid, one that already has a run not ended, and one that handled the event
-// unless again is set; a run of the event held for the rate is released instead (04). Returns what
-// it did, one line per rule.
+// RawRequest is a request as the bus holds it: its key and value.
+type RawRequest struct {
+	Key   string
+	Value []byte
+}
+
+// Redispatch handles every request Requests gives, oldest first, and answers each (Answer): for
+// each rule that matches (or the one named), a run is submitted that skips stale, rate and loop
+// (the person asked for it); it may still be held for its space's queue. Refused, and logged: a
+// rule that is disabled or invalid, one that already has a run not ended, and one that handled the
+// event unless again is set; a run of the event held for the rate is released instead (04). Each
+// request is handled once. Returns what it did, one line per rule.
 func (d *Dispatcher) Redispatch() []string {
-	if d.RedispatchDir == "" {
+	if d.Requests == nil {
 		return nil
 	}
-	ents, err := os.ReadDir(d.RedispatchDir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			d.logf("redispatch: %v", err)
-		}
-		return nil
+	d.rmu.Lock()
+	defer d.rmu.Unlock()
+	if d.handled == nil {
+		d.handled = map[string]bool{}
 	}
-	var names []string
-	for _, e := range ents {
-		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), ".json") && !strings.HasPrefix(e.Name(), ".") {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
 	var out []string
-	for _, n := range names {
-		p := filepath.Join(d.RedispatchDir, n)
-		for _, l := range d.redispatchFile(p) {
-			d.logf("redispatch %s: %s", strings.TrimSuffix(n, ".json"), l)
-			out = append(out, l)
+	for _, q := range d.Requests() {
+		if d.handled[q.Key] {
+			continue
 		}
-		if err := os.Remove(p); err != nil {
-			d.logf("redispatch: removing %s: %v", n, err)
+		d.handled[q.Key] = true
+		said, ids := d.redispatchValue(q.Value)
+		for _, l := range said {
+			d.logf("redispatch %s: %s", q.Key, l)
+		}
+		out = append(out, said...)
+		if d.Answer != nil {
+			d.Answer(q.Key, said, ids)
 		}
 	}
 	return out
 }
 
-func (d *Dispatcher) redispatchFile(p string) []string {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return []string{"not read: " + err.Error()}
-	}
+func (d *Dispatcher) redispatchValue(b []byte) ([]string, []string) {
 	var q Request
 	if err := json.Unmarshal(b, &q); err != nil {
-		return []string{"not a request: " + err.Error()}
+		return []string{"not a request: " + err.Error()}, nil
 	}
-	out, _ := d.redispatch(q)
-	return out
+	return d.redispatch(q)
 }
 
 // RedispatchNow is one request handled at once (anfsd's own: the supervisor's automatic

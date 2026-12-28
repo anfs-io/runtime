@@ -328,3 +328,43 @@ func (s *Supervisor) ReleaseHeld(spaceID, rule, eventID, by string) string {
 
 // Wake has the scheduler look again (a cancel marker written for a held run, agm message answer <id> dismiss).
 func (s *Supervisor) Wake() { s.signal() }
+
+// Cancel is agm session remove's request (anfs-1e99h Q7: a key on the bus, anfsd acts on it): the
+// cancel marker, then by the run's state: one not started is canceled before it starts (the
+// scheduler looks again); one working gets SIGTERM (its unit's every process, or its group) and
+// SIGKILL after the grace if it is still working, and ends canceled; one whose harness ended
+// (landing: a step, or an approval it waits on) is the lander's, which expires its approval when
+// it next looks (landing true: the caller wakes it). What it did, for the answer.
+func (s *Supervisor) Cancel(id, by string) (said string, landing bool) {
+	if strings.ContainsAny(id, "/\\") || id == "" {
+		return "no headless session " + id, false
+	}
+	r, err := s.Store.Load(id)
+	if err != nil {
+		return "no headless session " + id, false
+	}
+	if Ended(r.State) {
+		return "already " + r.State, false
+	}
+	if _, ok := s.Store.Canceled(id); !ok {
+		if err := os.WriteFile(filepath.Join(s.Store.RunDir(id), "cancel"), []byte(by+"\n"), 0o600); err != nil {
+			return "not canceled: " + err.Error(), false
+		}
+	}
+	switch {
+	case r.State == AuthRequired || r.Step != "":
+		return "canceled: its approval expires (agm message ls); a step being performed finishes first", true
+	case r.State != Working || (r.Pgid <= 0 && r.Unit == ""):
+		s.signal()
+		return "canceled before it starts", false
+	}
+	s.Logf("run %s (%s): canceled by %s, SIGTERM to its %s", r.ID, r.Route, by, map[bool]string{true: "unit", false: "group"}[r.Unit != ""])
+	s.killRun(r, syscall.SIGTERM)
+	time.AfterFunc(s.Grace, func() {
+		if now, err := s.Store.Load(id); err == nil && now.State == Working && now.Pgid == r.Pgid && now.Unit == r.Unit {
+			s.Logf("run %s: still working %s after SIGTERM: SIGKILL", r.ID, s.Grace)
+			s.killRun(r, syscall.SIGKILL)
+		}
+	})
+	return fmt.Sprintf("stopping: SIGTERM, SIGKILL after %s (its job stays)", s.Grace), false
+}

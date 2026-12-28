@@ -8,8 +8,9 @@
 // never overtakes an earlier one (02d). One record per rule and event id: a redelivery finds it
 // and is acked. The message is acked only once the record is written.
 //
-// agm session create --event (02d) leaves a request in ~/.local/state/anfs/tools/anfsd/redispatch/: read at start
-// and after each reload (SIGHUP), it submits a run skipping stale, rate and loop.
+// agm session create --event (02d) asks for a run of an event after all with a key on the bus
+// (anfs-1e99h Q7: session.create.<host>.<id>): read at start, after each reload and when such a
+// key changes (AskRedispatch), it submits a run skipping stale, rate and loop.
 //
 // The rules are read at start, on SIGHUP (anfs bus reload), when a projection they come from
 // changes on the bus (anfsd run asks: AskReload) and on a source.updated event, which is also
@@ -60,8 +61,12 @@ type Dispatcher struct {
 	Load func(ctx context.Context) ([]*space.Space, error)
 	Logf func(string, ...any)
 	Now  func() time.Time
-	// RedispatchDir holds agm session create --event's requests (empty: none are read)
-	RedispatchDir string
+	// Requests are agm session create --event's requests not answered yet, oldest first (the bus's
+	// session.create keys); nil: none are read
+	Requests func() []RawRequest
+	// Answer is told what a request led to: a line per rule, the runs submitted (anfsd answers it
+	// in its own bucket)
+	Answer func(key string, said, runs []string)
 	// Loaded is told the spaces after each load (04: the lander compares their anfsd.approvals with
 	// the policy in force); nil in anfsd match
 	Loaded func([]*space.Space)
@@ -71,6 +76,10 @@ type Dispatcher struct {
 	// spec 0.50.0, names another), which a hub's stream holds once it sources that host's, starts
 	// nothing here: the rule runs on the host that wrote it, where its record and checkouts are
 	Host string
+
+	rmu     sync.Mutex      // one Redispatch at a time
+	handled map[string]bool // the requests handled (their answer may not be read back yet)
+	redo    chan struct{}
 
 	mu     sync.Mutex
 	spaces []*space.Space
@@ -405,6 +414,20 @@ func (d *Dispatcher) askReload() {
 // AskReload is SIGHUP's: the rules are read again by Run's goroutine.
 func (d *Dispatcher) AskReload() { d.askReload() }
 
+// AskRedispatch has Run's goroutine handle the requests (a session.create key changed).
+func (d *Dispatcher) AskRedispatch() {
+	d.mu.Lock()
+	if d.redo == nil {
+		d.redo = make(chan struct{}, 1)
+	}
+	ch := d.redo
+	d.mu.Unlock()
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
 // Consuming is what Run needs of the bus.
 type Consuming interface {
 	Consume(ctx context.Context, cfg jetstream.ConsumerConfig, h func(jetstream.Msg)) error
@@ -432,6 +455,10 @@ func (d *Dispatcher) Run(ctx context.Context, b Consuming) error {
 		d.reload = make(chan struct{}, 1)
 	}
 	ch := d.reload
+	if d.redo == nil {
+		d.redo = make(chan struct{}, 1)
+	}
+	redo := d.redo
 	d.mu.Unlock()
 	filters := d.Filters()
 	go func() {
@@ -439,6 +466,9 @@ func (d *Dispatcher) Run(ctx context.Context, b Consuming) error {
 			select {
 			case <-ctx.Done():
 				return
+			case <-redo:
+				d.Redispatch()
+				continue
 			case <-ch:
 			}
 			if d.Reload(ctx) != nil {

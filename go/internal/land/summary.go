@@ -15,18 +15,20 @@ import (
 	"github.com/anfs-io/runtime/go/internal/supervise"
 )
 
-// The inbox's summary (agents/06b): ~/.local/state/anfs/tools/anfsd/inbox/summary.json, what waits on the
-// person per space, cheap to read on every prompt of a Claude session (the kernel's claude hook reads
-// this one file, without jq, so the line's layout is fixed: compact JSON, the keys in this
-// order). A projection: the records (approvals/, runs/) stay the inbox; agm message reads those.
+// The inbox's summary (agents/06b): what waits on the person per space, cheap to read on every
+// prompt of a Claude session (the claude hook reads agm's copy of it, without jq, so the line's
+// layout is fixed: compact JSON, the keys in this order). A projection of the records
+// (approvals/, runs/): anfsd publishes it with the rest of its state as summary.<host> in its own
+// KV bucket (state.go), and agm's watch keeps it in agm's state as it changes (anfs-1e99h Q7 b).
 //
 //	{"v":1,"total":3,"spaces":{"<space id>":{"space":"anfs","approvals":2,"unhandled":0,
 //	  "oldest":"<UTC>","items":["merge kernel +3 (r-20261024-2)","install anfs/pcm"]},...}}
 //
 // items are the first two pending, oldest first, as "<step> <what>" (agm message ls's STEP and
 // WHAT; unhandled work's step is dispatch). A space with nothing pending is left out; a request
-// with no space is under "machine". Rewritten (temp file, rename) only when it changes, a moment
-// after any record is saved (Poke, from both stores' OnSave) and after each Process.
+// with no space is under "machine". Published (only the keys that changed) a moment after any
+// record is saved (Poke, from both stores' OnSave) and after each Process; again every
+// RetryEvery while the bus refuses it.
 
 // SummaryItems is how many items a space's entry names.
 const SummaryItems = 2
@@ -47,19 +49,33 @@ type SummaryFile struct {
 	Spaces map[string]*SpaceSummary `json:"spaces"`
 }
 
-// Summary keeps summary.json in step with the records.
+// Summary keeps anfsd's state on the bus in step with the records (state.go).
 type Summary struct {
-	Path      string
+	// KV is anfsd's own bucket; nil: nothing is published (anfsd match, tests of the summary alone)
+	KV        Publisher
+	Host      string
 	Approvals Store
 	Runs      supervise.Store
 	Logf      func(string, ...any)
 	// Delay gathers the saves of one change into one write (500 ms)
 	Delay time.Duration
+	// RetryEvery is how soon a publish the bus refused is tried again (15 s)
+	RetryEvery time.Duration
+	// Now is the clock (time.Now)
+	Now func() time.Time
 
 	mu   sync.Mutex
 	poke chan struct{}
-	last []byte
+
+	// pub guards what is published (held while the bus is asked: never by Poke)
+	pub       sync.Mutex
+	published map[string][]byte // what the bucket holds of ours, as last put (nil: not read yet)
+	failed    bool
+	saidFail  bool
 }
+
+// RetryEveryDefault is RetryEvery's default.
+const RetryEveryDefault = 15 * time.Second
 
 // Start writes the summary now, then again after each Poke until ctx is done.
 func (s *Summary) Start(ctx context.Context) {
@@ -69,24 +85,37 @@ func (s *Summary) Start(ctx context.Context) {
 	}
 	poke := s.poke
 	s.mu.Unlock()
-	s.Write()
+	s.write(ctx)
 	delay := s.Delay
 	if delay <= 0 {
 		delay = 500 * time.Millisecond
 	}
+	retry := s.RetryEvery
+	if retry <= 0 {
+		retry = RetryEveryDefault
+	}
 	go func() {
+		t := time.NewTicker(retry)
+		defer t.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-poke:
+			case <-t.C:
+				s.pub.Lock()
+				again := s.failed
+				s.pub.Unlock()
+				if !again {
+					continue
+				}
 			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(delay):
 			}
-			s.Write()
+			s.write(ctx)
 		}
 	}()
 }
@@ -108,8 +137,11 @@ func (s *Summary) Poke() {
 	}
 }
 
-// Write computes the summary from the records and writes it when it changed.
-func (s *Summary) Write() error {
+// Write computes the summary and the rest of anfsd's state from the records and publishes what
+// changed.
+func (s *Summary) Write() error { return s.write(context.Background()) }
+
+func (s *Summary) write(ctx context.Context) error {
 	approvals, err := s.Approvals.All()
 	if err != nil {
 		return s.fail(err)
@@ -122,22 +154,79 @@ func (s *Summary) Write() error {
 	if err != nil {
 		return s.fail(err)
 	}
-	b = append(b, '\n')
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.last == nil {
-		if cur, err := os.ReadFile(s.Path); err == nil {
-			s.last = cur
-		}
-	}
-	if bytes.Equal(b, s.last) {
+	if s.KV == nil {
 		return nil
 	}
-	if err := writeAtomic(s.Path, b); err != nil {
-		return s.fail(err)
+	now := time.Now()
+	if s.Now != nil {
+		now = s.Now()
 	}
-	s.last = b
+	want := stateValues(s.Host, b, approvals, s.Approvals, runs, s.Runs, now)
+	s.pub.Lock()
+	defer s.pub.Unlock()
+	pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if s.published == nil {
+		// what an earlier anfsd left: each of this host's keys, to be put again or removed
+		pub := map[string][]byte{}
+		for _, f := range []string{RunKeyPrefix + s.Host + ".>", ApprovalKeyPrefix + s.Host + ".>"} {
+			ks, err := s.KV.Keys(pctx, f)
+			if err != nil {
+				return s.failPublish(err)
+			}
+			for _, k := range ks {
+				pub[k] = nil
+			}
+		}
+		s.published = pub
+	}
+	var first error
+	for k, v := range want {
+		if old, ok := s.published[k]; ok && old != nil && bytes.Equal(old, v) {
+			continue
+		}
+		if err := s.KV.Put(pctx, k, v); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		s.published[k] = v
+	}
+	for k := range s.published {
+		if _, ok := want[k]; ok {
+			continue
+		}
+		if err := s.KV.Delete(pctx, k); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		delete(s.published, k)
+	}
+	if first != nil {
+		return s.failPublish(first)
+	}
+	if s.failed && s.Logf != nil {
+		s.Logf("state: on the bus again")
+	}
+	s.failed, s.saidFail = false, false
 	return nil
+}
+
+// failPublish: the bus refused (s.pub held); said once until it takes them again
+func (s *Summary) failPublish(err error) error {
+	s.failed = true
+	if !s.saidFail && s.Logf != nil {
+		every := s.RetryEvery
+		if every <= 0 {
+			every = RetryEveryDefault
+		}
+		s.Logf("state: not on the bus: %v (again every %s)", err, every)
+	}
+	s.saidFail = true
+	return err
 }
 
 func (s *Summary) fail(err error) error {

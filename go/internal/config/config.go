@@ -36,9 +36,7 @@ type Paths struct {
 	// clones ($ANFS_DATA_HOME/sources)
 	Approvals string // $XDG_STATE_HOME/anfs/tools/anfsd/approvals
 	Policy    string // $XDG_STATE_HOME/anfs/tools/anfsd/policy
-	// InboxSummary (06b): what waits on the person per space, for the kernel's claude hook
-	InboxSummary string // $XDG_STATE_HOME/anfs/tools/anfsd/inbox/summary.json
-	Sources      string
+	Sources   string
 	// Jobs is agm's jobs, a standard with no setting (core's anfs_jobs_home): <Jobs>/<job>/
 	Jobs string // $ANFS_DATA_HOME/jobs ($XDG_DATA_HOME/anfs/jobs)
 	// the toolkit API's (anfs/anfs's lib/anfs/rpc.sh writes them): token.read, token.write, port
@@ -230,7 +228,6 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 	p.Runs = filepath.Join(p.State, "runs")
 	p.Approvals = filepath.Join(p.State, "approvals")
 	p.Policy = filepath.Join(p.State, "policy")
-	p.InboxSummary = filepath.Join(p.State, "inbox", "summary.json")
 	anfsData := filepath.Join(data, "anfs")
 	if v := getenv("ANFS_DATA_HOME"); v != "" {
 		anfsData = v
