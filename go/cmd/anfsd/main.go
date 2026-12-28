@@ -339,7 +339,7 @@ func daemon(logf func(string, ...any)) int {
 	logf("dispatch: daily ceiling %s, breaker %s, runs as %s; paused until the bus's %s says otherwise", map[bool]string{true: fmt.Sprintf("%.2f USD", cfg.Settings.DailyUSD), false: "off"}[cfg.Settings.DailyUSD > 0],
 		map[bool]string{true: fmt.Sprintf("after %d failures in a row", cfg.Settings.BreakAfter), false: "off"}[cfg.Settings.BreakAfter > 0], cfg.Settings.RunUnits, kv.PauseKey)
 	lander := &land.Lander{Store: land.Store{Dir: cfg.Paths.Approvals, OnSave: summary.Poke}, PolicyDir: cfg.Paths.Policy, Events: cfg.Paths.Events,
-		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Agm: cfg.Settings.Agm, Host: cfg.Host}
+		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Host: cfg.Host}
 	sup.Lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// anfsd.approvals, and delivers through anfs notify

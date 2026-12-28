@@ -42,7 +42,7 @@ func TestInboxAnswers(t *testing.T) {
 	}
 	wt := filepath.Join(r.f.Jobs, "hand-1", "kernel")
 	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "by hand")
-	a, err := r.l.RequestManual("", "merge", "hand-1", nil, "shell:t", "", "")
+	a, err := r.l.RequestManual("", "merge", "hand-1", filepath.Join(r.f.Jobs, "hand-1"), nil, "shell:t", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestInboxAsk(t *testing.T) {
 	gitIn(t, filepath.Join(r.f.Jobs, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
 	id := supervise.NewID()
 	line := inboxLine(t, cloudevent.New{Scope: sid, SpacePath: "anfs", Type: "message.sent", Subject: id, Actor: "claude:5a52abcd", Host: "this",
-		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1", "repos": "kernel"}}, "")
+		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1", "job_dir": filepath.Join(r.f.Jobs, "hand-1"), "repos": "kernel"}}, "")
 	for i := 0; i < 2; i++ {
 		if err := r.l.HandleLine(line); err != nil {
 			t.Fatal(err)
@@ -148,6 +148,13 @@ func TestInboxAsk(t *testing.T) {
 	r.l.HandleLine(inboxLine(t, cloudevent.New{Type: "message.sent", Subject: bad, Actor: "shell:person", Host: "this",
 		Data: map[string]string{"kind": "approval", "step": "merge", "job": "nope"}}, ""))
 	has(t, r.evs("reason", "job"), "approval.failed job=nope reason=invalid")
+	// no job_dir (an agm before anfs-1e99h Q9): refused, saying why
+	nodir := supervise.NewID()
+	r.l.HandleLine(inboxLine(t, cloudevent.New{Type: "message.sent", Subject: nodir, Actor: "shell:person", Host: "this",
+		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1"}}, ""))
+	if _, err := r.l.Store.Load(nodir); err == nil || !strings.Contains(r.logs.String(), "is not the job's") {
+		t.Errorf("an ask without job_dir taken: %v\n%s", err, r.logs)
+	}
 	// a note: agm's, nothing here
 	note := supervise.NewID()
 	r.l.HandleLine(inboxLine(t, cloudevent.New{Type: "message.sent", Subject: note, Actor: "shell:person", Host: "this",

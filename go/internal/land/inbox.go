@@ -107,7 +107,7 @@ func (l *Lander) ask(ev cloudevent.Event) {
 		l.askFailed(ev, fmt.Sprintf("%q: merge, install or push", step))
 		return
 	}
-	a, err := l.RequestManual(ev.Subject, step, job, repos, ev.Actor, sid, spath)
+	a, err := l.RequestManual(ev.Subject, step, job, ev.Data["job_dir"], repos, ev.Actor, sid, spath)
 	if err != nil {
 		l.askFailed(ev, err.Error())
 		return

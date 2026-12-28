@@ -180,8 +180,9 @@ answer --wait` prints it. The record carries also `closed` (the report close's o
 `next_id` (the approval requested after it), `skipped` (the run's steps skipped after it) and
 `settled` (written last, once the step is performed and the next step requested or the run
 ended). `agm message send --to person --ask merge|install|push --job J` writes `message.sent`
-(data `kind` approval, `step`, `job`, `repos`; subject the approval's id, agm's), which anfsd
-records as a request for a job worked in by hand (the person's), in the space it was asked from
+(data `kind` approval, `step`, `job`, `job_dir`, the job's directory, and `repos`; subject the
+approval's id, agm's), which anfsd records as a request for a job worked in by hand (the person's;
+the job read from `job_dir`'s `.job.yml`, agm asked nothing: anfs-1e99h Q9), in the space it was asked from
 (the event's scope; its coordinator hears the outcome); one it cannot record is
 `approval.failed` (`reason` invalid). Unhandled dispatch work (a run rejected for
 stale, loop, queue or rate, one held, or an outcome in the inbox) can be dismissed the same way

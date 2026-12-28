@@ -7,6 +7,10 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **An ask carries its job's directory** (anfs-1e99h Q9): `message.sent` of kind approval has
+  `job_dir` (agm's), and `Lander.RequestManual` takes it (absolute, clean, its last element the
+  job's name) instead of running `agm job path`; `Lander.Agm` is gone. An ask without it is
+  `approval.failed` (invalid).
 - **The routes' homes, and agm's block from the bus** (anfs-gptfs step 4, Q25 with Q33 b;
   anfs-1e99h Q5, Q13, Q14; nothing in production, no compatibility): a route that wakes the
   coordinator is agm's, `agm.routes` beside `agm.coordinator`; `anfsd.routes` are the notify

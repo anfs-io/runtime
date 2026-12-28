@@ -60,8 +60,6 @@ type Lander struct {
 	// Summary is the inbox's summary.json (agents/06b), poked after each Process (a dismissal
 	// renames a file and saves no record); nil: none
 	Summary *Summary
-	// Agm is the agm program (agm job path: a job a session worked in by hand); "" is agm on PATH
-	Agm string
 	// Host is this host's name: an answer or an ask written on another is not acted on
 	Host string
 
@@ -451,22 +449,18 @@ func (l *Lander) next(a *Approval) {
 }
 
 // RequestManual is agm message send --ask: a step for a job a session worked in by hand, with no run,
-// no rule and no verify:, always the person's. merge: the job's repos (or those named) with
+// no rule and no verify:, always the person's. dir is the job's directory as the ask says it
+// (message.sent's job_dir, agm's: anfs-1e99h Q9, so anfsd asks agm nothing): absolute, its last
+// element the job's name, holding the job's .job.yml. merge: the job's repos (or those named) with
 // commits; install: the installed packages the job's branches change since they were cut; push:
 // the origins' main as it is now. Its events are in the space the request was made from (sid and
 // spath, the requester's space: its coordinator hears the outcome), else this machine's ("").
-func (l *Lander) RequestManual(id, step, job string, names []string, by, sid, spath string) (*Approval, error) {
+func (l *Lander) RequestManual(id, step, job, dir string, names []string, by, sid, spath string) (*Approval, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	agm := l.Agm
-	if agm == "" {
-		agm = "agm"
+	if dir == "" || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || filepath.Base(dir) != job {
+		return nil, fmt.Errorf("job %s: its directory %q is not the job's (job_dir: an absolute path ending in /%s)", job, dir, job)
 	}
-	o, err := l.out(time.Minute, "", agm, "job", "path", job)
-	if err != nil {
-		return nil, fmt.Errorf("no job %s: %v", job, err)
-	}
-	dir := strings.TrimSpace(o)
 	repos, err := readJob(dir)
 	if err != nil {
 		return nil, err

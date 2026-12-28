@@ -905,8 +905,15 @@ func TestRequestManual(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel", "pcm")
 	r.start()
-	if _, err := r.l.RequestManual("", "merge", "nope", nil, "shell:t", "", ""); err == nil {
+	if _, err := r.l.RequestManual("", "merge", "nope", filepath.Join(r.f.Jobs, "nope"), nil, "shell:t", "", ""); err == nil {
 		t.Error("no job")
+	}
+	// the job's directory as the ask says it (anfs-1e99h Q9: anfsd asks agm nothing): absolute,
+	// clean, its last element the job's
+	for _, dir := range []string{"", "jobs/hand-1", filepath.Join(r.f.Jobs, "other"), r.f.Jobs + "/x/../hand-1"} {
+		if _, err := r.l.RequestManual("", "merge", "hand-1", dir, nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "is not the job's") {
+			t.Errorf("%q: %v", dir, err)
+		}
 	}
 	// a job with a commit, made by the fake anfs
 	r.f.Setenv(t)
@@ -916,10 +923,10 @@ func TestRequestManual(t *testing.T) {
 	wt := filepath.Join(r.f.Jobs, "hand-1", "kernel")
 	os.WriteFile(filepath.Join(wt, "packages", "pcm", "bin"), []byte("new\n"), 0o644)
 	gitIn(t, wt, "commit", "-q", "-am", "by hand")
-	if _, err := r.l.RequestManual("", "install", "hand-1", nil, "shell:t", "", ""); err != nil {
+	if _, err := r.l.RequestManual("", "install", "hand-1", filepath.Join(r.f.Jobs, "hand-1"), nil, "shell:t", "", ""); err != nil {
 		t.Errorf("install: %v", err)
 	}
-	a, err := r.l.RequestManual("", "merge", "hand-1", nil, "claude:5a52abcd", "", "")
+	a, err := r.l.RequestManual("", "merge", "hand-1", filepath.Join(r.f.Jobs, "hand-1"), nil, "claude:5a52abcd", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -938,7 +945,7 @@ func TestRequestManual(t *testing.T) {
 	if gitIn(t, kernel, "rev-parse", "main") != gitIn(t, kernel, "rev-parse", "hand-1") {
 		t.Error("not merged")
 	}
-	if _, err := r.l.RequestManual("", "push", "hand-1", nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
+	if _, err := r.l.RequestManual("", "push", "hand-1", filepath.Join(r.f.Jobs, "hand-1"), nil, "shell:t", "", ""); err == nil || !strings.Contains(err.Error(), "has a remote origin") {
 		t.Errorf("push without a remote: %v", err)
 	}
 	has(t, r.evs("step", "scope", "actor"), "approval.requested actor=anfsd scope=machine step=merge", "approval.done actor=anfsd scope=machine step=merge")
@@ -947,7 +954,7 @@ func TestRequestManual(t *testing.T) {
 	}
 	// made from a space (the requester's): its events in that space, the space's path on them
 	gitIn(t, wt, "commit", "-q", "--allow-empty", "-m", "more by hand")
-	s, err := r.l.RequestManual("", "merge", "hand-1", nil, "claude:5a52abcd", sid, "anfs")
+	s, err := r.l.RequestManual("", "merge", "hand-1", filepath.Join(r.f.Jobs, "hand-1"), nil, "claude:5a52abcd", sid, "anfs")
 	if err != nil {
 		t.Fatal(err)
 	}
