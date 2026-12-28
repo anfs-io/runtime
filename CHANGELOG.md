@@ -7,6 +7,19 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **The routes' homes, and agm's block from the bus** (anfs-gptfs step 4, Q25 with Q33 b;
+  anfs-1e99h Q5, Q13, Q14; nothing in production, no compatibility): a route that wakes the
+  coordinator is agm's, `agm.routes` beside `agm.coordinator`; `anfsd.routes` are the notify
+  routes alone (a `wake:` route there is invalid, saying it is agm's; a notify route in
+  `agm.routes` likewise). anfsd reads agm's coordinator and routes from agm's projection on the
+  bus, `routes.<host>.<space id>` in any bucket (`agm route apply` publishes it in agm's), never
+  from `wsm ls --json`'s `sections.agm`: `space.Discover` and `FromRow` take it (`space.Lookup`,
+  `kv.Lookup`); a projection missing, unreadable or of another space loads none of the space's
+  routes, one route of status `missing` saying why (failing closed). `anfsd run` reads the rules
+  once the bus's state is (`kv.View.WaitReady`, 10 s at most) and again whenever a projection
+  changes; `anfsd routes` and `anfsd match` read it once (`kv.Read`, a `kv.Snapshot`), as anfsd's
+  own user. `anfsd routes --notify [--json]` lists the notify routes (`Space.NotifyRoutes`, each
+  with its status: `anfs bus route list`). A reload asked before the dispatcher runs waits for it.
 - **Each tool's directories under anfs** (anfs-vssaf; nothing in production, no link at the old
   path): anfsd's config and state are `$XDG_CONFIG_HOME/anfs/tools/anfsd` and
   `$XDG_STATE_HOME/anfs/tools/anfsd` (`ANFS_CONFIG_HOME`/`ANFS_STATE_HOME` when set), NATS's

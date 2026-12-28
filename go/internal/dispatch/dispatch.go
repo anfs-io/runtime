@@ -11,8 +11,9 @@
 // agm session create --event (02d) leaves a request in ~/.local/state/anfs/tools/anfsd/redispatch/: read at start
 // and after each reload (SIGHUP), it submits a run skipping stale, rate and loop.
 //
-// The rules are read at start, on SIGHUP (anfs bus reload) and on a source.updated event, which
-// is also handed to SourceUpdated (anfsd's post-merge suite).
+// The rules are read at start, on SIGHUP (anfs bus reload), when a projection they come from
+// changes on the bus (anfsd run asks: AskReload) and on a source.updated event, which is also
+// handed to SourceUpdated (anfsd's post-merge suite).
 package dispatch
 
 import (
@@ -99,7 +100,7 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	}
 	var loaded []*space.Route
 	paths := map[string]string{}
-	invalid, disabled, off, unavailable := 0, 0, 0, 0
+	invalid, disabled, off, unavailable, missing := 0, 0, 0, 0, 0
 	for _, s := range spaces {
 		if s.ID != "" {
 			paths[s.ID] = s.Path
@@ -127,6 +128,10 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 			case r.Status == space.StatusUnavailable:
 				unavailable++
 				d.logf("rule %s/%s unavailable here, not loaded: %s", s.Path, r.Name, r.Reason)
+			case r.Status == space.StatusMissing:
+				// agm's projection of the space is not on the bus: none of its routes loads
+				missing++
+				d.logf("space %s: no route loaded: %s", s.Path, r.Reason)
 			default:
 				invalid++
 				d.logf("rule %s/%s invalid, not loaded: %s", s.Path, r.Name, r.Reason)
@@ -140,7 +145,11 @@ func (d *Dispatcher) Reload(ctx context.Context) error {
 	d.mu.Lock()
 	d.spaces, d.rules, d.paths = spaces, loaded, paths
 	d.mu.Unlock()
-	d.logf("rules: %d loaded, %d disabled, %d off (anfsd.dispatcher: none), %d unavailable, %d invalid, from %d spaces", len(loaded), disabled, off, unavailable, invalid, len(spaces))
+	miss := ""
+	if missing > 0 {
+		miss = fmt.Sprintf(", %d spaces' projections missing", missing)
+	}
+	d.logf("rules: %d loaded, %d disabled, %d off (anfsd.dispatcher: none), %d unavailable, %d invalid%s, from %d spaces", len(loaded), disabled, off, unavailable, invalid, miss, len(spaces))
 	if d.Loaded != nil {
 		d.Loaded(spaces)
 	}
@@ -373,13 +382,14 @@ func validJob(n string) bool {
 	return !strings.ContainsAny(n, "/ ~^:?*[\\") && !strings.Contains(n, "..") && len(n) <= 100
 }
 
+// askReload: a reload asked before Run starts waits for it (the bus's state read at the start)
 func (d *Dispatcher) askReload() {
 	d.mu.Lock()
+	if d.reload == nil {
+		d.reload = make(chan struct{}, 1)
+	}
 	ch := d.reload
 	d.mu.Unlock()
-	if ch == nil {
-		return
-	}
 	select {
 	case ch <- struct{}{}:
 	default:
@@ -412,7 +422,9 @@ func Config(filters []string) jetstream.ConsumerConfig {
 // (then the consumer's filters are updated). Reload before Run.
 func (d *Dispatcher) Run(ctx context.Context, b Consuming) error {
 	d.mu.Lock()
-	d.reload = make(chan struct{}, 1)
+	if d.reload == nil {
+		d.reload = make(chan struct{}, 1)
+	}
 	ch := d.reload
 	d.mu.Unlock()
 	filters := d.Filters()

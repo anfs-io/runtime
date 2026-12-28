@@ -27,15 +27,19 @@ id is not already in its month's files to `<scope>/<YYYY-MM>.bus.jsonl`, in the 
 the spool's own lines are found and skipped, invalid or mismatched messages are terminated and
 logged. The shipper never reads `.bus.jsonl`, so nothing recorded is published again.
 
-It is also **the dispatcher and supervisor** (agents/02b): the `anfsd.routes` of every
-installed space (`space.yml`'s `anfsd:` block, beside `anfsd.access` and agm's coordinator,
-`agm.coordinator`; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare type,
-and `wake: coordinator`; a rule with `notify: person` and no `wake:` is a notification, below) are
-read by one parser here (anfs-98gdy: a block per package; anfsd reads its own block and
-`agm.coordinator` only, from `wsm ls --json`'s `sections` for the installed spaces and from the
-file for `anfsd routes <space.yml>`; the shape before the blocks, `rules:`, `approvals:`, `agents:`
-and the rest at the top, `dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate
-<space>`, never read), matched against the stream through the durable consumer `anfsd-dispatch`,
+It is also **the dispatcher and supervisor** (agents/02b): the dispatch routes of every
+installed space (`space.yml`'s `agm.routes`, beside agm's coordinator, `agm.coordinator`;
+anfs-gptfs Q25, Q33 b; the kernel's AGENTS.md, "Dispatch"; each `on:` an event, a map or a bare
+type, and `wake: coordinator`; anfsd's own `anfsd.routes` are the notify routes, `notify: person`,
+below) are read by one parser here (anfs-98gdy: a block per package, read only by its package:
+anfsd reads its own block from `wsm ls --json`'s `sections`, and agm's coordinator and routes
+from agm's projection on the bus, the key `routes.<host>.<space id>` in agm's KV bucket that `agm
+route apply` publishes, anfs-1e99h Q5, Q13: a space whose projection is missing dispatches
+nothing, one route of status `missing` saying why; `anfsd routes <space.yml>` reads the files
+named; the shape before the blocks, `rules:`, `approvals:`, `agents:` and the rest at the top,
+`dispatch:` and `notify:` anywhere, is refused with `next: wsm migrate <space>`, never read; a
+`wake:` route in `anfsd.routes` is invalid, saying it is agm's; the routes are read again when a
+projection changes), matched against the stream through the durable consumer `anfsd-dispatch`,
 and each match is a run: an agent CLI (claude, opencode, pi, antigravity) started in an `agm job`
 job, in its own session, with the access its harness can enforce, its life recorded in
 `~/.local/state/anfs/tools/anfsd/runs/<run id>/` and as `run.*` events (A2A's task states).
@@ -194,7 +198,8 @@ it (temp file, rename) half a second after any approval or run record is saved a
 answer is read, only when it changed; nothing polls. With anfsd down it is the last state written:
 the records stay the inbox (`agm message` reads them).
 
-**Notifications** (anfs-hgiui): off until a space turns them on. A space's `anfsd.routes` names the
+**Notifications** (anfs-hgiui): off until a space turns them on. A space's `anfsd.routes` (anfsd's
+own routes, the notify routes; `anfsd routes --notify` lists them, `anfs bus route list`) names the
 events it wants told to the person, `- {on: <event type>, notify: person}` (`on:` as a `wake:`
 rule's: a bare type or a map with `type`, `subject`, `data`, `space` globs; anfsd's own `run.*`
 allowed; `name:` optional; `enabled: false` keeps it off); an invalid one is a warning of the
@@ -259,9 +264,11 @@ anfsd run          ship, record, dispatch, supervise, land, notify, follow podma
                    systemd runs it: anfs bus start); SIGHUP reads the rules again (anfs bus
                    reload); SIGUSR1 has the lander check what waits
 anfsd ship --once  ship what is pending, then exit
-anfsd routes [--json] [space.yml...]       the rules and their status (agm dispatch route ls)
+anfsd routes [--json] [--notify] [space.yml...]
+                   the dispatch routes and their status (agm route list); --notify: the notify
+                   routes (anfs bus route list)
 anfsd match [--json] --type T [--subject S] [--data K=V]... [--space S] | --event FILE
-                   what the rules would do with that event, starting nothing (agm dispatch -n)
+                   what the routes would do with that event, starting nothing (agm route check)
 anfsd render HARNESS                      a run's output as text (agm session logs)
 anfsd validate FILE...|-                  every line against the profile: FILE:LINE RULE message,
                    a spool file's scope and month too; exit 1 on an invalid line (anfs validate events)

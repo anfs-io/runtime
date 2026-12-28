@@ -16,7 +16,9 @@ import (
 
 	"github.com/anfs-io/runtime/go/internal/bus"
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
+	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/land"
+	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/supervise"
 	"github.com/anfs-io/runtime/go/internal/testfake"
 	"github.com/anfs-io/runtime/go/internal/testnats"
@@ -30,9 +32,6 @@ const spaceYML = `id: abcde23456
 agm:
   coordinator: {harness: claude, budget_usd: 2, wake: [report.created, approval.requested], window: 5s, arm: hooks}
   hooks: {start: {read: [CONTEXT.md]}}
-anfsd:
-  access:
-    - {path: ~/notes, mode: write}
   routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
@@ -53,6 +52,9 @@ anfsd:
       on: {type: "run.*"}
       wake: coordinator
       prompt: x
+anfsd:
+  access:
+    - {path: ~/notes, mode: write}
 `
 
 // spaceWith: spaceYML with a key more in its anfsd: block (dispatcher: none)
@@ -69,16 +71,56 @@ func installSpace(t *testing.T, f *testfake.Fakes, home string) string {
 	return dir
 }
 
-// writeSpace writes the space's space.yml and has the fake wsm list it as wsm would
+// writeSpace writes the space's space.yml and has the fake wsm list it as wsm would, and agm's
+// projection of it published on the test's bus (useBus) as agm route apply does (anfs-1e99h Q5)
 func writeSpace(t *testing.T, f *testfake.Fakes, dir, yml string) {
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "space.yml"), []byte(yml), 0o644)
 	f.Wsm(`[` + testfake.WsmRow(t, filepath.Base(dir), dir) + `,{"space":"other","status":"ok","dir":null,"id":null}]`)
+	if testBus.srv != nil {
+		k, v := testfake.AgmProjection(t, filepath.Base(dir), dir, testHost)
+		putKV(t, testBus.srv, testBus.pw, "agm", k, v)
+	}
+}
+
+// testHost is the host the tests' anfsd runs as (no ANFS_HOST in its environment: this machine's
+// name, as config.Host makes it): the projections' keys carry it
+var testHost = config.Host(func(string) string { return "" }, config.Link{}, os.Hostname)
+
+// the test's bus (useBus; home calls it): writeSpace publishes there
+var testBus struct {
+	srv *testnats.Server
+	pw  string
+}
+
+func useBus(t *testing.T, srv *testnats.Server, pw string) {
+	testBus.srv, testBus.pw = srv, pw
+	t.Cleanup(func() { testBus.srv = nil })
+}
+
+// oneShot: a test that runs a one-shot command in this process (anfsd routes, match) reads the bus
+// as anfsd's user: a server of its own, the fakes' HOME holding its port and password, the XDG
+// homes there (never this machine's NATS), this host testHost
+func oneShot(t *testing.T, f *testfake.Fakes) {
+	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
+	for k, v := range map[string]string{"XDG_STATE_HOME": f.Home + "/.local/state", "XDG_CONFIG_HOME": f.Home + "/.config",
+		"XDG_DATA_HOME": f.Home + "/.local/share", "XDG_CACHE_HOME": f.Home + "/.cache", "ANFS_HOST": testHost} {
+		t.Setenv(k, v)
+	}
+	for _, k := range []string{"ANFS_STATE_HOME", "ANFS_CONFIG_HOME", "ANFS_DATA_HOME", "ANFSD_STATE_HOME", "ANFSD_CONFIG_HOME"} {
+		t.Setenv(k, "")
+	}
+	ns := filepath.Join(f.Home, ".local/state/anfs/tools/nats")
+	os.MkdirAll(filepath.Join(ns, "users"), 0o700)
+	os.WriteFile(filepath.Join(ns, "port"), []byte(strconv.Itoa(srv.Port)+"\n"), 0o600)
+	os.WriteFile(filepath.Join(ns, "users/anfsd"), []byte("pw\n"), 0o600)
+	useBus(t, srv, "pw")
 }
 
 func TestRoutesCommand(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
+	oneShot(t, f)
 	dir := installSpace(t, f, f.Home)
 	var out, errb bytes.Buffer
 	if c := run([]string{"routes", "--json"}, &out, &errb); c != 0 {
@@ -130,9 +172,53 @@ func TestRoutesCommand(t *testing.T) {
 	}
 }
 
+// --notify: anfsd's own routes (anfsd.routes), each with its status, a wake route there invalid
+// (it is agm's); agm's projection missing: one route of the space, missing, saying so (anfs-1e99h Q13)
+func TestRoutesNotifyAndMissing(t *testing.T) {
+	f := testfake.New(t)
+	f.Setenv(t)
+	oneShot(t, f)
+	dir := installSpace(t, f, f.Home)
+	writeSpace(t, f, dir, spaceWith("routes:\n    - {name: tell, on: run.failed, notify: person}\n    - {name: off, on: run.completed, notify: person, enabled: false}\n    - {name: woke, on: report.created, wake: coordinator, prompt: x}"))
+	var out, errb bytes.Buffer
+	if c := run([]string{"routes", "--notify", "--json"}, &out, &errb); c != 0 {
+		t.Fatalf("exit %d: %s", c, errb.String())
+	}
+	var rows []notifyRow
+	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
+		t.Fatalf("%v: %s", err, out.String())
+	}
+	got := []string{}
+	for _, r := range rows {
+		got = append(got, r.Route+"="+r.Status+":"+r.On+":"+r.Notify)
+	}
+	if strings.Join(got, " ") != "tell=ok:run.failed:person off=disabled:run.completed:person" || rows[0].SpaceID != "abcde23456" {
+		t.Errorf("%v %s", got, out.String())
+	}
+	out.Reset()
+	run([]string{"routes", "--json"}, &out, &errb)
+	if !strings.Contains(out.String(), `"route":"woke","status":"invalid"`) || !strings.Contains(out.String(), "a route that wakes the coordinator is agm.routes now") {
+		t.Errorf("%s", out.String())
+	}
+	out.Reset()
+	if c := run([]string{"routes", "--notify"}, &out, &errb); c != 0 || !strings.HasPrefix(out.String(), "ROUTE ") || !strings.Contains(out.String(), "tell  ") {
+		t.Errorf("exit %d: %s", c, out.String())
+	}
+	// agm's projection gone from the bus: nothing of the space loads, one route says why
+	delKV(t, testBus.srv, testBus.pw, "agm", space.RoutesKey(testHost, "abcde23456"))
+	out.Reset()
+	run([]string{"routes", "--json"}, &out, &errb)
+	var rr []routeRow
+	json.Unmarshal(out.Bytes(), &rr)
+	if len(rr) != 2 || rr[1].Status != space.StatusMissing || rr[0].Route != "woke" || !strings.Contains(rr[1].Reason, "agm's projection of the space is not on the bus (routes."+testHost+".abcde23456)") {
+		t.Errorf("%s", out.String())
+	}
+}
+
 func TestMatchCommand(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
+	oneShot(t, f)
 	installSpace(t, f, f.Home)
 	var out, errb bytes.Buffer
 	args := []string{"match", "--type", "report.created", "--subject", "r-20261023-9", "--space", "anfs-dev",
@@ -340,10 +426,10 @@ func TestRedispatchAndHeldIdle(t *testing.T) {
 	writeSpace(t, f, dir, `id: abcde23456
 agm:
   coordinator: {harness: claude}
-anfsd:
-  approvals: {merge: auto}
   routes:
     - {name: once-an-hour, on: {type: report.created}, wake: coordinator, job: none, prompt: "look at {{subject}}", rate: 1/h}
+anfsd:
+  approvals: {merge: auto}
 `)
 	events := filepath.Join(h, ".local/state/anfs/events")
 	os.MkdirAll(filepath.Join(events, "abcde23456"), 0o755)
@@ -467,6 +553,7 @@ anfsd:
 func TestRoutesAndMatchOff(t *testing.T) {
 	f := testfake.New(t)
 	f.Setenv(t)
+	oneShot(t, f)
 	dir := installSpace(t, f, f.Home)
 	writeSpace(t, f, dir, spaceWith("dispatcher: none"))
 	var out, errb bytes.Buffer

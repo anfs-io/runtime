@@ -11,7 +11,8 @@ import (
 )
 
 // Installed is a row of `wsm ls --json`, as far as anfsd needs it: Sections is every block of the
-// space's file but wsm's own, by its package's name (anfs-98gdy): anfsd reads its own and agm's.
+// space's file but wsm's own, by its package's name (anfs-98gdy): anfsd reads its own (agm's is
+// agm's projection on the bus: projection.go).
 type Installed struct {
 	Space    string                     `json:"space"`
 	Status   *string                    `json:"status"`
@@ -21,10 +22,11 @@ type Installed struct {
 }
 
 // Discover lists the installed spaces with an id (`wsm ls --json`: a tool reads another's list
-// with --json, never its files) and loads each one from its row: its anfsd and agm blocks
-// (sections), their relative paths from its dir, its anfsd.approvals as the spaces above it merge
-// them (`wsm policy ls --json`, policies.go). wsm is the program (wsm on PATH by default).
-func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
+// with --json, never its files) and loads each one from its row and the bus: its anfsd block
+// (sections), agm's projection of its agm block (look, on host: projection.go), their relative
+// paths from its dir, its anfsd.approvals as the spaces above it merge them (`wsm policy ls
+// --json`, policies.go). wsm is the program (wsm on PATH by default).
+func Discover(ctx context.Context, wsm string, env Env, look Lookup, host string) ([]*Space, error) {
 	if wsm == "" {
 		wsm = "wsm"
 	}
@@ -52,7 +54,8 @@ func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 		if r.Status != nil && (*r.Status == "invalid" || *r.Status == "not in the source") {
 			continue
 		}
-		spaces = append(spaces, FromRow(r, env))
+		agm, why := agmBlock(look, host, *r.ID)
+		spaces = append(spaces, FromRow(r, env, agm, why))
 	}
 	// anfsd.approvals down the spaces, tightened only (policies.go)
 	pol, perr := ReadPolicies(ctx, wsm)
@@ -60,10 +63,12 @@ func Discover(ctx context.Context, wsm string, env Env) ([]*Space, error) {
 	return spaces, nil
 }
 
-// FromRow is the space a wsm ls --json row says (its id, dir and the blocks anfsd reads), parsed as
-// the file would be: {id, anfsd: sections.anfsd, agm: sections.agm} (JSON is YAML). File is the
-// space's space.yml, for display and the policy's sha (internal/land).
-func FromRow(r Installed, env Env) *Space {
+// FromRow is the space a wsm ls --json row says (its id, dir and anfsd's block) with agm's block
+// from its projection (agm; missing, why it cannot be used: then none of its routes loads, one
+// route of status missing says why), parsed as the file would be: {id, anfsd: sections.anfsd,
+// agm: agm} (JSON is YAML). File is the space's space.yml, for display and the policy's sha
+// (internal/land).
+func FromRow(r Installed, env Env, agm json.RawMessage, missing string) *Space {
 	dir, id := "", ""
 	if r.Dir != nil {
 		dir = *r.Dir
@@ -74,14 +79,20 @@ func FromRow(r Installed, env Env) *Space {
 	doc := map[string]json.RawMessage{}
 	idJSON, _ := json.Marshal(id)
 	doc["id"] = idJSON
-	for _, k := range []string{BlockAnfsd, BlockAgm} {
-		if v, ok := r.Sections[k]; ok {
-			doc[k] = v
-		}
+	if v, ok := r.Sections[BlockAnfsd]; ok {
+		doc[BlockAnfsd] = v
+	}
+	if len(agm) > 0 {
+		doc[BlockAgm] = agm
 	}
 	b, _ := json.Marshal(doc)
 	s := &Space{Path: r.Space, Dir: dir, File: filepath.Join(dir, "space.yml"), Approvals: DefaultApprovals()}
-	return parse(s, b, env)
+	s = parse(s, b, env)
+	if missing != "" {
+		s.Coordinator = nil
+		s.Routes = append(s.Routes, &Route{Name: "routes", Space: s, Enabled: true, Status: StatusMissing, Reason: missing})
+	}
+	return s
 }
 
 // Rules is every rule of the spaces, in order.

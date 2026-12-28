@@ -76,14 +76,17 @@ Usage:
                      SIGHUP reads the rules (and the API's methods) again; agm message's
                      answers and asks arrive on the bus (message.answered, message.sent)
   anfsd ship --once  ship what is pending, then exit
-  anfsd routes [--json] [space.yml...]
-                     every route of the installed spaces (anfsd.routes, from wsm ls
-                     --json), or of the files named: ROUTE STATUS SPACE ON HARNESS TOOLS (ok,
-                     invalid, disabled, unenforced, partial, off); the reason in --json. Each
-                     wakes the space's coordinator (agm.coordinator): its run is its headless work
+  anfsd routes [--json] [--notify] [space.yml...]
+                     every route of the installed spaces (agm.routes, from agm's projection on
+                     the bus; the spaces from wsm ls --json), or of the files named: ROUTE
+                     STATUS SPACE ON HARNESS TOOLS (ok, invalid, disabled, unenforced,
+                     partial, off, missing: no projection); the reason in --json (agm route
+                     list). Each wakes the space's coordinator (agm.coordinator): its run is
+                     its headless work. --notify: anfsd's own, anfsd.routes, who is told of
+                     which event: ROUTE STATUS SPACE ON (anfs bus route list)
   anfsd match [--json] (--event FILE|- | --type T [--subject S] [--data K=V]...
               [--space SPACE]) [space.yml...]
-                     what each rule would do with the event: no match (and why),
+                     what each rule would do with the event (agm route check): no match (and why),
                      submit (the job, the harness's command line) or reject (why).
                      Starts nothing and writes nothing; disabled rules are shown too
   anfsd validate FILE...|-
@@ -299,9 +302,22 @@ func daemon(logf func(string, ...any)) int {
 		}
 		return ds, errs, true
 	}
+	// the projections anfsd's load reads (agm's routes: space.RoutesPrefix): a change, or the view
+	// becoming ready, reads the rules again
+	var d *dispatch.Dispatcher
+	projSaid := ""
 	view.OnChange = func() {
 		sup.Wake()
 		sched.Reload()
+		if dg := projectionDigest(view); d != nil {
+			saidMu.Lock()
+			changed := dg != projSaid
+			projSaid = dg
+			saidMu.Unlock()
+			if changed {
+				d.AskReload()
+			}
+		}
 		// a bucket being read is said once it is (one that cannot be is kv's own line)
 		if ok, _ := view.Ready(); !ok && b.Connected() {
 			return
@@ -333,7 +349,15 @@ func daemon(logf func(string, ...any)) int {
 	if !cfg.Settings.Schedule {
 		sched.Off = "ANFSD_SCHEDULE=off"
 	}
-	d := &dispatch.Dispatcher{Sup: sup, Load: discover, Logf: logf, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
+	d = &dispatch.Dispatcher{Sup: sup, Logf: logf,
+		Load: func(ctx context.Context) ([]*space.Space, error) {
+			// the projections are the bus's: read only once every bucket is (fail closed: the last
+			// rules stay, and dispatch holds while the bus's state cannot be read)
+			if ok, why := view.Ready(); !ok {
+				return nil, fmt.Errorf("the bus's state is not read yet (%s)", why)
+			}
+			return space.Discover(ctx, "wsm", validationEnv(), kv.Lookup(view), cfg.Host)
+		}, RedispatchDir: filepath.Join(cfg.Paths.State, "redispatch"), Host: cfg.Host,
 		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourceUpdated: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
@@ -349,6 +373,13 @@ func daemon(logf func(string, ...any)) int {
 		wg.Wait()
 		return 1
 	}
+	// the rules are the bus's projections: read once the bus's state is (10 s at most: else the
+	// first reload after it is, as for any change), so the consumer's first filters are theirs
+	wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
+	if !view.WaitReady(wctx) {
+		logf("rules: the bus's state is not read after 10 s: read once it is")
+	}
+	wcancel()
 	d.Reload(ctx)
 	d.Redispatch()
 	pm.Start(ctx)
@@ -488,8 +519,18 @@ func validationEnv() space.Env {
 	return space.Env{Home: os.Getenv("HOME"), Getenv: os.Getenv, LookPath: exec.LookPath}
 }
 
-func discover(ctx context.Context) ([]*space.Space, error) {
-	return space.Discover(ctx, "wsm", validationEnv())
+// projectionDigest: the projections' keys and revisions, and whether the view is ready: what
+// changes when a reload has something new to read
+func projectionDigest(v *kv.View) string {
+	ok, _ := v.Ready()
+	var b strings.Builder
+	fmt.Fprintf(&b, "%t", ok)
+	for _, p := range []string{space.RoutesPrefix} {
+		for _, e := range v.Prefix(p) {
+			fmt.Fprintf(&b, " %s/%s@%d", e.Bucket, e.Key, e.Revision)
+		}
+	}
+	return b.String()
 }
 
 func shipOnce(stdout io.Writer, logf func(string, ...any)) int {

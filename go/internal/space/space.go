@@ -1,14 +1,17 @@
-// Package space reads what a space's space.yml says about its agents: anfsd's block, anfsd:
-// (anfs-98gdy: a block per package), with access (what a dispatched agent may reach beyond its
-// job), rules (which event wakes the space's coordinator; a rule with notify: and no wake: is a
-// notification, NotifyRules: notify.go), approvals, post_merge and dispatcher; and agm's
-// coordinator, agm.coordinator (the space's one standing position, the address <space
-// path>/coordinator: roles are retired, anfs-5biq8). Nothing else of the file is read, and the
-// shape before the blocks (anfsd's and agm's keys at the top, dispatch:, notify:) and agm.agents
-// are refused.
-// One parser, used by anfsd's dispatcher (Discover: the blocks from wsm ls --json's sections) and
-// by `anfsd routes [space.yml...]` (the kernel's `agm dispatch route list` reads its --json), so what is refused is
-// refused the same way everywhere.
+// Package space reads what a space's space.yml says about its agents, from two blocks (anfs-98gdy: a
+// block per package): agm's, agm: (its coordinator, the space's one standing position, the
+// address <space path>/coordinator, and its routes, agm.routes: which events wake the
+// coordinator, a headless run of it; anfs-gptfs Q25, Q33 b), and anfsd's own, anfsd: (access: what
+// a dispatched run may reach beyond its job; routes: the notify routes, who is told of which event,
+// NotifyRules: notify.go; approvals, post_merge and dispatcher). Nothing else of the file is read,
+// and the shape before the blocks (anfsd's and agm's keys at the top, dispatch:, notify:),
+// agm.agents and a wake: route in anfsd.routes are refused.
+//
+// A block is read only by its package (anfs-1e99h Q5, Q6): anfsd learns agm's block from agm's
+// projection on the bus (projection.go: agm publishes each space's coordinator and routes), never
+// from the file or another tool's list. One parser, used by anfsd's dispatcher (Discover) and by
+// `anfsd routes [space.yml...]` (the kernel's `agm route list` reads its --json), so what is refused
+// is refused the same way everywhere.
 //
 // A rule that fails validation is invalid, with the reason, and is not loaded; the space's other
 // rules load. A rule with `enabled: false` is valid and not loaded (status disabled): anfsd shows
@@ -140,8 +143,8 @@ func (r Rate) String() string {
 	return fmt.Sprintf("%d/h", r.N)
 }
 
-// Rule is one of anfsd.routes that wakes the space's coordinator (wake: coordinator): its run is the
-// coordinator's headless work.
+// Route is one of agm.routes, which wake the space's coordinator (wake: coordinator): its run is
+// the coordinator's headless work.
 type Route struct {
 	Name       string
 	Enabled    bool
@@ -226,8 +229,10 @@ type Space struct {
 	Approvals    Approvals
 	ApprovalsErr error
 	// NotifyRules are anfsd.routes' notify: person entries, enabled and valid (notify.go): none by
-	// default (anfs-hgiui decision 8)
-	NotifyRules []*NotifyRule
+	// default (anfs-hgiui decision 8); NotifyRoutes every entry, with its status (anfs bus route
+	// list)
+	NotifyRules  []*NotifyRule
+	NotifyRoutes []*NotifyRule
 	// PostMerge is anfsd.post_merge (dev-speed post-merge), a source's suite run on its main after main
 	// moves: source -> argv; nil when absent or invalid (PostMergeErr says why)
 	PostMerge    map[string][]string
@@ -316,7 +321,7 @@ func Parse(b []byte, spacePath, dir string, env Env) *Space {
 }
 
 // The blocks anfsd reads (anfs-98gdy: a block is its package's, by the package's name): its own,
-// and agm's for its coordinator.
+// and agm's coordinator and routes (agm's projection on the bus: projection.go).
 const (
 	BlockAnfsd = "anfsd"
 	BlockAgm   = "agm"
@@ -332,16 +337,16 @@ var oldKeys = [][2]string{
 	{"agents", "agm.coordinator (roles are retired: a space has one coordinator)"},
 	{"approvals", "anfsd.approvals"},
 	{"access", "anfsd.access"},
-	{"rules", "anfsd.routes"},
+	{"rules", "agm.routes (a route that wakes the coordinator) or anfsd.routes (a notify route)"},
 	{"post_merge", "anfsd.post_merge"},
 	{"dispatcher", "anfsd.dispatcher"},
-	{"dispatch", "anfsd.routes (each entry a route, as: is wake:)"},
+	{"dispatch", "agm.routes (each entry a route, as: is wake:)"},
 	{"notify", "anfsd.routes (a notification is a route: - {on: <type>, notify: person})"},
 }
 
 // gone: dispatch: and notify: inside anfsd:, never keys of the block
 var gone = map[string]string{
-	"dispatch": "dispatch: is no key: each entry is an anfsd.routes entry (as: is wake:)",
+	"dispatch": "dispatch: is no key: each entry is an agm.routes entry (as: is wake:)",
 	"notify":   "notify: is no key: a notification is an anfsd.routes entry, - {on: <type>, notify: person}",
 }
 
@@ -415,18 +420,20 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if len(errs) > 0 {
 		s.Err = errors.New(strings.Join(errs, "; "))
 	}
-	// agm: its coordinator (the rest is agm's); agm.agents is refused, never read
-	var coord *yaml.Node
+	// agm: its coordinator and routes (the rest is agm's); agm.agents is refused, never read
+	var coord, agmRoutes *yaml.Node
 	var agmErr error
 	switch n := m[BlockAgm]; {
 	case isNull(n):
 	case n.Kind != yaml.MappingNode:
-		agmErr = errors.New("agm: is a map (coordinator, hooks, mcp)")
+		agmErr = errors.New("agm: is a map (coordinator, routes, hooks, mcp)")
 	default:
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			switch n.Content[i].Value {
 			case "coordinator":
 				coord = n.Content[i+1]
+			case "routes":
+				agmRoutes = n.Content[i+1]
 			case "agents":
 				agmErr = errors.New("agm.agents: is gone (roles are retired, anfs-5biq8): a space has one coordinator, agm.coordinator")
 			}
@@ -451,8 +458,10 @@ func parse(s *Space, b []byte, env Env) *Space {
 	if agmErr == nil {
 		s.parseCoordinator(nullNil(coord))
 	}
-	// anfsd.routes (anfs-hgiui decision 12; anfs-gptfs: was rules:): on:, then wake: coordinator or notify:
-	s.parseRoutes(nullNil(a["routes"]), env, accessErr, agmErr)
+	// agm.routes (anfs-gptfs Q25, Q33 b): on:, then wake: coordinator; anfsd.routes (anfs-hgiui
+	// decision 12): on:, then notify: person
+	s.parseRoutes(nullNil(agmRoutes), env, accessErr, agmErr)
+	s.parseNotifyRoutes(nullNil(a["routes"]))
 	return s
 }
 
@@ -685,7 +694,7 @@ type rawRoute struct {
 	Disallowed *[]string `yaml:"disallowed_tools"`
 }
 
-// notifyRule: an anfsd.routes entry with notify: and no wake: (a notification: notify.go)
+// notifyRule: a routes entry with notify: and no wake: (a notification: notify.go)
 func notifyRule(n *yaml.Node) bool {
 	if n.Kind != yaml.MappingNode {
 		return false
@@ -697,29 +706,32 @@ func notifyRule(n *yaml.Node) bool {
 	return has["notify"] && !has["wake"]
 }
 
-// parseRoutes reads anfsd.routes into s.Routes (a wake: rule) and s.NotifyRules (notify.go)
+// parseRoutes reads agm.routes into s.Routes (a route that wakes the coordinator); a notify route
+// there is invalid (it is anfsd.routes')
 func (s *Space) parseRoutes(n *yaml.Node, env Env, accessErr, agmErr error) {
 	if n == nil {
 		return
 	}
 	if n.Kind != yaml.SequenceNode {
-		s.Routes = append(s.Routes, &Route{Name: "routes", Space: s, Status: StatusInvalid, Reason: "anfsd.routes: is a list of routes"})
+		s.Routes = append(s.Routes, &Route{Name: "routes", Space: s, Status: StatusInvalid, Reason: "agm.routes: is a list of routes"})
 		return
 	}
 	seen := map[string]bool{}
 	for i, e := range n.Content {
-		if notifyRule(e) {
-			s.parseNotifyRule(e, i)
-			continue
-		}
 		r := &Route{Space: s, Enabled: true}
 		s.Routes = append(s.Routes, r)
-		err := s.parseRoute(r, e, env)
+		var err error
+		if notifyRule(e) {
+			r.Name, _ = nameOf(e)
+			err = errors.New("a notify route is anfsd's: anfsd.routes - {on: <type>, notify: person}; agm.routes wake the coordinator")
+		} else {
+			err = s.parseRoute(r, e, env)
+		}
 		if err == nil && r.Name != "" && seen[r.Name] {
 			err = fmt.Errorf("rule %s is named twice in this space", r.Name)
 		}
 		if r.Name == "" {
-			r.Name = fmt.Sprintf("routes[%d]", i)
+			r.Name = fmt.Sprintf("agm.routes[%d]", i)
 		}
 		seen[r.Name] = true
 		// the space's errors before the rule's own (there is no coordinator when agm: is not a map)

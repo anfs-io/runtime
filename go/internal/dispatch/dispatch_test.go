@@ -24,7 +24,6 @@ const sid = "abcde23456"
 const spaceYML = `id: abcde23456
 agm:
   coordinator: {harness: claude, concurrency: 1, queue: 1}
-anfsd:
   routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "core/*"}}
@@ -42,6 +41,7 @@ anfsd:
       on: {type: run.failed}
       wake: coordinator
       prompt: x
+anfsd:
 `
 
 type rig struct {

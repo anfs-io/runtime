@@ -15,10 +15,12 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/anfs-io/runtime/go/internal/bus"
 	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/config"
 	"github.com/anfs-io/runtime/go/internal/dispatch"
 	"github.com/anfs-io/runtime/go/internal/harness"
+	"github.com/anfs-io/runtime/go/internal/kv"
 	"github.com/anfs-io/runtime/go/internal/rpc"
 	"github.com/anfs-io/runtime/go/internal/space"
 	"github.com/anfs-io/runtime/go/internal/supervise"
@@ -70,16 +72,21 @@ func (o *opts) value(n string) string {
 	return ""
 }
 
-// loadSpaces: the files named (each its own space, read from the file), or every installed space
-// (wsm ls --json's rows: Discover). A file's space path is what wsm calls the space with its id,
-// else its directory's name.
+// loadSpaces: the files named (each its own space, read from the file: its blocks as written), or
+// every installed space (wsm ls --json's rows and agm's projections on the bus, read once:
+// Discover, as anfsd run does). A file's space path is what wsm calls the space with its id, else
+// its directory's name.
 func loadSpaces(files []string) ([]*space.Space, error) {
 	env := validationEnv()
 	if len(files) == 0 {
-		return space.Discover(context.Background(), "wsm", env)
+		look, host, err := busState()
+		if err != nil {
+			return nil, err
+		}
+		return space.Discover(context.Background(), "wsm", env, look, host)
 	}
 	paths := map[string]string{}
-	if installed, err := space.Discover(context.Background(), "wsm", env); err == nil {
+	if installed, err := space.Discover(context.Background(), "wsm", env, nil, ""); err == nil {
 		for _, s := range installed {
 			if s.ID != "" {
 				paths[s.ID] = s.Path
@@ -103,7 +110,32 @@ func loadSpaces(files []string) ([]*space.Space, error) {
 	return out, nil
 }
 
-// routeRow is a route as --json gives it (agm dispatch route list reads it)
+// busState is the bus's current state, read once (every bucket's keys: kv.Read), as anfsd's own
+// user, and this host's name: what a one-shot command reads the projections from
+func busState() (space.Lookup, string, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, "", err
+	}
+	b, err := bus.Connect(bus.Options{URL: cfg.Nats.URL, User: cfg.Nats.User, Password: cfg.Nats.Password, Name: "anfsd-read"},
+		func(string, ...any) {})
+	if err != nil {
+		return nil, "", fmt.Errorf("the bus cannot be read: %v", err)
+	}
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := b.WaitConnected(ctx); err != nil {
+		return nil, "", fmt.Errorf("the bus cannot be read: NATS is not reachable at %s (anfs bus status)", cfg.Nats.URL)
+	}
+	snap, err := kv.Read(ctx, b.JetStream())
+	if err != nil {
+		return nil, "", fmt.Errorf("the bus cannot be read: %v", err)
+	}
+	return kv.Lookup(snap), cfg.Host, nil
+}
+
+// routeRow is a route as --json gives it (agm route list reads it)
 type routeRow struct {
 	Route    string   `json:"route"`
 	Status   string   `json:"status"`
@@ -177,8 +209,26 @@ func rowOf(r *space.Route) routeRow {
 	return row
 }
 
+// notifyRow is a notify route as routes --notify --json gives it (anfs bus route list reads it)
+type notifyRow struct {
+	Route   string `json:"route"`
+	Status  string `json:"status"`
+	Space   string `json:"space"`
+	SpaceID string `json:"space_id"`
+	On      string `json:"on"`
+	Notify  string `json:"notify"`
+	Enabled bool   `json:"enabled"`
+	Reason  string `json:"reason"`
+	File    string `json:"file"`
+}
+
+func notifyRowOf(n *space.NotifyRule) notifyRow {
+	return notifyRow{Route: n.Name, Status: n.Status, Space: n.Space.Path, SpaceID: n.Space.ID,
+		On: onString(&space.Route{On: n.On}), Notify: space.Person, Enabled: n.Enabled, Reason: n.Reason, File: n.Space.File}
+}
+
 func routesCmd(args []string, stdout, stderr io.Writer) int {
-	o, err := parseOpts(args, []string{"--json"}, nil)
+	o, err := parseOpts(args, []string{"--json", "--notify"}, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
 		return 64
@@ -187,6 +237,31 @@ func routesCmd(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "anfsd routes: %v\n", err)
 		return 1
+	}
+	if o.flags["--notify"] {
+		// anfsd's own routes (anfsd.routes): who is told of which event
+		nrows := []notifyRow{}
+		for _, s := range spaces {
+			for _, n := range s.NotifyRoutes {
+				nrows = append(nrows, notifyRowOf(n))
+			}
+		}
+		if o.flags["--json"] {
+			b, _ := json.Marshal(nrows)
+			fmt.Fprintln(stdout, string(b))
+			return 0
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "ROUTE\tSTATUS\tSPACE\tON")
+		for _, r := range nrows {
+			st := r.Status
+			if r.Reason != "" {
+				st += ": " + r.Reason
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.Route, st, r.Space, r.On)
+		}
+		tw.Flush()
+		return 0
 	}
 	rows := []routeRow{}
 	for _, s := range spaces {

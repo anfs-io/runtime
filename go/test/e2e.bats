@@ -80,6 +80,18 @@ teardown() {
   [[ -z "${NATS_PID:-}" ]] || { kill "$NATS_PID" 2>/dev/null; wait "$NATS_PID" 2>/dev/null; } || true
 }
 
+# This host's name as anfsd makes it (config.Host: no ANFS_HOST, the OS's name's first label,
+# lower-cased, other characters -), and agm's projection of a space's coordinator and routes on the
+# bus as agm route apply publishes it (anfs-1e99h Q5): routes_put <id> <space> <agm block JSON>
+e2e_host() {
+  local h
+  h=$(hostname); h="${h%%.*}"; h=$(tr 'A-Z' 'a-z' <<< "$h" | sed 's/[^a-z0-9-]/-/g; s/^-*//; s/-*$//')
+  echo "${h:0:63}"
+}
+routes_put() {
+  nats kv put agm "routes.$(e2e_host).$1" "{\"space\":\"$2\",\"id\":\"$1\",\"host\":\"$(e2e_host)\",\"published\":\"2026-12-28T00:00:00Z\",\"agm\":$3}" >/dev/null
+}
+
 # A valid line of the profile with id ...-<n> (UUIDv7: version 7, variant 10)
 line() {
   local scope="$1" n="$2" src="/anfs/machine"
@@ -218,15 +230,15 @@ ids() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}},"anfsd":{"routes":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude"}}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
+  routes_put abcde23456 anfs-dev '{"coordinator":{"harness":"claude"},"routes":[{"name":"fix-core-report","on":{"type":"report.created","data":{"to":"file","package":"anfs/*"}},"wake":"coordinator","job":{"name":"fix-{{subject}}","repos":["core"]},"prompt_file":"prompts/report-created.md"}]}'
   cat > "$sp/space.yml" <<YML
 id: abcde23456
 agm:
   coordinator: {harness: claude}
-anfsd:
   routes:
     - name: fix-core-report
       on: {type: report.created, data: {to: file, package: "anfs/*"}}
@@ -305,15 +317,15 @@ stream_events() {
   cat > "$bin/wsm" <<WSM
 #!/bin/sh
 cat <<'JSON'
-[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}},"anfsd":{"routes":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}}}]
+[{"space":"anfs-dev","status":"ok","dir":"$sp","id":"abcde23456","sections":{"agm":{"coordinator":{"harness":"claude","concurrency":3}}}}]
 JSON
 WSM
   chmod +x "$bin/wsm"
+  routes_put abcde23456 anfs-dev '{"coordinator":{"harness":"claude","concurrency":3},"routes":[{"name":"on-report","on":{"type":"report.created"},"wake":"coordinator","job":"none","prompt":"Look at {{subject}}."}]}'
   cat > "$sp/space.yml" <<YML
 id: abcde23456
 agm:
   coordinator: {harness: claude, concurrency: 3}
-anfsd:
   routes:
     - name: on-report
       on: {type: report.created}

@@ -46,12 +46,20 @@ func home(t *testing.T, srv *testnats.Server, pw string) string {
 	os.MkdirAll(filepath.Join(ns, "users"), 0o700)
 	os.WriteFile(filepath.Join(ns, "port"), []byte(strconv.Itoa(srv.Port)+"\n"), 0o600)
 	os.WriteFile(filepath.Join(ns, "users/anfsd"), []byte(pw+"\n"), 0o600)
+	useBus(t, srv, pw)
 	return h
 }
 
 // setPause writes dispatch.pause into bucket as its owner would (agm dispatch pause, agm dispatch resume: agm's
 // kv.sh): dispatch fails closed without one (anfs-1e99h)
 func setPause(t *testing.T, srv *testnats.Server, pw, bucket string, p kv.Pause) {
+	t.Helper()
+	v, _ := json.Marshal(p)
+	putKV(t, srv, pw, bucket, kv.PauseKey, v)
+}
+
+// putKV writes key in bucket (made when it is not there) as its owner would (a tool's kv.sh)
+func putKV(t *testing.T, srv *testnats.Server, pw, bucket, key string, v []byte) {
 	t.Helper()
 	b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: pw}, t.Logf)
 	if err != nil {
@@ -67,8 +75,29 @@ func setPause(t *testing.T, srv *testnats.Server, pw, bucket string, p kv.Pause)
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := json.Marshal(p)
-	if _, err := st.Put(ctx, kv.PauseKey, v); err != nil {
+	if _, err := st.Put(ctx, key, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// delKV deletes key from bucket on srv, as its owner would
+func delKV(t *testing.T, srv *testnats.Server, pw, bucket, key string) {
+	t.Helper()
+	b, err := bus.Connect(bus.Options{URL: srv.URL(), User: "anfsd", Password: pw}, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := b.WaitConnected(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := b.JetStream().KeyValue(ctx, bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Delete(ctx, key); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -27,13 +27,15 @@ go/internal/kv               the bus's current state (anfs-1e99h): every owner's
                              (Ready fails closed), Get/Prefix across them, Put into anfsd's own; pause.go:
                              dispatch.pause, the newest by since holds, FromFlag (anfsd migrate)
 go/internal/shipper          spool -> bus: batches of 256, a token bucket per scope, cursors after the acked prefix
-go/internal/space            space.yml's anfsd: block (access, rules: notify: person rules in notify.go,
-                             approvals, post_merge, dispatcher) and agm.coordinator (the space's one
-                             standing position: a rule wakes it, wake: coordinator, its run the
-                             coordinator's headless work; roles are retired, agm.agents refused), a
-                             rule's land: and verify: (the one parser: validation, templates,
-                             matching, filter subjects; the old top-level keys, dispatch: and
-                             notify: refused: wsm migrate); Discover: the installed spaces from wsm ls --json's rows (their
+go/internal/space            space.yml's anfsd: block (access, routes: the notify routes, notify: person
+                             in notify.go, approvals, post_merge, dispatcher) and agm's coordinator
+                             and routes (agm.routes: a route wakes the coordinator, wake:
+                             coordinator, its run the coordinator's headless work; roles are retired,
+                             agm.agents refused), read from agm's projection on the bus
+                             (projection.go: routes.<host>.<space id>; missing: nothing of the space
+                             dispatches), a rule's land: and verify: (the one parser: validation,
+                             templates, matching, filter subjects; the old top-level keys, dispatch:,
+                             notify: and a wake: route in anfsd.routes refused: wsm migrate); Discover: the installed spaces from wsm ls --json's rows (their
                              sections, never the file), their anfsd.approvals down the spaces (wsm
                              policy ls --json, field anfsd.approvals.<step>: policies.go)
 go/internal/dispatch         the consumer anfsd-dispatch: rules loaded, events matched, the guards (stale,

@@ -64,7 +64,8 @@ type View struct {
 	mu      sync.Mutex
 	buckets map[string]*watched
 	listed  bool
-	why     string // why the view is not ready ("" once it is)
+	why     string        // why the view is not ready ("" once it is)
+	change  chan struct{} // closed at the next change (WaitReady)
 }
 
 type watched struct {
@@ -161,8 +162,36 @@ func (v *View) names() []string {
 }
 
 func (v *View) changed() {
+	v.mu.Lock()
+	if v.change != nil {
+		close(v.change)
+		v.change = nil
+	}
+	v.mu.Unlock()
 	if v.OnChange != nil {
 		v.OnChange()
+	}
+}
+
+// WaitReady blocks until the view is Ready or ctx is done (each change wakes it): anfsd's start
+// reads the rules from the bus once it can (their projections), so the dispatcher's first filters
+// are the rules' own
+func (v *View) WaitReady(ctx context.Context) bool {
+	for {
+		v.mu.Lock()
+		if v.change == nil {
+			v.change = make(chan struct{})
+		}
+		ch := v.change
+		v.mu.Unlock()
+		if ok, _ := v.Ready(); ok {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ch:
+		}
 	}
 }
 
@@ -341,4 +370,111 @@ func (v *View) watchOnce(ctx context.Context, name string, w *watched) error {
 			}
 		}
 	}
+}
+
+// Reader is the bus's current state as a reader of keys sees it: a View (watched, anfsd run's) or
+// a Snapshot (read once, the one-shot commands': anfsd routes, match).
+type Reader interface {
+	Get(key string) []Entry
+	Prefix(prefix string) []Entry
+}
+
+// Lookup is r's value of key in the first bucket (by name) that has it: what a projection's
+// reader needs (space.Lookup); ok false when none has it.
+func Lookup(r Reader) func(string) ([]byte, bool) {
+	return func(key string) ([]byte, bool) {
+		es := r.Get(key)
+		if len(es) == 0 {
+			return nil, false
+		}
+		return es[0].Value, true
+	}
+}
+
+// Snapshot is every bucket's keys as they are now, read once.
+type Snapshot struct {
+	buckets map[string]map[string]Entry
+}
+
+// Read is the state of every bucket over js now (each bucket's watcher read to its end, then
+// stopped).
+func Read(ctx context.Context, js jetstream.JetStream) (*Snapshot, error) {
+	s := &Snapshot{buckets: map[string]map[string]Entry{}}
+	l := js.KeyValueStoreNames(ctx)
+	var names []string
+	for n := range l.Name() {
+		names = append(names, n)
+	}
+	if err := l.Error(); err != nil && !errors.Is(err, jetstream.ErrEndOfData) {
+		return nil, fmt.Errorf("the buckets could not be listed: %w", err)
+	}
+	for _, n := range names {
+		st, err := js.KeyValue(ctx, n)
+		if err != nil {
+			return nil, fmt.Errorf("bucket %s: %w", n, err)
+		}
+		w, err := st.WatchAll(ctx, jetstream.IgnoreDeletes())
+		if err != nil {
+			return nil, fmt.Errorf("bucket %s: %w", n, err)
+		}
+		es := map[string]Entry{}
+	read:
+		for {
+			select {
+			case <-ctx.Done():
+				w.Stop()
+				return nil, fmt.Errorf("bucket %s: %w", n, ctx.Err())
+			case e, ok := <-w.Updates():
+				if !ok || e == nil {
+					break read
+				}
+				if e.Operation() == jetstream.KeyValuePut {
+					es[e.Key()] = Entry{Bucket: n, Key: e.Key(), Value: e.Value(), Revision: e.Revision(), Created: e.Created()}
+				} else {
+					delete(es, e.Key())
+				}
+			}
+		}
+		w.Stop()
+		s.buckets[n] = es
+	}
+	return s, nil
+}
+
+func (s *Snapshot) names() []string {
+	out := make([]string, 0, len(s.buckets))
+	for n := range s.buckets {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Get is key's entry in every bucket that has it, by bucket name.
+func (s *Snapshot) Get(key string) []Entry {
+	var out []Entry
+	for _, n := range s.names() {
+		if e, ok := s.buckets[n][key]; ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Prefix is every entry whose key starts with prefix, in every bucket, by bucket and key.
+func (s *Snapshot) Prefix(prefix string) []Entry {
+	var out []Entry
+	for _, n := range s.names() {
+		var keys []string
+		for k := range s.buckets[n] {
+			if strings.HasPrefix(k, prefix) {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, s.buckets[n][k])
+		}
+	}
+	return out
 }

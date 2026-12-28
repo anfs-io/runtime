@@ -120,6 +120,49 @@ func WsmRow(t testing.TB, space, dir string) string {
 	return string(row)
 }
 
+// AgmProjection is agm's projection of the space in dir on host as agm route apply publishes it
+// (anfs-1e99h Q5: the RoutesKey's value, {space, id, host, published, agm: {coordinator, routes}},
+// agm null when the block has neither), read now: its key and value. A test puts it in agm's
+// bucket (a run's tests: PutKV).
+func AgmProjection(t testing.TB, space, dir, host string) (string, []byte) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, "space.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	top := map[string]any{}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	for {
+		var d map[string]any
+		if err := dec.Decode(&d); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("%s/space.yml: %v", dir, err)
+		}
+		for k, v := range d {
+			top[k] = v
+		}
+	}
+	id, _ := top["id"].(string)
+	var agm any
+	if m, ok := top["agm"].(map[string]any); ok {
+		out := map[string]any{}
+		for _, k := range []string{"coordinator", "routes"} {
+			if v, ok := m[k]; ok {
+				out[k] = v
+			}
+		}
+		if len(out) > 0 {
+			agm = out
+		}
+	}
+	v, err := json.Marshal(map[string]any{"space": space, "id": id, "host": host, "published": "2026-12-28T00:00:00Z", "agm": agm})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "routes." + host + "." + id, v
+}
+
 // WsmPolicies is what the fake wsm's policy ls --json prints (none by default: each space's own).
 func (f *Fakes) WsmPolicies(json string) {
 	os.WriteFile(filepath.Join(f.Ctl, "wsm-policy.json"), []byte(json+"\n"), 0o644)

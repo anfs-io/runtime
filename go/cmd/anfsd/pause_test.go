@@ -68,7 +68,6 @@ func TestPauseWhileStoppedHoldsAfterStart(t *testing.T) {
 	writeSpace(t, f, filepath.Join(h, "spaces", "anfs-dev"), `id: abcde23456
 agm:
   coordinator: {harness: claude}
-anfsd:
   routes:
     - {name: look, on: {type: report.created}, wake: coordinator, job: none, prompt: "look at {{subject}}"}
 `)

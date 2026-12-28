@@ -178,3 +178,45 @@ func TestFromFlag(t *testing.T) {
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// Read: every bucket's keys as they are now, a deleted key gone; Lookup the first bucket's by name;
+// WaitReady returns once the view has read every bucket, at once when it has
+func TestReadSnapshotAndWaitReady(t *testing.T) {
+	r := newRig(t)
+	r.put("agm", "routes.h.abcde23456", []byte(`{"id":"abcde23456"}`))
+	r.put("agm", "gone", []byte(`x`))
+	r.put("wsm", "routes.h.abcde23456", []byte(`{"id":"other"}`))
+	kv, _ := r.b.JetStream().KeyValue(context.Background(), "agm")
+	kv.Delete(context.Background(), "gone")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s, err := Read(ctx, r.b.JetStream())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if es := s.Get("routes.h.abcde23456"); len(es) != 2 || es[0].Bucket != "agm" || es[1].Bucket != "wsm" {
+		t.Errorf("get: %+v", es)
+	}
+	if v, ok := Lookup(s)("routes.h.abcde23456"); !ok || string(v) != `{"id":"abcde23456"}` {
+		t.Errorf("lookup: %s %t", v, ok)
+	}
+	if _, ok := Lookup(s)("gone"); ok || len(s.Prefix("routes.")) != 2 {
+		t.Errorf("a deleted key, or the prefix: %+v", s.Prefix(""))
+	}
+	r.run()
+	if !r.v.WaitReady(ctx) {
+		t.Fatal("not ready")
+	}
+	if !r.v.WaitReady(ctx) {
+		t.Fatal("not ready the second time")
+	}
+	if v, ok := Lookup(r.v)("routes.h.abcde23456"); !ok || string(v) != `{"id":"abcde23456"}` {
+		t.Errorf("the view's lookup: %s %t", v, ok)
+	}
+	done, stop := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer stop()
+	away := &View{Bus: r.b}
+	if away.WaitReady(done) {
+		t.Error("a view never run is ready")
+	}
+}
