@@ -17,12 +17,12 @@ import (
 )
 
 // A run's events (agents/02d, F1 and F6). A run writes its events into its own spool,
-// <run dir>/events/<scope>/<YYYY-MM>.jsonl ($ANFS_EVENT_SPOOL, the only directory of the run's
+// <run dir>/events/<scope>/<YYYY-MM>.jsonl ($ANFS_EVENT_SPOOL_DIR, the only directory of the run's
 // that it may write), never into the shared log. anfsd moves each line into the log under the
 // run's identity: actor, actorspace and actorrun stamped (a line's actorrole, retired, dropped), a differing claim kept in
 // actorclaimed. Refused (logged, counted as events_refused): a line that is not an event, run.*
 // (anfsd's own), a line whose scope directory is not its source, anything past
-// ANFSD_RUN_EVENTS_MAX, and a line over 4096 bytes once stamped. The run's cursors are in
+// ANFS_ANFSD_RUN_EVENTS_MAX, and a line over 4096 bytes once stamped. The run's cursors are in
 // <run dir>/cursors.json (written after the lines, temp + fsync + rename), with the two counts.
 //
 // It drains while the run works (a spool.Watch on the directory: fsnotify and the 30 s
@@ -56,7 +56,7 @@ type ingester struct {
 	done    chan struct{}
 }
 
-// SpoolDir is a run's spool: ANFS_EVENT_SPOOL.
+// SpoolDir is a run's spool: ANFS_EVENT_SPOOL_DIR.
 func (s Store) SpoolDir(id string) string { return filepath.Join(s.RunDir(id), "events") }
 
 func (s *Supervisor) ingesterOf(r *Record) (*ingester, error) {
@@ -236,7 +236,7 @@ func (s *Supervisor) ingestLine(r *Record, g *ingester, st cloudevent.Stamp, f s
 	case ev.Scope != f.Scope:
 		return refused, "its source is " + ev.Source + ", in the directory " + f.Scope
 	case int(g.sp.Cursor(countIngested)) >= max:
-		return refused, "past ANFSD_RUN_EVENTS_MAX (" + strconv.Itoa(max) + ")"
+		return refused, "past ANFS_ANFSD_RUN_EVENTS_MAX (" + strconv.Itoa(max) + ")"
 	}
 	line, out, err := cloudevent.StampLine(l.Data, st)
 	if err != nil {

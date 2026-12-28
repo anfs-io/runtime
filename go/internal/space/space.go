@@ -278,7 +278,7 @@ var (
 func IsSourceID(s string) bool { return sourceIDRE.MatchString(s) }
 
 // SourceID: the id (<org>/<label>) of the source whose checkout is dir, when dir is
-// <sources>/<org>/<label> (ANFS_SOURCES_HOME's layout); "" for any other directory
+// <sources>/<org>/<label> (the root data.sources': ANFS_DATA_SOURCES_HOME); "" for any other directory
 func SourceID(sources, dir string) string {
 	if sources == "" || dir == "" {
 		return ""

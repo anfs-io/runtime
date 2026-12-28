@@ -109,7 +109,7 @@ type Running struct {
 // source.pulled); Wait after ctx is done.
 type Runner struct {
 	Dir     string   // ~/.local/state/anfs/tools/anfsd/post-merge
-	Sources string   // ANFS_SOURCES_HOME: <Sources>/<org>/<label> is the source <org>/<label>'s live checkout
+	Sources string   // the sources' root (ANFS_DATA_SOURCES_HOME): <Sources>/<org>/<label> is the source <org>/<label>'s live checkout
 	Events  string   // the spool
 	Env     []string // anfsd's environment (nil: the process's)
 	Scratch string   // the scratch directories' parent ("": /tmp when there is one, else os.TempDir())
@@ -458,7 +458,7 @@ var keep = map[string]bool{"PATH": true, "USER": true, "LOGNAME": true, "SHELL":
 
 // runEnv: PATH, USER and the locale of anfsd's; HOME, every XDG_* and TMPDIR under the scratch
 // directory, the cache's anfs directory linked to this machine's (the runner's lock and times); git
-// asking nobody. Nothing else of anfsd's: no ANFS_*, WSM_*, ANFSD_*, PPM_* or other *_HOME.
+// asking nobody. Nothing else of anfsd's: no ANFS_* (core's or a tool's: ANFS_ANFSD_*, ANFS_WSM_*) or other *_HOME.
 func (p *Runner) runEnv(scratch string) ([]string, error) {
 	host := p.env()
 	var env []string
@@ -696,7 +696,7 @@ func (p *Runner) cmd(argv ...string) (string, error) {
 	for _, kv := range p.env() {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_JOB", "ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT_FILE", "ANFS_EVENT_SPOOL_DIR", "ANFS_JOB", "_ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)

@@ -3,7 +3,7 @@
 // anfs.<scope>.<type without io.> (anfs-io/events SPEC.md §5: the scope its source names) with
 // Nats-Msg-Id set to its CloudEvent id. Any layer's event is shipped (io.cnfs, io.lgat: any JSON
 // data); a line in another scope's directory is said once per file and shipped by its source. At most 256 publishes await
-// their acks (one batch); a token bucket per scope (ANFSD_SHIP_RATE a second, ANFSD_SHIP_BURST)
+// their acks (one batch); a token bucket per scope (ANFS_ANFSD_SHIP_RATE a second, ANFS_ANFSD_SHIP_BURST)
 // holds a flood back, and the files hold the rest. A file's cursor moves only over the contiguous
 // prefix of its lines NATS acknowledged, and the cursors are written after each batch; a line sent
 // again after a crash between the ack and that write is dropped by the stream's duplicate window.

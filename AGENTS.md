@@ -148,7 +148,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   or, in its notify test, the kernel's with `ANFS_NOTIFY_CMD` appending to a file, and every other test
   says `ANFS_NOTIFY=off`.
 - **Never the real podman in a test**: `testfake`'s podman (away by default: as a stopped machine),
-  and `ANFSD_PODMAN=off` where podman is not the subject (a Linux host's `/usr/bin/podman` is on
+  and `ANFS_ANFSD_PODMAN=off` where podman is not the subject (a Linux host's `/usr/bin/podman` is on
   the system PATH). No test starts or stops a container or a podman machine.
 - **Podman away is not a loop**: the child is started again only after 5, 10, 30, then 60 s; a
   connection up a minute resets that; `cmd/anfsd`'s idle test runs with podman away throughout.

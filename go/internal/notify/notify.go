@@ -20,7 +20,7 @@
 // bus.tested (anfs bus test) is always delivered, at once: it tries this path end to end,
 // and its result is notify.json's test.
 //
-// $ANFSD_STATE_HOME/notify.json, which anfs bus status reads: {"state": "ok"|"off"|"unavailable"|
+// $ANFS_ANFSD_STATE_HOME/notify.json, which anfs bus status reads: {"state": "ok"|"off"|"unavailable"|
 // "failing", "via", "since", "error", "day", "sent", "rules", "test": {"subject", "host",
 // "status", "detail", "at"}} (sent: how many on day, this machine's date; rules: the notify: rules
 // loaded; off's error says why: ANFS_NOTIFY=off, a leaf).
@@ -68,7 +68,7 @@ const (
 // Sink is the notify sink.
 type Sink struct {
 	Anfs      string // the anfs command; "" is anfs on PATH
-	StateFile string // $ANFSD_STATE_HOME/notify.json; "" writes none
+	StateFile string // $ANFS_ANFSD_STATE_HOME/notify.json; "" writes none
 	Logf      func(string, ...any)
 	Window    time.Duration // 10 s
 	Every     time.Duration // 1 min

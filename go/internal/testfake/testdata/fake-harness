@@ -1,18 +1,18 @@
 #!/bin/sh
 # A fake agent CLI for anfsd's tests (linked as claude, opencode, pi and agy): it records how it
-# was started (argv NUL-separated, env, stdin, cwd, pid) in $FAKE_LOG/<name>.<pid>/, then does what
-# $FAKE_CTL/mode says: ok (a claude-like result line, or $FAKE_CTL/result-line when there is one;
-# with $FAKE_CTL/commit an empty commit in each git repo below the cwd), exit N, sleep N, child (a child sleeping in its group, then wait),
-# fail-once (exit 1 the first time, then ok), script (run $FAKE_CTL/script with sh, then ok; its
+# was started (argv NUL-separated, env, stdin, cwd, pid) in $_FAKE_LOG/<name>.<pid>/, then does what
+# $_FAKE_CTL/mode says: ok (a claude-like result line, or $_FAKE_CTL/result-line when there is one;
+# with $_FAKE_CTL/commit an empty commit in each git repo below the cwd), exit N, sleep N, child (a child sleeping in its group, then wait),
+# fail-once (exit 1 the first time, then ok), script (run $_FAKE_CTL/script with sh, then ok; its
 # exit status, when not 0, is the fake's). Never a real harness.
 #
 # A run's environment is an allow-list (agents/02d): FAKE_* do not reach it, so they default to
 # the directories beside $HOME (testfake.New's layout: <root>/home, <root>/log, <root>/ctl).
 started_env=$(env)  # as the run got it, before the defaults below
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
-export FAKE_LOG FAKE_CTL FAKE_JOBS
+: "${_FAKE_LOG:=${HOME%/*}/log}" "${_FAKE_CTL:=${HOME%/*}/ctl}" "${_FAKE_JOBS:=${HOME%/*}/jobs}"
+export _FAKE_LOG _FAKE_CTL _FAKE_JOBS
 n=$(basename "$0")
-d="$FAKE_LOG/$n.$$"
+d="$_FAKE_LOG/$n.$$"
 mkdir -p "$d"
 printf '%s\0' "$@" > "$d/argv"
 printf '%s\n' "$started_env" > "$d/env"
@@ -20,9 +20,9 @@ cat > "$d/stdin"
 pwd > "$d/cwd"
 echo $$ > "$d/pid"
 mode=ok
-[ ! -f "$FAKE_CTL/mode" ] || mode=$(cat "$FAKE_CTL/mode")
+[ ! -f "$_FAKE_CTL/mode" ] || mode=$(cat "$_FAKE_CTL/mode")
 ok() {
-  if [ -f "$FAKE_CTL/commit" ]; then
+  if [ -f "$_FAKE_CTL/commit" ]; then
     for g in */.git; do
       [ -e "$g" ] || continue
       git -C "${g%/.git}" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "fake fix"
@@ -30,7 +30,7 @@ ok() {
   fi
   echo '{"type":"system","subtype":"init","session_id":"s1","model":"fake"}'
   echo '{"type":"assistant","message":{"content":[{"type":"text","text":"working on it"}]}}'
-  if [ -f "$FAKE_CTL/result-line" ]; then cat "$FAKE_CTL/result-line"
+  if [ -f "$_FAKE_CTL/result-line" ]; then cat "$_FAKE_CTL/result-line"
   else echo '{"type":"result","subtype":"success","num_turns":2,"total_cost_usd":0.01,"usage":{"input_tokens":10,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":20},"result":"The cause was X. Fixed with a test. Left for the person: review and merge."}'
   fi
   exit 0
@@ -40,8 +40,8 @@ case "$mode" in
   exit\ *) echo "failing as told" >&2; exit "${mode#exit }" ;;
   sleep\ *) sleep "${mode#sleep }"; ok ;;
   child) sleep 300 & echo $! > "$d/child"; wait ;;
-  script) sh "$FAKE_CTL/script" > "$d/script.out" 2>&1 || exit $?; ok ;;
+  script) sh "$_FAKE_CTL/script" > "$d/script.out" 2>&1 || exit $?; ok ;;
   fail-once)
-    if [ ! -f "$FAKE_CTL/failed-once" ]; then : > "$FAKE_CTL/failed-once"; exit 1; fi
+    if [ ! -f "$_FAKE_CTL/failed-once" ]; then : > "$_FAKE_CTL/failed-once"; exit 1; fi
     ok ;;
 esac

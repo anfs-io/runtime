@@ -37,7 +37,7 @@ const wrapper = `f=$1; shift; "$@"; s=$?; echo "$s" > "$f"; exit "$s"`
 type Supervisor struct {
 	Store   Store
 	Events  string // the spool: run.* go there like every event
-	MaxRuns int    // host-wide (ANFSD_MAX_RUNS)
+	MaxRuns int    // host-wide (ANFS_ANFSD_MAX_RUNS)
 	Anfs    string // the anfs program (anfs __rpctable: the write methods)
 	Agm     string // the agm program (agm job new|path|env: a rule's job:)
 	Grace   time.Duration
@@ -46,9 +46,9 @@ type Supervisor struct {
 	RetryDelay func(attempt int) time.Duration
 	Env        []string // the environment runs start from (anfsd's)
 	Logf       func(string, ...any)
-	// RunEventsMax is the most lines a run's spool may put in the log (ANFSD_RUN_EVENTS_MAX)
+	// RunEventsMax is the most lines a run's spool may put in the log (ANFS_ANFSD_RUN_EVENTS_MAX)
 	RunEventsMax int
-	// ClaudeBare is ANFSD_CLAUDE_BARE=on: claude runs with --bare (an API key, no OAuth)
+	// ClaudeBare is ANFS_ANFSD_CLAUDE_BARE=on: claude runs with --bare (an API key, no OAuth)
 	ClaudeBare bool
 	// Lander takes a run whose rule has land: once its harness exited 0 with commits and its
 	// verify: passed (04); nil: such a run completes as one without land:
@@ -57,11 +57,11 @@ type Supervisor struct {
 	// through it (outcome.go); nil: such a run goes to the inbox
 	Redispatch RedispatchFunc
 	// The kill switches (guard.go, anfs-f03d): the pause (the bus's, internal/kv: nil, none),
-	// the daily ceiling in USD (ANFSD_DAILY_USD; 0 none), the failures in a row that pause
-	// dispatch (ANFSD_BREAKER; 0 none)
+	// the daily ceiling in USD (ANFS_ANFSD_DAILY_USD; 0 none), the failures in a row that pause
+	// dispatch (ANFS_ANFSD_BREAKER; 0 none)
 	Pause Pauser
 	// SpendFile is where the spend is written for anfs bus status (guard.go, writeSpend:
-	// $ANFSD_STATE_HOME/dispatch.json; "" none)
+	// $ANFS_ANFSD_STATE_HOME/dispatch.json; "" none)
 	SpendFile  string
 	DailyUSD   float64
 	BreakAfter int
@@ -654,8 +654,8 @@ func (s *Supervisor) execute(r *Record) {
 	env = append(env,
 		"ANFS_ACTOR="+r.Harness+":"+r.Last8(),
 		"ANFS_RUN="+r.ID,
-		"ANFS_EVENT="+filepath.Join(dir, "event.json"),
-		"ANFS_EVENT_SPOOL="+spoolDir,
+		"ANFS_EVENT_FILE="+filepath.Join(dir, "event.json"),
+		"ANFS_EVENT_SPOOL_DIR="+spoolDir,
 	)
 	// the trigger's trace (anfs-3cvx decision 6): claude -p and its Bash children read it, so the
 	// run's spans join the event's trace
@@ -1177,7 +1177,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	var b strings.Builder
 	b.WriteString("\n\n---\n\n")
 	fmt.Fprintf(&b, "You are the coordinator of space %s, doing headless work started by anfsd's dispatch (rule %s, run %s), with nobody watching.\n\n", r.Space, r.Route, r.ID)
-	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT):\n\n%s\n\n", eventLine)
+	fmt.Fprintf(&b, "The event that started you (also in $ANFS_EVENT_FILE):\n\n%s\n\n", eventLine)
 	if r.Job != "" {
 		fmt.Fprintf(&b, "Your job is %s (agm job show %s, branch %s; repos: %s). Work and commit only there.\n\n", cwd, r.Job, r.Job, strings.Join(r.Repos, ", "))
 	} else {
@@ -1192,7 +1192,7 @@ func Footer(r *Record, cwd string, eventLine []byte, write, read []string, spec 
 	if len(r.Land) > 0 {
 		fmt.Fprintf(&b, "When you end with commits, anfsd runs `%s` in the job, then asks for each of %s as an approval (agm message) and performs what is given: do not merge or install yourself.\n\n", strings.Join(r.Verify, " "), strings.Join(r.Land, ", "))
 	}
-	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENT_SPOOL` and are recorded as yours (run %s).\n\n", r.ID)
+	fmt.Fprintf(&b, "Events you emit go through `$ANFS_EVENT_SPOOL_DIR` and are recorded as yours (run %s).\n\n", r.ID)
 	b.WriteString("End with a summary of what you did and what is left for the person.\n")
 	if len(r.Land) > 0 {
 		// the outcomes (outcome.go): what anfsd does next depends on it

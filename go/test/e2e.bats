@@ -7,12 +7,12 @@
 # run.submitted, run.working and run.completed in the stream. The fake podman (internal/testfake:
 # never the real one) printing a recorded container start: container.started in the stream on
 # anfs.machine.anfs.container.started. A run's own events (02d): the fake harness emits into
-# $ANFS_EVENT_SPOOL through the kernel's anfs_event_log when ANFS_CORE_LIB names a kernel checkout's lib/anfs
+# $ANFS_EVENT_SPOOL_DIR through the kernel's anfs_event_log when ANFS_CORE_LIB names a kernel checkout's lib/anfs
 # (else a printf'd line), and they reach the stream stamped with the run's identity; a forged
 # actor arrives with actorclaimed; the run's environment lacks what anfsd's had (SSH_AUTH_SOCK,
 # GH_TOKEN). The dispatch test also checks the trigger's TRACEPARENT in the run's environment and,
 # with ANFS_CORE_LIB, the kernel's agm session ls --headless, show and logs on the run (anfs-f03d). The recorder (05b): cnfs's direct publish, as anfs/nats's layer user, lands in
-# <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFSD_PODMAN=off), so a Linux
+# <scope>/<YYYY-MM>.bus.jsonl, the spool's lines do not. The other tests turn podman off (ANFS_ANFSD_PODMAN=off), so a Linux
 # host's /usr/bin/podman is never run; the only anfs on its PATH is the fake one and every one says ANFS_NOTIFY=off, so
 # the notify sink never runs a real notifier. Skipped, saying so, when nats-server or the nats CLI is not
 # on PATH.
@@ -130,7 +130,7 @@ spool() {
 
 # anfsd with the system's PATH only: no wsm, anfs or harness of the person's is ever run; podman off
 start_anfsd() {
-  ANFSD_PODMAN=off ANFS_NOTIFY=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
+  ANFS_ANFSD_PODMAN=off ANFS_NOTIFY=off PATH=/usr/bin:/bin "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
 }
 
@@ -257,7 +257,7 @@ YML
   : > "$BATS_TEST_TMPDIR/ctl/commit"
   # the fakes keep their records beside HOME (log/, ctl/, work/: FAKE_* do not pass a run's
   # allow-list); anfsd's PATH holds only the fakes and the system
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 ANFS_ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   local i
@@ -292,10 +292,10 @@ YML
   ln -s "$ANFS_CORE_LIB" "$HOME/.local/lib/anfs"
   ln -s "$core/packages/nats/home/.local/lib/anfs.d/nats" "$HOME/.local/lib/anfs.d/nats"
   : > "$HOME/.config/anfs/system.list"
-  printf 'ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
+  printf 'ANFS_ANFSD_BIN=%s\n' "$ANFSD" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   ln -s "$(command -v yq)" "$sys/yq"; ln -s "$(command -v bash)" "$sys/bash"; ln -s "$(command -v perl)" "$sys/perl"
   id=$(basename "$(ls -d "$HOME"/.local/state/anfs/tools/anfsd/runs/*/ | head -1)")
-  agents() { ANFS_LOG=off ANFS_EVENT_LOG=off ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/agm/home/.local/bin/agm" run "$@" </dev/null; }
+  agents() { ANFS_LOG=off ANFS_EVENT_LOG=off _ANFS_TABLE=tsv PATH="$sys:/usr/bin:/bin" "$core/packages/agm/home/.local/bin/agm" run "$@" </dev/null; }
   run agents ls --all
   [ "$status" -eq 0 ] && [[ "$output" == *"${id: -8}"*completed*fix-core-report*coordinator*anfs-dev*claude*fix-r-20261023-9* ]] || { echo "$output"; false; }
   run agents show "${id: -8}"
@@ -342,27 +342,27 @@ YML
   fi
   # by the trigger's subject: -1 emits as itself, -2 as the person, -3 prints its environment
   cat > "$BATS_TEST_TMPDIR/ctl/script" <<SH
-subj=\$(sed -n 's/.*"subject":"\([^"]*\)".*/\1/p' "\$ANFS_EVENT")
+subj=\$(sed -n 's/.*"subject":"\([^"]*\)".*/\1/p' "\$ANFS_EVENT_FILE")
 emit() {
   if [ $how = anfs_event_log ]; then
-    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$ANFS_LIB_DIR/log.sh"; source "\$ANFS_LIB_DIR/events.sh"; anfs_event_log report.closed "\$1" to=file' _ "\$subj"
+    bash -c 'source "\$HOME/.local/lib/anfs/paths.sh"; source "\$_ANFS_LIB_DIR/log.sh"; source "\$_ANFS_LIB_DIR/events.sh"; anfs_event_log report.closed "\$1" to=file' _ "\$subj"
   else
-    mkdir -p "\$ANFS_EVENT_SPOOL/abcde23456"
+    mkdir -p "\$ANFS_EVENT_SPOOL_DIR/abcde23456"
     s=\$(date -u +%s)
     t=\$(date -u -r "\$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@\$s" +%Y-%m-%dT%H:%M:%S.000Z)
     p=\$(printf '%08x-%04x' \$(( s * 1000 / 65536 )) \$(( s * 1000 % 65536 )))
     printf '{"specversion":"1.0","id":"%s-7000-8000-%012d","source":"/anfs/spaces/abcde23456","type":"io.anfs.report.closed","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"%s","anfsv":1,"data":{"to":"file"}}\n' \
-      "\$p" "\${subj##*-}" "\$subj" "\$t" "\$ANFS_ACTOR" >> "\$ANFS_EVENT_SPOOL/abcde23456/\$(echo "\$t" | cut -c1-7).jsonl"
+      "\$p" "\${subj##*-}" "\$subj" "\$t" "\$ANFS_ACTOR" >> "\$ANFS_EVENT_SPOOL_DIR/abcde23456/\$(echo "\$t" | cut -c1-7).jsonl"
   fi
 }
 case "\$subj" in
   *-1) emit ;;
   *-2) ANFS_ACTOR=shell:person emit ;;
-  *-3) env > "\$FAKE_LOG/run-env" ;;
+  *-3) env > "\$_FAKE_LOG/run-env" ;;
 esac
 SH
   echo script > "$BATS_TEST_TMPDIR/ctl/mode"
-  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
+  SSH_AUTH_SOCK=/tmp/agent.sock GH_TOKEN=gh-secret ANTHROPIC_API_KEY=sk-test ANFS_ANFSD_PODMAN=off ANFS_NOTIFY=off PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
@@ -401,7 +401,7 @@ SH
   ! grep -q '^SSH_AUTH_SOCK=' "$envf"
   ! grep -q '^GH_TOKEN=' "$envf"
   ! grep -q '^ANFS_AS=' "$envf"
-  grep -q '^ANFS_EVENT_SPOOL=.*/runs/.*/events$' "$envf"
+  grep -q '^ANFS_EVENT_SPOOL_DIR=.*/runs/.*/events$' "$envf"
   grep -q '^GIT_TERMINAL_PROMPT=0$' "$envf"
 }
 
@@ -413,7 +413,7 @@ SH
   echo "run forever" > "$BATS_TEST_TMPDIR/fctl/podman"
   # the recorded glitchtip lifecycle: its start, and the noise around it
   grep '"Name":"glitchtip_web_1"' "$BATS_TEST_DIRNAME/../internal/podman/testdata/events.jsonl" > "$BATS_TEST_TMPDIR/fctl/podman.lines"
-  ANFS_NOTIFY=off FAKE_LOG="$BATS_TEST_TMPDIR/flog" FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
+  ANFS_NOTIFY=off _FAKE_LOG="$BATS_TEST_TMPDIR/flog" _FAKE_CTL="$BATS_TEST_TMPDIR/fctl" PATH="$bin:/usr/bin:/bin" \
     "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
@@ -458,7 +458,7 @@ SH
   # wsm's projection: the space's row, its blocks (anfsd's, agm's) as sections, as wsm makes them
   spaces_put abcde23456 anfs-dev "$sp" '{"anfsd":{"routes":[{"on":"report.created","notify":"person"}]}}'
   printf 'id: abcde23456\nanfsd:\n  routes:\n    - {on: report.created, notify: person}\n' > "$sp/space.yml"
-  ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
+  ANFS_ANFSD_PODMAN=off PATH="$bin:/usr/bin:/bin" "$ANFSD" run 2>>"$BATS_TEST_TMPDIR/anfsd.log" &
   ANFSD_PID=$!
   for i in $(seq 100); do
     [[ "$(nats consumer info ANFS anfsd-notify --json 2>/dev/null)" == *anfs.abcde23456.anfs.report.created* ]] && break

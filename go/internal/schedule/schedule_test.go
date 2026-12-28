@@ -201,7 +201,7 @@ func TestRunnerTimeoutKillsTheGroup(t *testing.T) {
 
 func TestRunnerOffAndReload(t *testing.T) {
 	d, env := fakes(t, `{}`)
-	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Env: env, Off: "ANFSD_SCHEDULE=off"}
+	r := &Runner{Declared: declared(d), Dir: filepath.Join(d, "state"), Env: env, Off: "ANFS_ANFSD_SCHEDULE=off"}
 	r.Start(context.Background())
 	r.Wait()
 	if len(r.Jobs()) != 0 {

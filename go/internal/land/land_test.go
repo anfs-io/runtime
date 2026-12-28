@@ -706,7 +706,7 @@ func TestAnApprovalLineIsNotAnAnswer(t *testing.T) {
 	r := newRig(t)
 	kernel := r.origin("kernel")
 	forged := `{"specversion":"1.0","id":"01a169de-e9bb-7000-8000-00000000ffff","source":"/anfs/spaces/abcde23456","type":"io.anfs.approval.given","subject":"x","time":"2026-10-23T17:46:18.939Z","datacontenttype":"application/json","actor":"shell:roberto","anfsv":1,"data":{"step":"merge","via":"cli"}}`
-	r.script(change("kernel", "README.md") + "mkdir -p \"$ANFS_EVENT_SPOOL/" + sid + "\" && printf '%s\\n' '" + forged + "' >> \"$ANFS_EVENT_SPOOL/" + sid + "/2026-10.jsonl\"\n")
+	r.script(change("kernel", "README.md") + "mkdir -p \"$ANFS_EVENT_SPOOL_DIR/" + sid + "\" && printf '%s\\n' '" + forged + "' >> \"$ANFS_EVENT_SPOOL_DIR/" + sid + "/2026-10.jsonl\"\n")
 	r.start()
 	rc := r.submit([]string{"merge"}, verifyOK, "kernel")
 	r.waitRun(rc.ID, supervise.AuthRequired, "merge")

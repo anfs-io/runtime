@@ -112,7 +112,7 @@ func oneShot(t *testing.T, f *testfake.Fakes) {
 		"XDG_DATA_HOME": f.Home + "/.local/share", "XDG_CACHE_HOME": f.Home + "/.cache", "ANFS_HOST": testHost} {
 		t.Setenv(k, v)
 	}
-	for _, k := range []string{"ANFS_STATE_HOME", "ANFS_CONFIG_HOME", "ANFS_DATA_HOME", "ANFSD_STATE_HOME", "ANFSD_CONFIG_HOME"} {
+	for _, k := range []string{"ANFS_STATE_HOME", "ANFS_CONFIG_HOME", "ANFS_DATA_HOME", "ANFS_ANFSD_STATE_HOME", "ANFS_ANFSD_CONFIG_HOME"} {
 		t.Setenv(k, "")
 	}
 	ns := filepath.Join(f.Home, ".local/state/anfs/tools/nats")
@@ -243,7 +243,7 @@ func TestMatchCommand(t *testing.T) {
 		`-- 'Fix r-20261023-9: It broke. (+ anfsd'\''s footer)'`,
 		"anfs-dev/off (disabled): disabled: would submit, but the rule has enabled: false",
 		"anfs-dev/loop (invalid): invalid: ",
-		"ANFS_EVENT_SPOOL=<run dir>/events",
+		"ANFS_EVENT_SPOOL_DIR=<run dir>/events",
 		"--tools Read,Bash --allowedTools 'Bash(anfs bug show:*)' --add-dir ",
 	} {
 		if !strings.Contains(s, want) {
@@ -710,7 +710,7 @@ func waitKVHas(t *testing.T, b *bus.Bus, bucket, key, want string, within time.D
 func TestLogCommand(t *testing.T) {
 	h := t.TempDir()
 	t.Setenv("HOME", h)
-	for _, k := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANFS_STATE_HOME", "ANFSD_STATE_HOME", "ANFS_CONFIG_HOME", "ANFSD_CONFIG_HOME", "ANFS_DATA_HOME"} {
+	for _, k := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "ANFS_STATE_HOME", "ANFS_ANFSD_STATE_HOME", "ANFS_CONFIG_HOME", "ANFS_ANFSD_CONFIG_HOME", "ANFS_DATA_HOME"} {
 		t.Setenv(k, "")
 	}
 	st := supervise.Store{Dir: filepath.Join(h, ".local/state/anfs/tools/anfsd/runs")}

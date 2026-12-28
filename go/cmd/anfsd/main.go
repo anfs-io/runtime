@@ -99,13 +99,13 @@ Usage:
                      read back, and what the bus says of the pause; the flag stays for the
                      person to remove. Exit 1 when the bus then says not paused
   anfsd hooks serve  the webhook receiver alone, in the foreground, until SIGTERM: what
-                     anfsd run starts when ANFSD_HOOKS_PORT is set, for a trial beside
+                     anfsd run starts when ANFS_ANFSD_HOOKS_PORT is set, for a trial beside
                      a running anfsd (its events go to the same spool, shipped by it)
   anfsd hooks url glitchtip|grafana [--host HOST]
-                     the address a service posts its alerts to (ANFSD_HOOKS_PORT), its
+                     the address a service posts its alerts to (ANFS_ANFSD_HOOKS_PORT), its
                      token in it: for the service's own settings, never a log. HOST is
                      host.containers.internal (a container's way to this machine)
-  anfsd rpc check    "anfsd rpc: on" when this anfsd serves the toolkit API (ANFSD_RPC)
+  anfsd rpc check    "anfsd rpc: on" when this anfsd serves the toolkit API (ANFS_ANFSD_RPC)
   anfsd rpc serve [--port N | --socket PATH [--grant G] | --stdio [--grant G]]
                      the toolkit API alone, in the foreground: what anfsd run serves
                      (macOS 127.0.0.1:47100 with the token line; Linux rpc.sock and
@@ -360,7 +360,7 @@ func daemon(logf func(string, ...any)) int {
 	// the full suite on a source's main after main moves (anfsd.post_merge, on source.pulled)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	if !cfg.Settings.Schedule {
-		sched.Off = "ANFSD_SCHEDULE=off"
+		sched.Off = "ANFS_ANFSD_SCHEDULE=off"
 	}
 	d = &dispatch.Dispatcher{Sup: sup, Logf: logf,
 		Load: func(ctx context.Context) ([]*space.Space, error) {
@@ -426,7 +426,7 @@ func daemon(logf func(string, ...any)) int {
 		wg.Add(1)
 		go func(h config.Hub) { defer wg.Done(); rec.RunJoin(ctx, b, h.Domain, cfg.Host, h.Spaces) }(h)
 	}
-	// this machine's services' webhooks (ANFSD_HOOKS_PORT; off by default): internal/hooks
+	// this machine's services' webhooks (ANFS_ANFSD_HOOKS_PORT; off by default): internal/hooks
 	if port := cfg.Settings.HooksPort; port > 0 {
 		hr := &hooks.Receiver{Events: cfg.Paths.Events, State: filepath.Join(cfg.Paths.State, "hooks"), Logf: logf}
 		wg.Add(1)
@@ -437,7 +437,7 @@ func daemon(logf func(string, ...any)) int {
 			}
 		}()
 	}
-	// the toolkit API (anfs-rgori; ANFSD_RPC): one server for every connection, the method
+	// the toolkit API (anfs-rgori; ANFS_ANFSD_RPC): one server for every connection, the method
 	// table the CLI's (internal/rpc)
 	var rpcSrv *rpc.Server
 	if cfg.Settings.RPC {
@@ -449,14 +449,14 @@ func daemon(logf func(string, ...any)) int {
 			go func() { defer wg.Done(); serveRPC(ctx, rpcSrv, rpcPlaces(cfg.Paths, cfg.Settings), logf) }()
 		}
 	} else {
-		logf("rpc: off (ANFSD_RPC=off)")
+		logf("rpc: off (ANFS_ANFSD_RPC=off)")
 	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {
 		wg.Add(1)
 		go func() { defer wg.Done(); pw.Run(ctx) }()
 	} else {
-		logf("podman: off (ANFSD_PODMAN=off)")
+		logf("podman: off (ANFS_ANFSD_PODMAN=off)")
 		pw.Off()
 	}
 	// one host delivers each event (anfs-9i7j): the hub (or a host alone) every host's, a leaf none
@@ -465,7 +465,7 @@ func daemon(logf func(string, ...any)) int {
 	}
 	switch l := cfg.Nats.Link; {
 	case !cfg.Settings.Notify:
-		ns.Off("ANFSD_NOTIFY=off (anfsd.local.env; ANFS_NOTIFY=off in anfs.local.env is the switch now)")
+		ns.Off("ANFS_ANFSD_NOTIFY=off (anfsd.local.env; ANFS_NOTIFY=off in anfs.local.env is the switch now)")
 	case l.Role == "leaf":
 		logf("notify: a leaf: the hub %s tells the person of this host's events", l.HubDomain)
 		ns.Off("a leaf: the hub " + l.HubDomain + " notifies")
@@ -581,7 +581,7 @@ func hooksCmd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if cfg.Settings.HooksPort == 0 {
-		fmt.Fprintln(stderr, "anfsd: hooks: off (set ANFSD_HOOKS_PORT in ~/.config/anfs/tools/anfsd/anfsd.local.env, then anfs bus restart)")
+		fmt.Fprintln(stderr, "anfsd: hooks: off (set ANFS_ANFSD_HOOKS_PORT in ~/.config/anfs/tools/anfsd/anfsd.local.env, then anfs bus restart)")
 		return 1
 	}
 	if serve {

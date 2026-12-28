@@ -28,7 +28,7 @@ import (
 // all, the user's in ~/.claude.json included). So no user or project hooks, env, plugins or MCP.
 // The person's own CLAUDE.md and rules are excluded by claudeMdExcludes; the repos' CLAUDE.md and
 // AGENTS.md still load. User skills and subagents still load when the tool set has Skill or
-// Task. ANFSD_CLAUDE_BARE=on adds --bare (no OAuth or keychain: ANTHROPIC_API_KEY or an
+// Task. ANFS_ANFSD_CLAUDE_BARE=on adds --bare (no OAuth or keychain: ANTHROPIC_API_KEY or an
 // apiKeyHelper only).
 //
 // The sandboxed shell (when Bash is declared): it writes only the job, its TMPDIR, anfsd.access's

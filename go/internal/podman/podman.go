@@ -14,7 +14,7 @@
 // that stays up Settle is connected: podman.connected (machine scope) once, so a subscriber lists
 // once to reconcile, and podman.disconnected when it goes. Nothing polls `podman ps`.
 //
-// The state for `anfs bus status` is $ANFSD_STATE_HOME/podman.json (written on each change and
+// The state for `anfs bus status` is $ANFS_ANFSD_STATE_HOME/podman.json (written on each change and
 // each try): {"state": "connected"|"away"|"off"|"starting", "since", "error", "next"}.
 package podman
 
@@ -59,7 +59,7 @@ func Backoff(failed int) time.Duration {
 type Watcher struct {
 	Bin       string // "podman" (looked up on PATH at each try)
 	Events    string // the spool: $XDG_STATE_HOME/anfs/events
-	StateFile string // $ANFSD_STATE_HOME/podman.json; "" writes none
+	StateFile string // $ANFS_ANFSD_STATE_HOME/podman.json; "" writes none
 	Logf      func(string, ...any)
 
 	Backoff    func(failed int) time.Duration // tests: shorter
@@ -112,7 +112,7 @@ func (w *Watcher) defaults() {
 	w.limiter = rate.NewLimiter(rate.Limit(w.Rate), int(w.Rate))
 }
 
-// Off records that ANFSD_PODMAN=off: nothing is started.
+// Off records that ANFS_ANFSD_PODMAN=off: nothing is started.
 func (w *Watcher) Off() {
 	w.writeState(State{State: "off", Since: now()})
 }

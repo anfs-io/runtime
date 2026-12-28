@@ -22,7 +22,7 @@ import (
 func TestRPCCommandLine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("ANFSD_RPC", "")
+	t.Setenv("ANFS_ANFSD_RPC", "")
 	var out, errb bytes.Buffer
 	if c := run([]string{"rpc"}, &out, &errb); c != 64 {
 		t.Errorf("rpc: exit %d", c)
@@ -36,13 +36,13 @@ func TestRPCCommandLine(t *testing.T) {
 	if c := run([]string{"rpc", "check"}, &out, &errb); c != 0 || out.String() != "anfsd rpc: on\n" {
 		t.Errorf("check: %d %q", c, out.String())
 	}
-	t.Setenv("ANFSD_RPC", "off")
+	t.Setenv("ANFS_ANFSD_RPC", "off")
 	out.Reset()
-	if c := run([]string{"rpc", "check"}, &out, &errb); c != 1 || out.String() != "anfsd rpc: off (ANFSD_RPC=off)\n" {
+	if c := run([]string{"rpc", "check"}, &out, &errb); c != 1 || out.String() != "anfsd rpc: off (ANFS_ANFSD_RPC=off)\n" {
 		t.Errorf("check off: %d %q", c, out.String())
 	}
-	t.Setenv("ANFSD_RPC", "maybe")
-	if c := run([]string{"rpc", "check"}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "ANFSD_RPC=maybe: on or off") {
+	t.Setenv("ANFS_ANFSD_RPC", "maybe")
+	if c := run([]string{"rpc", "check"}, &out, &errb); c != 1 || !strings.Contains(errb.String(), "ANFS_ANFSD_RPC=maybe: on or off") {
 		t.Errorf("check maybe: %d %q", c, errb.String())
 	}
 }
@@ -74,14 +74,14 @@ func TestRunServesTheToolkitAPI(t *testing.T) {
 	var env []string
 	for _, kv := range e {
 		switch {
-		case kv == "ANFSD_RPC=off":
+		case kv == "ANFS_ANFSD_RPC=off":
 		case strings.HasPrefix(kv, "PATH="):
 			env = append(env, "PATH="+fakes+":"+strings.TrimPrefix(kv, "PATH="))
 		default:
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "ANFSD_PODMAN=off", "ANFS_NOTIFY=off")
+	env = append(env, "ANFS_ANFSD_PODMAN=off", "ANFS_NOTIFY=off")
 	dial := func() (net.Conn, error) { return nil, fmt.Errorf("unset") }
 	if runtime.GOOS == "darwin" {
 		l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -90,7 +90,7 @@ func TestRunServesTheToolkitAPI(t *testing.T) {
 		}
 		port := l.Addr().(*net.TCPAddr).Port
 		l.Close()
-		env = append(env, "ANFSD_RPC_PORT="+strconv.Itoa(port))
+		env = append(env, "ANFS_ANFSD_RPC_PORT="+strconv.Itoa(port))
 		dial = func() (net.Conn, error) { return net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port)) }
 	} else {
 		rt, err := os.MkdirTemp("/tmp", "rt")

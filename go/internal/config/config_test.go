@@ -55,10 +55,10 @@ func TestPathsAndSettings(t *testing.T) {
 
 	// shipped file, then the local one wins, then the environment
 	os.MkdirAll(p.Config, 0o755)
-	os.WriteFile(filepath.Join(p.Config, "anfsd.env"), []byte("# settings\n#ANFSD_SHIP_RATE=100\nANFSD_STREAM_MAX_AGE=30d\nexport ANFSD_SHIP_BURST='50'\nANFSD_DUP_WINDOW=2h\n"), 0o644)
-	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFSD_DUP_WINDOW=\"3h\"\nANFSD_STREAM_MAX_BYTES=512MiB\nANFSD_STAGING_MAX_BYTES=32MiB\nANFSD_MAX_RUNS=3\nANFSD_PODMAN=off\nANFSD_RUN_EVENTS_MAX=50\nANFSD_CLAUDE_BARE=on\nANFSD_NOTIFY=off\nANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\nANFSD_DAILY_USD=7.5\nANFSD_BREAKER=off\nANFSD_AGM=/opt/agm\nANFSD_RPC=off\nANFSD_RPC_MAX=4\nANFSD_RPC_PORT=47999\nANFSD_SCHEDULE=off\n"), 0o644)
+	os.WriteFile(filepath.Join(p.Config, "anfsd.env"), []byte("# settings\n#ANFS_ANFSD_SHIP_RATE=100\nANFS_ANFSD_STREAM_MAX_AGE=30d\nexport ANFS_ANFSD_SHIP_BURST='50'\nANFS_ANFSD_DUP_WINDOW=2h\n"), 0o644)
+	os.WriteFile(filepath.Join(p.Config, "anfsd.local.env"), []byte("ANFS_ANFSD_DUP_WINDOW=\"3h\"\nANFS_ANFSD_STREAM_MAX_BYTES=512MiB\nANFS_ANFSD_STAGING_MAX_BYTES=32MiB\nANFS_ANFSD_MAX_RUNS=3\nANFS_ANFSD_PODMAN=off\nANFS_ANFSD_RUN_EVENTS_MAX=50\nANFS_ANFSD_CLAUDE_BARE=on\nANFS_ANFSD_NOTIFY=off\n_ANFSD_NOTIFY_CMD=ntfy  send -t {{title}} {{message}}\nANFS_ANFSD_DAILY_USD=7.5\nANFS_ANFSD_BREAKER=off\nANFS_ANFSD_AGM=/opt/agm\nANFS_ANFSD_RPC=off\nANFS_ANFSD_RPC_MAX=4\nANFS_ANFSD_RPC_PORT=47999\nANFS_ANFSD_SCHEDULE=off\n"), 0o644)
 	vals, err := ReadSettings(p, func(k string) (string, bool) {
-		if k == "ANFSD_SHIP_RATE" {
+		if k == "ANFS_ANFSD_SHIP_RATE" {
 			return "7", true
 		}
 		return "", false
@@ -73,8 +73,8 @@ func TestPathsAndSettings(t *testing.T) {
 	want := Settings{StreamMaxAge: 30 * 24 * time.Hour, StreamMaxBytes: 512 << 20, StagingMaxBytes: 32 << 20, DupWindow: 3 * time.Hour, ShipRate: 7, ShipBurst: 50, MaxRuns: 3, Podman: false, RunEventsMax: 50, ClaudeBare: true,
 		Notify: false, DailyUSD: 7.5, BreakAfter: 0, RunUnits: "process",
 		Agm: "/opt/agm", RPC: false, RPCMax: 4, RPCPort: 47999}
-	// the old names (anfs-hgiui): ANFSD_NOTIFY=off still off, both said
-	if len(s.Warnings) != 2 || !strings.Contains(s.Warnings[0], "ANFS_NOTIFY=off") || !strings.Contains(s.Warnings[1], "ANFSD_NOTIFY_CMD is not read") {
+	// the old names (anfs-hgiui): ANFS_ANFSD_NOTIFY=off still off, both said
+	if len(s.Warnings) != 2 || !strings.Contains(s.Warnings[0], "ANFS_NOTIFY=off") || !strings.Contains(s.Warnings[1], "_ANFSD_NOTIFY_CMD is not read") {
 		t.Errorf("warnings %q", s.Warnings)
 	}
 	s.Warnings = nil
@@ -86,61 +86,61 @@ func TestPathsAndSettings(t *testing.T) {
 		d.Agm != "agm" || !d.RPC || d.RPCMax != 16 || d.RPCPort != 0 || !d.Schedule {
 		t.Errorf("defaults %+v", d)
 	}
-	for k, v := range map[string]string{"ANFSD_RPC": "yes", "ANFSD_RPC_MAX": "0", "ANFSD_RPC_PORT": "70000", "ANFSD_SCHEDULE": "sometimes"} {
+	for k, v := range map[string]string{"ANFS_ANFSD_RPC": "yes", "ANFS_ANFSD_RPC_MAX": "0", "ANFS_ANFSD_RPC_PORT": "70000", "ANFS_ANFSD_SCHEDULE": "sometimes"} {
 		if _, err := ParseSettings(map[string]string{k: v}); err == nil || !strings.Contains(err.Error(), k) {
 			t.Errorf("%s=%s: %v", k, v, err)
 		}
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_STREAM_MAX_BYTES": "lots"}); err == nil {
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_STREAM_MAX_BYTES": "lots"}); err == nil {
 		t.Error("a bad size parsed")
 	}
 	for _, v := range []string{"lots", "0"} {
-		if _, err := ParseSettings(map[string]string{"ANFSD_STAGING_MAX_BYTES": v}); err == nil || !strings.Contains(err.Error(), "ANFSD_STAGING_MAX_BYTES") {
-			t.Errorf("ANFSD_STAGING_MAX_BYTES=%s: %v", v, err)
+		if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_STAGING_MAX_BYTES": v}); err == nil || !strings.Contains(err.Error(), "ANFS_ANFSD_STAGING_MAX_BYTES") {
+			t.Errorf("ANFS_ANFSD_STAGING_MAX_BYTES=%s: %v", v, err)
 		}
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_SHIP_RATE": "0"}); err == nil {
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_SHIP_RATE": "0"}); err == nil {
 		t.Error("a zero rate parsed")
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_MAX_RUNS": "0"}); err == nil {
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_MAX_RUNS": "0"}); err == nil {
 		t.Error("no runs at all parsed")
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_RUN_EVENTS_MAX": "-1"}); err == nil {
-		t.Error("ANFSD_RUN_EVENTS_MAX=-1 parsed")
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_RUN_EVENTS_MAX": "-1"}); err == nil {
+		t.Error("ANFS_ANFSD_RUN_EVENTS_MAX=-1 parsed")
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_CLAUDE_BARE": "yes"}); err == nil {
-		t.Error("ANFSD_CLAUDE_BARE=yes parsed (on or off)")
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_CLAUDE_BARE": "yes"}); err == nil {
+		t.Error("ANFS_ANFSD_CLAUDE_BARE=yes parsed (on or off)")
 	}
-	if _, err := ParseSettings(map[string]string{"ANFSD_PODMAN": "no"}); err == nil {
-		t.Error("ANFSD_PODMAN=no parsed (on or off)")
+	if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_PODMAN": "no"}); err == nil {
+		t.Error("ANFS_ANFSD_PODMAN=no parsed (on or off)")
 	}
 	// the webhook receiver (internal/hooks): off unless a port
 	if d := Defaults(); d.HooksPort != 0 {
 		t.Error("hooks on by default")
 	}
-	if s, err := ParseSettings(map[string]string{"ANFSD_HOOKS_PORT": "4319"}); err != nil || s.HooksPort != 4319 {
-		t.Errorf("ANFSD_HOOKS_PORT=4319: %d %v", s.HooksPort, err)
+	if s, err := ParseSettings(map[string]string{"ANFS_ANFSD_HOOKS_PORT": "4319"}); err != nil || s.HooksPort != 4319 {
+		t.Errorf("ANFS_ANFSD_HOOKS_PORT=4319: %d %v", s.HooksPort, err)
 	}
 	for _, v := range []string{"0", "70000", "x"} {
-		if _, err := ParseSettings(map[string]string{"ANFSD_HOOKS_PORT": v}); err == nil {
-			t.Errorf("ANFSD_HOOKS_PORT=%s parsed", v)
+		if _, err := ParseSettings(map[string]string{"ANFS_ANFSD_HOOKS_PORT": v}); err == nil {
+			t.Errorf("ANFS_ANFSD_HOOKS_PORT=%s parsed", v)
 		}
 	}
-	if s, err := ParseSettings(map[string]string{"ANFSD_NOTIFY": "on"}); err != nil || !s.Notify || len(s.Warnings) != 1 {
-		t.Errorf("ANFSD_NOTIFY=on: %+v %v (not read, said)", s, err)
+	if s, err := ParseSettings(map[string]string{"ANFS_ANFSD_NOTIFY": "on"}); err != nil || !s.Notify || len(s.Warnings) != 1 {
+		t.Errorf("ANFS_ANFSD_NOTIFY=on: %+v %v (not read, said)", s, err)
 	}
 	// the kill switches and units (anfs-f03d)
-	for k, v := range map[string]string{"ANFSD_DAILY_USD": "0", "ANFSD_BREAKER": "-2", "ANFSD_RUN_UNITS": "docker"} {
+	for k, v := range map[string]string{"ANFS_ANFSD_DAILY_USD": "0", "ANFS_ANFSD_BREAKER": "-2", "ANFS_ANFSD_RUN_UNITS": "docker"} {
 		if _, err := ParseSettings(map[string]string{k: v}); err == nil {
 			t.Errorf("%s=%s parsed", k, v)
 		}
 	}
-	if s, err := ParseSettings(map[string]string{"ANFSD_DAILY_USD": "off", "ANFSD_BREAKER": "5"}); err != nil || s.DailyUSD != 0 || s.BreakAfter != 5 {
+	if s, err := ParseSettings(map[string]string{"ANFS_ANFSD_DAILY_USD": "off", "ANFS_ANFSD_BREAKER": "5"}); err != nil || s.DailyUSD != 0 || s.BreakAfter != 5 {
 		t.Errorf("%+v %v", s, err)
 	}
-	_, err = ParseSettings(map[string]string{"ANFSD_RUN_UNITS": "systemd"})
+	_, err = ParseSettings(map[string]string{"ANFS_ANFSD_RUN_UNITS": "systemd"})
 	if (runtime.GOOS == "linux") != (err == nil) {
-		t.Errorf("ANFSD_RUN_UNITS=systemd on %s: %v", runtime.GOOS, err)
+		t.Errorf("ANFS_ANFSD_RUN_UNITS=systemd on %s: %v", runtime.GOOS, err)
 	}
 	if p.Runs != filepath.Join(home, ".local/state/anfs/tools/anfsd/runs") {
 		t.Errorf("runs %s", p.Runs)

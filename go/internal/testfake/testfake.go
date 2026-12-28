@@ -33,9 +33,9 @@ type Fakes struct {
 	Bin  string // on PATH first: claude, opencode, pi, agy, anfs, agm, wsm, podman, ppm, pcm, notify, systemd-run, systemctl
 	Anfs string // the fake anfs
 	Agm  string // the fake agm (a script of its own in Bin: a test may write another over it)
-	Log  string // what the fakes record ($FAKE_LOG)
-	Ctl  string // what they are told ($FAKE_CTL)
-	Jobs string // the jobs ($FAKE_JOBS)
+	Log  string // what the fakes record ($_FAKE_LOG)
+	Ctl  string // what they are told ($_FAKE_CTL)
+	Jobs string // the jobs ($_FAKE_JOBS)
 	Home string
 }
 
@@ -237,7 +237,7 @@ func (f *Fakes) Path() string { return f.Bin + ":/usr/bin:/bin:/usr/sbin:/sbin" 
 func (f *Fakes) Env() []string {
 	return []string{
 		"PATH=" + f.Path(), "HOME=" + f.Home,
-		"FAKE_LOG=" + f.Log, "FAKE_CTL=" + f.Ctl, "FAKE_JOBS=" + f.Jobs,
+		"_FAKE_LOG=" + f.Log, "_FAKE_CTL=" + f.Ctl, "_FAKE_JOBS=" + f.Jobs,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "ANFS_EVENT_LOG=off", "ANFS_LOG=off",
 	}
 }
@@ -317,7 +317,7 @@ func (f *Fakes) Origin(repo, path string) {
 	os.WriteFile(filepath.Join(f.Ctl, "origins", repo), []byte(path), 0o644)
 }
 
-// Calls are a fake's calls, one per line ($FAKE_LOG/<name>.log: anfs, ppm, pcm).
+// Calls are a fake's calls, one per line ($_FAKE_LOG/<name>.log: anfs, ppm, pcm).
 func (f *Fakes) Calls(name string) []string {
 	b, _ := os.ReadFile(filepath.Join(f.Log, name+".log"))
 	s := strings.TrimSpace(string(b))

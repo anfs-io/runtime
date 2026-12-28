@@ -47,39 +47,39 @@ type Paths struct {
 
 // Settings are anfsd.env's values.
 type Settings struct {
-	StreamMaxAge   time.Duration // ANFSD_STREAM_MAX_AGE (90d)
-	StreamMaxBytes int64         // ANFSD_STREAM_MAX_BYTES (1GiB)
-	// ANFSD_STAGING_MAX_BYTES (16MiB): each of a hub's staging streams, one per device
+	StreamMaxAge   time.Duration // ANFS_ANFSD_STREAM_MAX_AGE (90d)
+	StreamMaxBytes int64         // ANFS_ANFSD_STREAM_MAX_BYTES (1GiB)
+	// ANFS_ANFSD_STAGING_MAX_BYTES (16MiB): each of a hub's staging streams, one per device
 	// (bus.StreamSettings.StagingMaxBytes)
 	StagingMaxBytes int64
-	DupWindow       time.Duration // ANFSD_DUP_WINDOW (24h)
-	ShipRate        float64       // ANFSD_SHIP_RATE (100 events/s per scope)
-	ShipBurst       int           // ANFSD_SHIP_BURST (1000)
-	MaxRuns         int           // ANFSD_MAX_RUNS (2): runs at once on this machine
-	Podman          bool          // ANFSD_PODMAN (on): follow podman events into the machine scope
-	RunEventsMax    int           // ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
-	ClaudeBare      bool          // ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
-	// The toolkit API (anfs-rgori, internal/rpc): ANFSD_RPC (on) serves it; ANFSD_RPC_MAX (16)
-	// runs at once; ANFSD_RPC_PORT the macOS port (empty: $ANFS_STATE_HOME/rpc/port, else 47100)
+	DupWindow       time.Duration // ANFS_ANFSD_DUP_WINDOW (24h)
+	ShipRate        float64       // ANFS_ANFSD_SHIP_RATE (100 events/s per scope)
+	ShipBurst       int           // ANFS_ANFSD_SHIP_BURST (1000)
+	MaxRuns         int           // ANFS_ANFSD_MAX_RUNS (2): runs at once on this machine
+	Podman          bool          // ANFS_ANFSD_PODMAN (on): follow podman events into the machine scope
+	RunEventsMax    int           // ANFS_ANFSD_RUN_EVENTS_MAX (1000): lines a run's spool may put in the log
+	ClaudeBare      bool          // ANFS_ANFSD_CLAUDE_BARE (off): claude --bare (ANTHROPIC_API_KEY or apiKeyHelper only)
+	// The toolkit API (anfs-rgori, internal/rpc): ANFS_ANFSD_RPC (on) serves it; ANFS_ANFSD_RPC_MAX (16)
+	// runs at once; ANFS_ANFSD_RPC_PORT the macOS port (empty: $ANFS_STATE_HOME/rpc/port, else 47100)
 	RPC     bool
 	RPCMax  int
 	RPCPort int
-	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
+	// Notify is false for the old ANFS_ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
 	// are anfs notification send's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
 	Notify   bool
 	Warnings []string
-	// HooksPort is ANFSD_HOOKS_PORT (empty: off): the loopback port of the receiver of this
+	// HooksPort is ANFS_ANFSD_HOOKS_PORT (empty: off): the loopback port of the receiver of this
 	// machine's services' webhooks (GlitchTip's alerts, Grafana's), internal/hooks
 	HooksPort int
-	// The kill switches (anfs-f03d): this machine's spend ceiling over 24 h in USD (ANFSD_DAILY_USD,
-	// 20; off: none), the runs failing in a row that pause dispatch (ANFSD_BREAKER, 3; off: none),
-	// and how runs start (ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
+	// The kill switches (anfs-f03d): this machine's spend ceiling over 24 h in USD (ANFS_ANFSD_DAILY_USD,
+	// 20; off: none), the runs failing in a row that pause dispatch (ANFS_ANFSD_BREAKER, 3; off: none),
+	// and how runs start (ANFS_ANFSD_RUN_UNITS: process, or systemd on Linux: transient units)
 	DailyUSD   float64
 	BreakAfter int
 	RunUnits   string
-	// Agm is the agm program (ANFSD_AGM, agm): a rule's job: runs it (agm job new|path|env)
+	// Agm is the agm program (ANFS_ANFSD_AGM, agm): a rule's job: runs it (agm job new|path|env)
 	Agm string
-	// Schedule is ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
+	// Schedule is ANFS_ANFSD_SCHEDULE (on; off: no package's scheduled command runs): packages'
 	// meta.schedule, internal/schedule (anfs-qn379)
 	Schedule bool
 }
@@ -219,10 +219,10 @@ func PathsFrom(getenv func(string) string) (Paths, error) {
 		Events:    filepath.Join(state, "anfs", "events"),
 		NatsState: filepath.Join(anfsState, "tools", "nats"),
 	}
-	if v := getenv("ANFSD_CONFIG_HOME"); v != "" {
+	if v := getenv("ANFS_ANFSD_CONFIG_HOME"); v != "" {
 		p.Config = v
 	}
-	if v := getenv("ANFSD_STATE_HOME"); v != "" {
+	if v := getenv("ANFS_ANFSD_STATE_HOME"); v != "" {
 		p.State = v
 	}
 	p.Runs = filepath.Join(p.State, "runs")
@@ -267,7 +267,7 @@ func Load() (*Config, error) {
 	return &Config{Paths: p, Settings: s, Nats: n, Host: Host(os.Getenv, n.Link, os.Hostname)}, nil
 }
 
-// ReadSettings returns the ANFSD_* values in effect: the environment, then anfsd.local.env, then
+// ReadSettings returns the ANFS_ANFSD_* values in effect: the environment, then anfsd.local.env, then
 // anfsd.env. A file that is missing is empty.
 func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]string, error) {
 	out := map[string]string{}
@@ -291,9 +291,9 @@ func ReadSettings(p Paths, lookup func(string) (string, bool)) (map[string]strin
 }
 
 var settingNames = []string{
-	"ANFSD_STREAM_MAX_AGE", "ANFSD_STREAM_MAX_BYTES", "ANFSD_STAGING_MAX_BYTES", "ANFSD_DUP_WINDOW", "ANFSD_SHIP_RATE", "ANFSD_SHIP_BURST", "ANFSD_MAX_RUNS", "ANFSD_PODMAN", "ANFSD_HOOKS_PORT",
-	"ANFSD_RUN_EVENTS_MAX", "ANFSD_CLAUDE_BARE", "ANFSD_NOTIFY", "ANFSD_NOTIFY_CMD",
-	"ANFSD_RPC", "ANFSD_RPC_MAX", "ANFSD_RPC_PORT",
+	"ANFS_ANFSD_STREAM_MAX_AGE", "ANFS_ANFSD_STREAM_MAX_BYTES", "ANFS_ANFSD_STAGING_MAX_BYTES", "ANFS_ANFSD_DUP_WINDOW", "ANFS_ANFSD_SHIP_RATE", "ANFS_ANFSD_SHIP_BURST", "ANFS_ANFSD_MAX_RUNS", "ANFS_ANFSD_PODMAN", "ANFS_ANFSD_HOOKS_PORT",
+	"ANFS_ANFSD_RUN_EVENTS_MAX", "ANFS_ANFSD_CLAUDE_BARE", "ANFS_ANFSD_NOTIFY", "_ANFSD_NOTIFY_CMD",
+	"ANFS_ANFSD_RPC", "ANFS_ANFSD_RPC_MAX", "ANFS_ANFSD_RPC_PORT",
 }
 
 var nameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -345,133 +345,133 @@ func expandTilde(v, home string) string {
 func ParseSettings(vals map[string]string) (Settings, error) {
 	s := Defaults()
 	var err error
-	if v := vals["ANFSD_STREAM_MAX_AGE"]; v != "" {
+	if v := vals["ANFS_ANFSD_STREAM_MAX_AGE"]; v != "" {
 		if s.StreamMaxAge, err = ParseDuration(v); err != nil {
-			return s, fmt.Errorf("ANFSD_STREAM_MAX_AGE=%s: %w", v, err)
+			return s, fmt.Errorf("ANFS_ANFSD_STREAM_MAX_AGE=%s: %w", v, err)
 		}
 	}
-	if v := vals["ANFSD_STREAM_MAX_BYTES"]; v != "" {
+	if v := vals["ANFS_ANFSD_STREAM_MAX_BYTES"]; v != "" {
 		if s.StreamMaxBytes, err = ParseSize(v); err != nil {
-			return s, fmt.Errorf("ANFSD_STREAM_MAX_BYTES=%s: %w", v, err)
+			return s, fmt.Errorf("ANFS_ANFSD_STREAM_MAX_BYTES=%s: %w", v, err)
 		}
 	}
-	if v := vals["ANFSD_STAGING_MAX_BYTES"]; v != "" {
+	if v := vals["ANFS_ANFSD_STAGING_MAX_BYTES"]; v != "" {
 		if s.StagingMaxBytes, err = ParseSize(v); err != nil || s.StagingMaxBytes <= 0 {
-			return s, fmt.Errorf("ANFSD_STAGING_MAX_BYTES=%s: a size (16MiB, 64MiB)", v)
+			return s, fmt.Errorf("ANFS_ANFSD_STAGING_MAX_BYTES=%s: a size (16MiB, 64MiB)", v)
 		}
 	}
-	if v := vals["ANFSD_DUP_WINDOW"]; v != "" {
+	if v := vals["ANFS_ANFSD_DUP_WINDOW"]; v != "" {
 		if s.DupWindow, err = ParseDuration(v); err != nil {
-			return s, fmt.Errorf("ANFSD_DUP_WINDOW=%s: %w", v, err)
+			return s, fmt.Errorf("ANFS_ANFSD_DUP_WINDOW=%s: %w", v, err)
 		}
 	}
-	if v := vals["ANFSD_SHIP_RATE"]; v != "" {
+	if v := vals["ANFS_ANFSD_SHIP_RATE"]; v != "" {
 		if s.ShipRate, err = strconv.ParseFloat(v, 64); err != nil || s.ShipRate <= 0 {
-			return s, fmt.Errorf("ANFSD_SHIP_RATE=%s: a positive number of events a second", v)
+			return s, fmt.Errorf("ANFS_ANFSD_SHIP_RATE=%s: a positive number of events a second", v)
 		}
 	}
-	if v := vals["ANFSD_SHIP_BURST"]; v != "" {
+	if v := vals["ANFS_ANFSD_SHIP_BURST"]; v != "" {
 		if s.ShipBurst, err = strconv.Atoi(v); err != nil || s.ShipBurst < 1 {
-			return s, fmt.Errorf("ANFSD_SHIP_BURST=%s: a positive whole number", v)
+			return s, fmt.Errorf("ANFS_ANFSD_SHIP_BURST=%s: a positive whole number", v)
 		}
 	}
-	if v := vals["ANFSD_MAX_RUNS"]; v != "" {
+	if v := vals["ANFS_ANFSD_MAX_RUNS"]; v != "" {
 		if s.MaxRuns, err = strconv.Atoi(v); err != nil || s.MaxRuns < 1 {
-			return s, fmt.Errorf("ANFSD_MAX_RUNS=%s: a positive whole number", v)
+			return s, fmt.Errorf("ANFS_ANFSD_MAX_RUNS=%s: a positive whole number", v)
 		}
 	}
-	if v := vals["ANFSD_RUN_EVENTS_MAX"]; v != "" {
+	if v := vals["ANFS_ANFSD_RUN_EVENTS_MAX"]; v != "" {
 		if s.RunEventsMax, err = strconv.Atoi(v); err != nil || s.RunEventsMax < 1 {
-			return s, fmt.Errorf("ANFSD_RUN_EVENTS_MAX=%s: a positive whole number", v)
+			return s, fmt.Errorf("ANFS_ANFSD_RUN_EVENTS_MAX=%s: a positive whole number", v)
 		}
 	}
-	switch v := vals["ANFSD_DAILY_USD"]; v {
+	switch v := vals["ANFS_ANFSD_DAILY_USD"]; v {
 	case "":
 	case "off":
 		s.DailyUSD = 0
 	default:
 		if s.DailyUSD, err = strconv.ParseFloat(v, 64); err != nil || s.DailyUSD <= 0 {
-			return s, fmt.Errorf("ANFSD_DAILY_USD=%s: a positive number of USD, or off", v)
+			return s, fmt.Errorf("ANFS_ANFSD_DAILY_USD=%s: a positive number of USD, or off", v)
 		}
 	}
-	switch v := vals["ANFSD_BREAKER"]; v {
+	switch v := vals["ANFS_ANFSD_BREAKER"]; v {
 	case "":
 	case "off":
 		s.BreakAfter = 0
 	default:
 		if s.BreakAfter, err = strconv.Atoi(v); err != nil || s.BreakAfter < 1 {
-			return s, fmt.Errorf("ANFSD_BREAKER=%s: a positive whole number of runs, or off", v)
+			return s, fmt.Errorf("ANFS_ANFSD_BREAKER=%s: a positive whole number of runs, or off", v)
 		}
 	}
-	switch v := vals["ANFSD_RUN_UNITS"]; v {
+	switch v := vals["ANFS_ANFSD_RUN_UNITS"]; v {
 	case "", "process":
 	case "systemd":
 		if runtime.GOOS != "linux" {
-			return s, fmt.Errorf("ANFSD_RUN_UNITS=systemd: Linux only (this is %s)", runtime.GOOS)
+			return s, fmt.Errorf("ANFS_ANFSD_RUN_UNITS=systemd: Linux only (this is %s)", runtime.GOOS)
 		}
 		s.RunUnits = v
 	default:
-		return s, fmt.Errorf("ANFSD_RUN_UNITS=%s: process or systemd", v)
+		return s, fmt.Errorf("ANFS_ANFSD_RUN_UNITS=%s: process or systemd", v)
 	}
-	switch v := vals["ANFSD_CLAUDE_BARE"]; v {
+	switch v := vals["ANFS_ANFSD_CLAUDE_BARE"]; v {
 	case "", "off":
 	case "on":
 		s.ClaudeBare = true
 	default:
-		return s, fmt.Errorf("ANFSD_CLAUDE_BARE=%s: on or off", v)
+		return s, fmt.Errorf("ANFS_ANFSD_CLAUDE_BARE=%s: on or off", v)
 	}
-	if v := vals["ANFSD_HOOKS_PORT"]; v != "" && v != "off" {
+	if v := vals["ANFS_ANFSD_HOOKS_PORT"]; v != "" && v != "off" {
 		if s.HooksPort, err = strconv.Atoi(v); err != nil || s.HooksPort < 1 || s.HooksPort > 65535 {
-			return s, fmt.Errorf("ANFSD_HOOKS_PORT=%s: a port (1-65535), or off", v)
+			return s, fmt.Errorf("ANFS_ANFSD_HOOKS_PORT=%s: a port (1-65535), or off", v)
 		}
 	}
-	switch v := vals["ANFSD_RPC"]; v {
+	switch v := vals["ANFS_ANFSD_RPC"]; v {
 	case "", "on":
 	case "off":
 		s.RPC = false
 	default:
-		return s, fmt.Errorf("ANFSD_RPC=%s: on or off", v)
+		return s, fmt.Errorf("ANFS_ANFSD_RPC=%s: on or off", v)
 	}
-	if v := vals["ANFSD_RPC_MAX"]; v != "" {
+	if v := vals["ANFS_ANFSD_RPC_MAX"]; v != "" {
 		if s.RPCMax, err = strconv.Atoi(v); err != nil || s.RPCMax < 1 || s.RPCMax > 256 {
-			return s, fmt.Errorf("ANFSD_RPC_MAX=%s: runs at once (1-256)", v)
+			return s, fmt.Errorf("ANFS_ANFSD_RPC_MAX=%s: runs at once (1-256)", v)
 		}
 	}
-	if v := vals["ANFSD_RPC_PORT"]; v != "" {
+	if v := vals["ANFS_ANFSD_RPC_PORT"]; v != "" {
 		if s.RPCPort, err = strconv.Atoi(v); err != nil || s.RPCPort < 1 || s.RPCPort > 65535 {
-			return s, fmt.Errorf("ANFSD_RPC_PORT=%s: a port (1-65535)", v)
+			return s, fmt.Errorf("ANFS_ANFSD_RPC_PORT=%s: a port (1-65535)", v)
 		}
 	}
-	if v := vals["ANFSD_AGM"]; v != "" {
+	if v := vals["ANFS_ANFSD_AGM"]; v != "" {
 		s.Agm = v
 	}
-	switch v := vals["ANFSD_SCHEDULE"]; v {
+	switch v := vals["ANFS_ANFSD_SCHEDULE"]; v {
 	case "", "on":
 	case "off":
 		s.Schedule = false
 	default:
-		return s, fmt.Errorf("ANFSD_SCHEDULE=%s: on or off", v)
+		return s, fmt.Errorf("ANFS_ANFSD_SCHEDULE=%s: on or off", v)
 	}
-	switch v := vals["ANFSD_PODMAN"]; v {
+	switch v := vals["ANFS_ANFSD_PODMAN"]; v {
 	case "", "on":
 	case "off":
 		s.Podman = false
 	default:
-		return s, fmt.Errorf("ANFSD_PODMAN=%s: on or off", v)
+		return s, fmt.Errorf("ANFS_ANFSD_PODMAN=%s: on or off", v)
 	}
-	// the old names (before anfs-hgiui): ANFSD_NOTIFY=off still turns the sink off, with a
-	// warning; ANFSD_NOTIFY_CMD is not read (ANFS_NOTIFY_CMD runs a shell command, the text in
+	// the old names (before anfs-hgiui): ANFS_ANFSD_NOTIFY=off still turns the sink off, with a
+	// warning; _ANFSD_NOTIFY_CMD is not read (ANFS_NOTIFY_CMD runs a shell command, the text in
 	// its environment)
-	switch v := vals["ANFSD_NOTIFY"]; v {
+	switch v := vals["ANFS_ANFSD_NOTIFY"]; v {
 	case "":
 	case "off":
 		s.Notify = false
-		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY=off is read for a while: the switch is ANFS_NOTIFY=off in anfs.local.env (anfs config set ANFS_NOTIFY=off)")
+		s.Warnings = append(s.Warnings, "ANFS_ANFSD_NOTIFY=off is read for a while: the switch is ANFS_NOTIFY=off in anfs.local.env (anfs config set ANFS_NOTIFY=off)")
 	default:
-		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY is not read: the switch is ANFS_NOTIFY in anfs.local.env")
+		s.Warnings = append(s.Warnings, "ANFS_ANFSD_NOTIFY is not read: the switch is ANFS_NOTIFY in anfs.local.env")
 	}
-	if vals["ANFSD_NOTIFY_CMD"] != "" {
-		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY_CMD is not read: anfs notification send runs ANFS_NOTIFY_CMD (anfs.local.env; sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE)")
+	if vals["_ANFSD_NOTIFY_CMD"] != "" {
+		s.Warnings = append(s.Warnings, "_ANFSD_NOTIFY_CMD is not read: anfs notification send runs ANFS_NOTIFY_CMD (anfs.local.env; sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE)")
 	}
 	return s, nil
 }

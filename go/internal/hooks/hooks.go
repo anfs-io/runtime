@@ -5,15 +5,15 @@
 // identifies the problem (the service, the route, the issue's or the alert's link, the trace id,
 // a fingerprint) and an agent reads the rest from GlitchTip and Grafana.
 //
-// It listens on 127.0.0.1:<ANFSD_HOOKS_PORT> only. A container reaches it at
+// It listens on 127.0.0.1:<ANFS_ANFSD_HOOKS_PORT> only. A container reaches it at
 // host.containers.internal (the host's loopback, macOS and Linux), which any container can, so
 // every path carries this machine's token: POST /hooks/<source>/<token>, the token 32 random bytes
-// made on first use in $ANFSD_STATE_HOME/hooks/token (0600). URL gives a source's whole address,
+// made on first use in $ANFS_ANFSD_STATE_HOME/hooks/token (0600). URL gives a source's whole address,
 // for the service that posts (GlitchTip's bind, Grafana's contact point): never logged.
 //
 // Deduped by fingerprint: an issue's link (glitchtip), Grafana's alert fingerprint and its status
 // (grafana). The same fingerprint is written again only when its status changed (an alert resolved,
-// then firing) or after Window (24 h); the last seen are kept in $ANFSD_STATE_HOME/hooks/seen.json.
+// then firing) or after Window (24 h); the last seen are kept in $ANFS_ANFSD_STATE_HOME/hooks/seen.json.
 // At most Rate posts a second (the rest answered 429), a body at most 1 MiB.
 package hooks
 
@@ -57,7 +57,7 @@ const (
 // Receiver is the server. The zero values are the daemon's: 24 h, 10 posts a second.
 type Receiver struct {
 	Events string // the spool: $XDG_STATE_HOME/anfs/events
-	State  string // $ANFSD_STATE_HOME/hooks: token, seen.json
+	State  string // $ANFS_ANFSD_STATE_HOME/hooks: token, seen.json
 	Logf   func(string, ...any)
 	Window time.Duration
 	Rate   float64

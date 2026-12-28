@@ -1,12 +1,12 @@
 #!/bin/sh
 # A fake systemd-run for anfsd's tests (never the real one): it records its argv (NUL-separated) in
-# $FAKE_LOG/systemd-run.<pid>, then does what `systemd-run --user --wait` would for anfsd's
+# $_FAKE_LOG/systemd-run.<pid>, then does what `systemd-run --user --wait` would for anfsd's
 # command line: the command after -- in --working-directory, with only the --setenv variables,
 # stdin /dev/null, stdout and stderr appended to the StandardOutput=append: file, in a process
-# group of its own whose id is in $FAKE_CTL/units/<unit> (fake-systemctl's kill signals it); its
+# group of its own whose id is in $_FAKE_CTL/units/<unit> (fake-systemctl's kill signals it); its
 # exit status is the command's.
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}"
-printf '%s\0' "$@" > "$FAKE_LOG/systemd-run.$$"
+: "${_FAKE_LOG:=${HOME%/*}/log}" "${_FAKE_CTL:=${HOME%/*}/ctl}"
+printf '%s\0' "$@" > "$_FAKE_LOG/systemd-run.$$"
 unit="" dir="" out=/dev/null
 set -- "$@" --end-of-args--
 envs=""
@@ -21,11 +21,11 @@ ${1#--setenv=}" ;;
   shift
 done
 shift
-mkdir -p "$FAKE_CTL/units"
+mkdir -p "$_FAKE_CTL/units"
 # the command's words up to the marker
 n=0
 for a; do [ "$a" = --end-of-args-- ] && break; n=$((n + 1)); done
-cmdfile="$FAKE_CTL/units/$unit.cmd"
+cmdfile="$_FAKE_CTL/units/$unit.cmd"
 : > "$cmdfile"
 i=0
 for a; do
@@ -33,7 +33,7 @@ for a; do
   printf '%s\0' "$a" >> "$cmdfile"
   i=$((i + 1))
 done
-printf '%s\n' "$envs" | sed '/^$/d' > "$FAKE_CTL/units/$unit.env"
+printf '%s\n' "$envs" | sed '/^$/d' > "$_FAKE_CTL/units/$unit.env"
 perl -e '
   use POSIX ();
   my ($dir, $envf, $cmdf, $out, $pidf) = @ARGV;
@@ -47,4 +47,4 @@ perl -e '
   }
   open my $p, ">", $pidf; print $p "$pid\n"; close $p;
   waitpid($pid, 0); exit($? >> 8);
-' "$dir" "$FAKE_CTL/units/$unit.env" "$cmdfile" "$out" "$FAKE_CTL/units/$unit"
+' "$dir" "$_FAKE_CTL/units/$unit.env" "$cmdfile" "$out" "$_FAKE_CTL/units/$unit"

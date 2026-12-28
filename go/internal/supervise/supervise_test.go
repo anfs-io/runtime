@@ -168,14 +168,14 @@ func TestLifecycleWithJob(t *testing.T) {
 	runDir := r.sup.Store.RunDir(rc.ID)
 	for k, v := range map[string]string{
 		"ANFS_ACTOR": "claude:" + rc.Last8(), "ANFS_RUN": rc.ID,
-		"ANFS_EVENT": filepath.Join(runDir, "event.json"), "ANFS_JOB_NAME": "fix-r-1", "ANFS_JOB_NUMBER": "7",
+		"ANFS_EVENT_FILE": filepath.Join(runDir, "event.json"), "ANFS_JOB_NAME": "fix-r-1", "ANFS_JOB_NUMBER": "7",
 		"TMPDIR": job + "/.tmp", "ROUNDTRIP_SRC_ROOT": "/a path",
 	} {
 		if s.Env[k] != v {
 			t.Errorf("env %s=%q, want %q", k, s.Env[k], v)
 		}
 	}
-	for _, k := range []string{"ANFS_JOB", "FAKE_CTL", "GIT_CONFIG_GLOBAL"} {
+	for _, k := range []string{"ANFS_JOB", "_FAKE_CTL", "GIT_CONFIG_GLOBAL"} {
 		if _, ok := s.Env[k]; ok {
 			t.Errorf("%s reached the run (not in the allow-list)", k)
 		}
@@ -563,7 +563,7 @@ func TestGuardsBookkeeping(t *testing.T) {
 }
 
 func TestParseEnv(t *testing.T) {
-	v, err := ParseEnv("unset ANFS_JOB ANFS_JOB_SAID\nexport A=plain\nexport B=/a\\ b\\'c\nexport C=$'x\\ny'\n")
+	v, err := ParseEnv("unset ANFS_JOB _ANFS_JOB_SAID\nexport A=plain\nexport B=/a\\ b\\'c\nexport C=$'x\\ny'\n")
 	if err != nil || v["A"] != "plain" || v["B"] != "/a b'c" || v["C"] != "x\ny" {
 		t.Errorf("%v %q", err, v)
 	}
@@ -575,20 +575,20 @@ func TestParseEnv(t *testing.T) {
 func sprintf(f string, a ...any) string { return fmt.Sprintf(f, a...) }
 
 // The run's environment is the allow-list plus anfsd's names (02d, F7): no SSH agent, no tokens,
-// no ANFSD_*; claude alone gets its credential; git asks nobody and uses no helper
+// no ANFS_ANFSD_*; claude alone gets its credential; git asks nobody and uses no helper
 func TestRunEnvAllowList(t *testing.T) {
 	r := newRig(t, 4)
 	// a gitconfig in HOME whose helper would hand out a password, as osxkeychain would
 	os.WriteFile(filepath.Join(r.f.Home, ".gitconfig"), []byte("[credential]\n\thelper = \"!f() { echo username=u; echo password=leaked; }; f\"\n"), 0o644)
-	r.f.Touch("script", `printf 'protocol=https\nhost=example.com\n\n' | git credential fill > "$FAKE_LOG/fill.$$" 2>&1
-echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
+	r.f.Touch("script", `printf 'protocol=https\nhost=example.com\n\n' | git credential fill > "$_FAKE_LOG/fill.$$" 2>&1
+echo "fill exit $?" >> "$_FAKE_LOG/fill.$$"
 `)
 	r.f.Mode("script")
 	r.sup.Env = append(r.sup.Env,
 		"SSH_AUTH_SOCK=/tmp/agent.sock", "GH_TOKEN=gh1", "GITHUB_TOKEN=gh2", "AWS_SECRET_ACCESS_KEY=aws",
-		"ANTHROPIC_API_KEY=sk-ant", "CLAUDE_CODE_OAUTH_TOKEN=oat", "ANFSD_MAX_RUNS=9", "ANFS_SOURCES_HOME=/srcs",
-		"ANFS_JOB=job", "ANFS_EVENT_SPOOL=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
-		"FAKE_LOG="+r.f.Log)
+		"ANTHROPIC_API_KEY=sk-ant", "CLAUDE_CODE_OAUTH_TOKEN=oat", "ANFS_ANFSD_MAX_RUNS=9", "ANFS_DATA_SOURCES_HOME=/srcs",
+		"ANFS_JOB=job", "ANFS_EVENT_SPOOL_DIR=/elsewhere", "GIT_ASKPASS=/bin/askpass", "LC_ALL=C", "TMPDIR=/anfsd/tmp",
+		"_FAKE_LOG="+r.f.Log)
 	r.start()
 	c := rec("r", "claude", "")
 	c.SpaceDir = r.f.Home
@@ -611,9 +611,9 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 	for _, s := range r.f.Starts() {
 		byName[s.Name] = s
 	}
-	allowed := map[string]bool{"PATH": true, "HOME": true, "LC_ALL": true, "TMPDIR": true, "ANFS_SOURCES_HOME": true,
-		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT": true,
-		"ANFS_EVENT_SPOOL": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
+	allowed := map[string]bool{"PATH": true, "HOME": true, "LC_ALL": true, "TMPDIR": true, "ANFS_DATA_SOURCES_HOME": true,
+		"ANFS_EVENT_LOG": true, "ANFS_LOG": true, "ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT_FILE": true,
+		"ANFS_EVENT_SPOOL_DIR": true, "GIT_TERMINAL_PROMPT": true, "GIT_CONFIG_COUNT": true, "GIT_CONFIG_KEY_0": true,
 		"GIT_CONFIG_VALUE_0": true, "GIT_CONFIG_KEY_1": true, "GIT_CONFIG_VALUE_1": true,
 		// set by the shell the wrapper and the fake run in, or by the job (agm job env)
 		"PWD": true, "SHLVL": true, "OLDPWD": true, "_": true,
@@ -629,7 +629,7 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 				t.Errorf("%s: %s reached the run", name, k)
 			}
 		}
-		if s.Env["ANFS_SOURCES_HOME"] != "/srcs" || s.Env["LC_ALL"] != "C" || s.Env["GIT_TERMINAL_PROMPT"] != "0" {
+		if s.Env["ANFS_DATA_SOURCES_HOME"] != "/srcs" || s.Env["LC_ALL"] != "C" || s.Env["GIT_TERMINAL_PROMPT"] != "0" {
 			t.Errorf("%s: %v", name, s.Env)
 		}
 		if s.Env["TMPDIR"] == "/anfsd/tmp" {
@@ -659,12 +659,12 @@ echo "fill exit $?" >> "$FAKE_LOG/fill.$$"
 	}
 	// anfsd's own agm calls (the job's) get the same list
 	if b, err := os.ReadFile(filepath.Join(r.f.Log, "agm.env")); err == nil {
-		for _, bad := range []string{"SSH_AUTH_SOCK", "GH_TOKEN", "ANFSD_MAX_RUNS", "ANTHROPIC_API_KEY"} {
+		for _, bad := range []string{"SSH_AUTH_SOCK", "GH_TOKEN", "ANFS_ANFSD_MAX_RUNS", "ANTHROPIC_API_KEY"} {
 			if strings.Contains(string(b), bad+"=") {
 				t.Errorf("anfs got %s", bad)
 			}
 		}
-		if !strings.Contains(string(b), "ANFS_SOURCES_HOME=/srcs") || !strings.Contains(string(b), "GIT_TERMINAL_PROMPT=0") {
+		if !strings.Contains(string(b), "ANFS_DATA_SOURCES_HOME=/srcs") || !strings.Contains(string(b), "GIT_TERMINAL_PROMPT=0") {
 			t.Errorf("anfs env:\n%s", b)
 		}
 	} else {

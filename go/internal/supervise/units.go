@@ -1,13 +1,13 @@
 package supervise
 
 // Runs as transient systemd units (anfs-3cvx decision 4, anfs-f03d). On Linux, with
-// ANFSD_RUN_UNITS=systemd, a run is started by `systemd-run --user --wait` as the unit
+// ANFS_ANFSD_RUN_UNITS=systemd, a run is started by `systemd-run --user --wait` as the unit
 // anfs-run-<run id>: the whole tree the agent starts (subagents, tools) is one cgroup that a
 // stop or a timeout kills as a whole (KillMode=control-group), RuntimeMaxSec backs anfsd's own
 // timer, and the name finds the run again. The systemd-run client is the child anfsd waits on
 // (its pid recorded and adopted as before); the unit's environment is the run's, passed with
 // --setenv (a --user unit inherits nothing of the client's), its output appended to out.log by
-// systemd, stdin null. macOS, and ANFSD_RUN_UNITS=process (the default), keep process groups.
+// systemd, stdin null. macOS, and ANFS_ANFSD_RUN_UNITS=process (the default), keep process groups.
 //
 // The next step (anfs-xfuc) is caps (MemoryMax, CPUQuota, TasksMax) and the system service under
 // a dedicated user; nothing here assumes the --user manager beyond --user itself.
@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// UnitsSystemd is ANFSD_RUN_UNITS=systemd.
+// UnitsSystemd is ANFS_ANFSD_RUN_UNITS=systemd.
 const UnitsSystemd = "systemd"
 
 // UnitName is a run's unit: anfs-run-<run id>.service.

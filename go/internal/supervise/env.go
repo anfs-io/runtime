@@ -25,8 +25,8 @@ var passNames = map[string]bool{
 // anfsOwn are the ANFS_* names that never pass: anfsd sets them per run, or they would point a
 // run's tools at a job's copy (ANFS_JOB)
 var anfsOwn = map[string]bool{
-	"ANFS_JOB": true, "ANFS_JOB_SAID": true, "ANFS_EVENT_SPOOL": true,
-	"ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT": true,
+	"ANFS_JOB": true, "_ANFS_JOB_SAID": true, "ANFS_EVENT_SPOOL_DIR": true,
+	"ANFS_ACTOR": true, "ANFS_RUN": true, "ANFS_EVENT_FILE": true,
 }
 
 // harnessCreds are the credentials each harness needs to reach its model; the others read their
@@ -36,7 +36,7 @@ var harnessCreds = map[string][]string{
 }
 
 // runEnv is the part of anfsd's environment a run of the harness gets ("" for anfsd's own anfs
-// calls: no harness credential). ANFSD_* are the daemon's and never pass.
+// calls: no harness credential). ANFS_ANFSD_* are the daemon's and never pass.
 func runEnv(env []string, harness string) []string {
 	if env == nil {
 		env = os.Environ()
@@ -53,7 +53,7 @@ func runEnv(env []string, harness string) []string {
 		}
 		switch {
 		case passNames[k], strings.HasPrefix(k, "LC_"), creds[k]:
-		case strings.HasPrefix(k, "ANFS_") && !anfsOwn[k]:
+		case strings.HasPrefix(k, "ANFS_") && !strings.HasPrefix(k, "ANFS_ANFSD_") && !anfsOwn[k]:
 		default:
 			continue
 		}
@@ -100,6 +100,6 @@ func Passed(env []string, harness string) []string {
 }
 
 // RunEnv is the part of env (anfsd's environment; nil: os.Environ) a process of the harness gets:
-// the allow-list above, the harness's credentials, no ANFSD_* and none of anfsd's own ANFS_*
+// the allow-list above, the harness's credentials, no ANFS_ANFSD_* and none of anfsd's own ANFS_*
 // (the scheduled commands and the session watch start with it)
 func RunEnv(env []string, harness string) []string { return runEnv(env, harness) }

@@ -108,8 +108,8 @@ func newRig(t *testing.T) *rig {
 	os.WriteFile(p, []byte(fmt.Sprintf(suite, r.ctl)), 0o755)
 	gitIn(t, r.origin, "add", "-A")
 	gitIn(t, r.origin, "commit", "-q", "-m", "first")
-	env := append(f.Env(), "GIT_CONFIG_GLOBAL=/dev/null", "ANFS_STATE_HOME=/nowhere/anfs", "WSM_STATE_HOME=/nowhere/wsm",
-		"ANFSD_STATE_HOME=/nowhere/anfsd", "GH_TOKEN=secret", "ANFS_RUN=x", "ANFS_JOB=x")
+	env := append(f.Env(), "GIT_CONFIG_GLOBAL=/dev/null", "ANFS_STATE_HOME=/nowhere/anfs", "ANFS_WSM_STATE_HOME=/nowhere/wsm",
+		"ANFS_ANFSD_STATE_HOME=/nowhere/anfsd", "GH_TOKEN=secret", "ANFS_RUN=x", "ANFS_JOB=x")
 	r.p = &Runner{Dir: filepath.Join(root, "state", "post-merge"), Sources: filepath.Join(root, "sources"), Events: filepath.Join(root, "events"),
 		Env: env, Scratch: r.scratch, Grace: 300 * time.Millisecond, Logf: r.logs.logf}
 	r.configure("post_merge: {anfs/kernel: [packages/anfs/tests/all, --rerun]}")
@@ -242,7 +242,7 @@ func TestPassed(t *testing.T) {
 			t.Errorf("%s=%s, not under %s", k, env[k], scratch)
 		}
 	}
-	for _, k := range []string{"ANFS_STATE_HOME", "WSM_STATE_HOME", "ANFSD_STATE_HOME", "GH_TOKEN", "ANFS_RUN", "ANFS_JOB", "FAKE_CTL", "ANFS_EVENT_LOG"} {
+	for _, k := range []string{"ANFS_STATE_HOME", "ANFS_WSM_STATE_HOME", "ANFS_ANFSD_STATE_HOME", "GH_TOKEN", "ANFS_RUN", "ANFS_JOB", "_FAKE_CTL", "ANFS_EVENT_LOG"} {
 		if v, ok := env[k]; ok {
 			t.Errorf("%s=%s passed", k, v)
 		}

@@ -193,7 +193,7 @@ func TestTraceParentPassed(t *testing.T) {
 	}
 }
 
-// systemd units (ANFSD_RUN_UNITS=systemd): the command line systemd-run gets
+// systemd units (ANFS_ANFSD_RUN_UNITS=systemd): the command line systemd-run gets
 func TestUnitArgv(t *testing.T) {
 	got := UnitArgv("systemd-run", "anfs-run-x.service", "/w/j", []string{"PATH=/bin", "ANFS_RUN=r1", "bad"}, "/r/out.log",
 		2*time.Hour, 30*time.Second, []string{"/bin/sh", "-c", "w", "anfsd-run", "/r/exit", "claude", "-p"})
@@ -230,7 +230,7 @@ func TestRunAsUnit(t *testing.T) {
 		t.Errorf("unit %q", d.Unit)
 	}
 	s := r.f.Starts()[0]
-	if _, has := s.Env["ANFS_AS"]; has || s.Env["GH_TOKEN"] != "" || s.Env["FAKE_LOG"] != "" || !strings.HasSuffix(s.Cwd, "/home") {
+	if _, has := s.Env["ANFS_AS"]; has || s.Env["GH_TOKEN"] != "" || s.Env["_FAKE_LOG"] != "" || !strings.HasSuffix(s.Cwd, "/home") {
 		t.Errorf("env %v cwd %s", s.Env, s.Cwd)
 	}
 	out, _ := os.ReadFile(filepath.Join(r.sup.Store.RunDir(rc.ID), "out.log"))

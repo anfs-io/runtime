@@ -86,7 +86,7 @@ type Spec struct {
 	Write     []string      // absolute: the job, its TMPDIR, anfsd.access write paths
 	Read      []string      // absolute: the space's directory, anfsd.access read paths
 	Args      []string      // the rule's args:
-	// Spool is the run's own events directory ($ANFS_EVENT_SPOOL, 02d): writable by its shell
+	// Spool is the run's own events directory ($ANFS_EVENT_SPOOL_DIR, 02d): writable by its shell
 	// only (anfs_event_log), never by a harness's file tools
 	Spool string
 	// Home is the HOME the run gets: claude's settings name the person's own files under it (the
@@ -95,7 +95,7 @@ type Spec struct {
 	// Secrets are the files and directories the run's shell may not read (Secrets()): claude's
 	// sandbox.filesystem.denyRead; the other harnesses cannot deny a read
 	Secrets []string
-	// Bare is ANFSD_CLAUDE_BARE=on: claude --bare (API-key hosts only)
+	// Bare is ANFS_ANFSD_CLAUDE_BARE=on: claude --bare (API-key hosts only)
 	Bare bool
 	// Tools is what the run may use (the rule's tools:; nil: DefaultTools), DisallowedTools what
 	// it may not besides Denied (anfs-f03d)

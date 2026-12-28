@@ -125,7 +125,7 @@ func env(t *testing.T, h string) (*testfake.Fakes, []string) {
 		os.Symlink(d, filepath.Join(filepath.Dir(h), name))
 	}
 	// the toolkit API is TestRunServesTheToolkitAPI's: never this machine's port or sockets
-	e := []string{"HOME=" + h, "ANFSD_RPC=off"}
+	e := []string{"HOME=" + h, "ANFS_ANFSD_RPC=off"}
 	for _, kv := range f.Env() {
 		if !strings.HasPrefix(kv, "HOME=") {
 			e = append(e, kv)
@@ -261,13 +261,13 @@ func TestShipOnce(t *testing.T) {
 	}
 }
 
-// ANFSD_PODMAN=off (anfsd.local.env): podman is never started, podman.json says off; anfsd runs
+// ANFS_ANFSD_PODMAN=off (anfsd.local.env): podman is never started, podman.json says off; anfsd runs
 // no agm session watch (agm's own service: anfs-1e99h Q8)
 func TestPodmanOff(t *testing.T) {
 	srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 	h := home(t, srv, "pw")
 	os.MkdirAll(filepath.Join(h, ".config/anfs/tools/anfsd"), 0o755)
-	os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte("ANFSD_PODMAN=off\n"), 0o644)
+	os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte("ANFS_ANFSD_PODMAN=off\n"), 0o644)
 	bin := build(t)
 	cmd := exec.Command(bin, "run")
 	f, e := env(t, h)
@@ -299,22 +299,22 @@ func TestPodmanOff(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.Log, "watch.started")); err == nil {
 		t.Error("anfsd started agm session watch")
 	}
-	if !strings.Contains(stderr.String(), "podman: off (ANFSD_PODMAN=off)") {
+	if !strings.Contains(stderr.String(), "podman: off (ANFS_ANFSD_PODMAN=off)") {
 		t.Errorf("log:\n%s", stderr.String())
 	}
 }
 
 // the notify sink: on, its consumer anfsd-notify (bus.tested alone: no space turns anything on)
 // and notify.json ok with the notifier anfs notification send -n names (the fake anfs's, never the OS's);
-// the old ANFSD_NOTIFY=off, no consumer and off, said
+// the old ANFS_ANFSD_NOTIFY=off, no consumer and off, said
 func TestNotifyOnAndOff(t *testing.T) {
 	for _, on := range []bool{true, false} {
 		srv := testnats.Start(t, testnats.Users{"anfsd": "pw"})
 		h := home(t, srv, "pw")
 		os.MkdirAll(filepath.Join(h, ".config/anfs/tools/anfsd"), 0o755)
-		local := "ANFSD_PODMAN=off\n"
+		local := "ANFS_ANFSD_PODMAN=off\n"
 		if !on {
-			local += "ANFSD_NOTIFY=off\n"
+			local += "ANFS_ANFSD_NOTIFY=off\n"
 		}
 		os.WriteFile(filepath.Join(h, ".config/anfs/tools/anfsd/anfsd.local.env"), []byte(local), 0o644)
 		cmd := exec.Command(build(t), "run")
@@ -355,12 +355,12 @@ func TestNotifyOnAndOff(t *testing.T) {
 		case on && strings.Join(c.CachedInfo().Config.FilterSubjects, " ") != "anfs.*.anfs.bus.tested":
 			t.Errorf("filters %v", c.CachedInfo().Config.FilterSubjects)
 		case !on && cerr == nil:
-			t.Error("ANFSD_NOTIFY=off, and a consumer anfsd-notify")
+			t.Error("ANFS_ANFSD_NOTIFY=off, and a consumer anfsd-notify")
 		}
 		cmd.Process.Signal(syscall.SIGTERM)
 		cmd.Wait()
 		b.Close()
-		if !on && (!strings.Contains(stderr.String(), "notify: off (ANFSD_NOTIFY=off") || !strings.Contains(stderr.String(), "ANFSD_NOTIFY=off is read for a while")) {
+		if !on && (!strings.Contains(stderr.String(), "notify: off (ANFS_ANFSD_NOTIFY=off") || !strings.Contains(stderr.String(), "ANFS_ANFSD_NOTIFY=off is read for a while")) {
 			t.Errorf("log:\n%s", stderr.String())
 		}
 	}

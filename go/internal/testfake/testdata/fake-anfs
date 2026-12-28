@@ -1,9 +1,9 @@
 #!/bin/sh
 # A fake anfs for anfsd's tests (jobs are fake-agm's: agm job): anfs notification send (below); anfs
-# __rpctable (a small method table: the denials). Every other call is a line in $FAKE_LOG/anfs.log.
+# __rpctable (a small method table: the denials). Every other call is a line in $_FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
-export FAKE_LOG FAKE_CTL FAKE_JOBS
+: "${_FAKE_LOG:=${HOME%/*}/log}" "${_FAKE_CTL:=${HOME%/*}/ctl}" "${_FAKE_JOBS:=${HOME%/*}/jobs}"
+export _FAKE_LOG _FAKE_CTL _FAKE_JOBS
 # the method table (anfs __rpctable, the denials: a read, not logged): a few of each grant, and
 # the forwarders
 if [ "$1" = __rpctable ]; then
@@ -19,19 +19,19 @@ if [ "$1" = __rpctable ]; then
 JSON
   exit 0
 fi
-printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
-env > "$FAKE_LOG/anfs.env"
+printf '%s\n' "$*" >> "$_FAKE_LOG/anfs.log"
+env > "$_FAKE_LOG/anfs.env"
 case "$1 $2" in
   "notification send")
-    # anfs notification send [flags] <title> <message>: the call in a new $FAKE_LOG/notify.* (its name, then
-    # its argv, NUL-separated, as fake-notify's); prints $FAKE_CTL/notify-out and exits with
-    # $FAKE_CTL/notify-exit when they exist, else one --json item: sent (would send: -n) via
+    # anfs notification send [flags] <title> <message>: the call in a new $_FAKE_LOG/notify.* (its name, then
+    # its argv, NUL-separated, as fake-notify's); prints $_FAKE_CTL/notify-out and exits with
+    # $_FAKE_CTL/notify-exit when they exist, else one --json item: sent (would send: -n) via
     # terminal-notifier
-    f=$(mktemp "$FAKE_LOG/notify.XXXXXX") || exit 1
+    f=$(mktemp "$_FAKE_LOG/notify.XXXXXX") || exit 1
     { printf '%s\0' anfs; for a in "$@"; do printf '%s\0' "$a"; done; } > "$f"
-    if [ -f "$FAKE_CTL/notify-out" ]; then
-      cat "$FAKE_CTL/notify-out"
-      exit "$(cat "$FAKE_CTL/notify-exit" 2>/dev/null || echo 0)"
+    if [ -f "$_FAKE_CTL/notify-out" ]; then
+      cat "$_FAKE_CTL/notify-out"
+      exit "$(cat "$_FAKE_CTL/notify-exit" 2>/dev/null || echo 0)"
     fi
     case " $* " in
       *" --dry-run "*) echo '{"item":"x","status":"would send","detail":"terminal-notifier"}' ;;

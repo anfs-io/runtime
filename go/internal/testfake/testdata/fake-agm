@@ -1,47 +1,47 @@
 #!/bin/sh
-# A fake agm for anfsd's tests: agm job path|new|env over $FAKE_JOBS/<job> (new makes each repo a
-# git repo on main with one commit, then on the job's branch; or, when $FAKE_CTL/origins/<repo>
+# A fake agm for anfsd's tests: agm job path|new|env over $_FAKE_JOBS/<job> (new makes each repo a
+# git repo on main with one commit, then on the job's branch; or, when $_FAKE_CTL/origins/<repo>
 # holds an origin's path, a worktree of that origin on a new branch <job> from main, and the job's
-# .job.yml as agm job writes it). Every call is a line in $FAKE_LOG/agm.log, its environment
-# $FAKE_LOG/agm.env; agm session watch sleeps; anything else is 64.
+# .job.yml as agm job writes it). Every call is a line in $_FAKE_LOG/agm.log, its environment
+# $_FAKE_LOG/agm.env; agm session watch sleeps; anything else is 64.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
-: "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
-export FAKE_LOG FAKE_CTL FAKE_JOBS
+: "${_FAKE_LOG:=${HOME%/*}/log}" "${_FAKE_CTL:=${HOME%/*}/ctl}" "${_FAKE_JOBS:=${HOME%/*}/jobs}"
+export _FAKE_LOG _FAKE_CTL _FAKE_JOBS
 # agm session watch (agm's own service, anfs-1e99h Q8: anfsd never starts one, which
 # watch.started would say): sleeps; not logged, so the other calls' lines and environment are the
 # tests' own
 if [ "$1 $2" = "session watch" ]; then
-  [ -z "${FAKE_LOG:-}" ] || : >> "$FAKE_LOG/watch.started"
+  [ -z "${_FAKE_LOG:-}" ] || : >> "$_FAKE_LOG/watch.started"
   exec sleep 3600
 fi
-printf '%s\n' "$*" >> "$FAKE_LOG/agm.log"
-env > "$FAKE_LOG/agm.env"
+printf '%s\n' "$*" >> "$_FAKE_LOG/agm.log"
+env > "$_FAKE_LOG/agm.env"
 case "$1 $2" in
   "job path")
-    [ -d "$FAKE_JOBS/$3" ] || { echo "agm job: no job $3" >&2; exit 1; }
-    echo "$FAKE_JOBS/$3" ;;
+    [ -d "$_FAKE_JOBS/$3" ] || { echo "agm job: no job $3" >&2; exit 1; }
+    echo "$_FAKE_JOBS/$3" ;;
   "job new")
     j=$3; shift 3
-    [ ! -e "$FAKE_JOBS/$j" ] || { echo "agm job: job '$j' exists" >&2; exit 73; }
+    [ ! -e "$_FAKE_JOBS/$j" ] || { echo "agm job: job '$j' exists" >&2; exit 73; }
     for r in "$@"; do
-      if [ -f "$FAKE_CTL/origins/$r" ]; then
-        o=$(cat "$FAKE_CTL/origins/$r")
-        mkdir -p "$FAKE_JOBS/$j"
-        [ -f "$FAKE_JOBS/$j/.job.yml" ] || printf 'branch: %s\nnumber: 7\nrepos:\n' "$j" > "$FAKE_JOBS/$j/.job.yml"
-        git -C "$o" worktree add -q -b "$j" "$FAKE_JOBS/$j/$r" main || exit 1
-        printf '  - {name: %s, origin: "%s", base: %s, main: main}\n' "$r" "$o" "$(git -C "$o" rev-parse main)" >> "$FAKE_JOBS/$j/.job.yml"
+      if [ -f "$_FAKE_CTL/origins/$r" ]; then
+        o=$(cat "$_FAKE_CTL/origins/$r")
+        mkdir -p "$_FAKE_JOBS/$j"
+        [ -f "$_FAKE_JOBS/$j/.job.yml" ] || printf 'branch: %s\nnumber: 7\nrepos:\n' "$j" > "$_FAKE_JOBS/$j/.job.yml"
+        git -C "$o" worktree add -q -b "$j" "$_FAKE_JOBS/$j/$r" main || exit 1
+        printf '  - {name: %s, origin: "%s", base: %s, main: main}\n' "$r" "$o" "$(git -C "$o" rev-parse main)" >> "$_FAKE_JOBS/$j/.job.yml"
         continue
       fi
-      git init -q -b main "$FAKE_JOBS/$j/$r" &&
-        git -C "$FAKE_JOBS/$j/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first &&
-        git -C "$FAKE_JOBS/$j/$r" checkout -q -b "$j" || exit 1
+      git init -q -b main "$_FAKE_JOBS/$j/$r" &&
+        git -C "$_FAKE_JOBS/$j/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m first &&
+        git -C "$_FAKE_JOBS/$j/$r" checkout -q -b "$j" || exit 1
     done ;;
   "job env")
-    [ -d "$FAKE_JOBS/$3" ] || { echo "agm job: no job $3" >&2; exit 1; }
-    echo "unset ANFS_JOB ANFS_JOB_SAID"
+    [ -d "$_FAKE_JOBS/$3" ] || { echo "agm job: no job $3" >&2; exit 1; }
+    echo "unset ANFS_JOB _ANFS_JOB_SAID"
     echo "export ANFS_JOB_NAME=$3"
     echo "export ANFS_JOB_NUMBER=7"
-    echo "export TMPDIR=$FAKE_JOBS/$3/.tmp"
+    echo "export TMPDIR=$_FAKE_JOBS/$3/.tmp"
     echo 'export ROUNDTRIP_SRC_ROOT=/a\ path' ;;
   *) echo "agm: unknown command '$*' (the fake)" >&2; exit 64 ;;
 esac

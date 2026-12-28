@@ -82,7 +82,7 @@ func DeliverPrefix(domain string) string { return "$JS.S." + domain }
 const StagingPrefix = "ANFS_SRC_"
 
 // DefaultStagingMaxBytes is a staging stream's size when the settings give none (anfsd.env's
-// ANFSD_STAGING_MAX_BYTES): ANFS takes from it at once, on the same server, so it holds the
+// ANFS_ANFSD_STAGING_MAX_BYTES): ANFS takes from it at once, on the same server, so it holds the
 // events in flight, never the window. At anfs/nats's 2GiB cap and ANFS's 1GiB, 16MiB each leaves
 // room for 64 devices (anfs-ytxbm: one device per hub at 1GiB each)
 const DefaultStagingMaxBytes = 16 << 20
@@ -114,7 +114,7 @@ func storageErr(err error, s StreamSettings, staged int) error {
 		return err
 	}
 	return fmt.Errorf("%w: ANFS %s and %d staging stream(s) of %s (one per device) are more than it holds: "+
-		"raise ANFS_NATS_MAX_FILE (nats.local.env), or lower ANFSD_STREAM_MAX_BYTES or ANFSD_STAGING_MAX_BYTES (anfsd.local.env): %v",
+		"raise ANFS_NATS_MAX_FILE (nats.local.env), or lower ANFS_ANFSD_STREAM_MAX_BYTES or ANFS_ANFSD_STAGING_MAX_BYTES (anfsd.local.env): %v",
 		ErrStorage, size(s.MaxBytes), staged, size(s.StagingBytes()), err)
 }
 

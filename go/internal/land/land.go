@@ -51,7 +51,7 @@ type Lander struct {
 	Runs      *supervise.Supervisor // nil: no runs to drive (anfsd inbox ask)
 	RunStore  supervise.Store
 	Env       []string // what the steps' commands run with (anfsd's own; nil: the process's)
-	// Sources is ANFS_SOURCES_HOME: an origin at <Sources>/<org>/<label> is the source <org>/<label>
+	// Sources is the sources' root (ANFS_DATA_SOURCES_HOME): an origin at <Sources>/<org>/<label> is the source <org>/<label>
 	// (source.pulled, ppm install, anfs bug close --source)
 	Sources string
 	Logf    func(string, ...any)

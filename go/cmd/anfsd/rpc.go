@@ -36,7 +36,7 @@ func rpcServer(p config.Paths, s config.Settings, logf func(string, ...any)) (*r
 	return &rpc.Server{Anfs: anfs, TokenDir: p.AnfsRPC, Max: s.RPCMax, Timeout: rpcTimeout(), Logf: logf}, nil
 }
 
-// rpcPlaces is where anfsd listens: macOS TCP 127.0.0.1:<port> (ANFSD_RPC_PORT, the port anfs/anfs
+// rpcPlaces is where anfsd listens: macOS TCP 127.0.0.1:<port> (ANFS_ANFSD_RPC_PORT, the port anfs/anfs
 // wrote, 47100); Linux the two unix sockets, unless systemd passed them (rpc.Systemd)
 func rpcPlaces(p config.Paths, s config.Settings) []rpc.Place {
 	if runtime.GOOS == "darwin" {
@@ -98,7 +98,7 @@ const rpcUsage = `Usage:
                      why not (exit 1): anfs/anfsd's install asks
   anfsd rpc serve [--port N | --socket PATH [--grant read|write] | --stdio [--grant G]]
                      the toolkit API alone, in the foreground, until SIGTERM: what anfsd run
-                     serves (ANFSD_RPC), for a trial beside a running one (another port or
+                     serves (ANFS_ANFSD_RPC), for a trial beside a running one (another port or
                      socket); --stdio answers stdin as anfs rpc does (the method table loaded
                      first)
 `
@@ -134,7 +134,7 @@ func rpcCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return 64
 		}
 		if !s.RPC {
-			fmt.Fprintln(stdout, "anfsd rpc: off (ANFSD_RPC=off)")
+			fmt.Fprintln(stdout, "anfsd rpc: off (ANFS_ANFSD_RPC=off)")
 			return 1
 		}
 		fmt.Fprintln(stdout, "anfsd rpc: on")

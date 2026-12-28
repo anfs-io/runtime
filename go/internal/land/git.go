@@ -63,7 +63,7 @@ func (l *Lander) env() []string {
 	for _, kv := range src {
 		k, _, _ := strings.Cut(kv, "=")
 		switch k {
-		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT", "ANFS_EVENT_SPOOL", "ANFS_JOB", "ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
+		case "ANFS_ACTOR", "ANFS_RUN", "ANFS_EVENT_FILE", "ANFS_EVENT_SPOOL_DIR", "ANFS_JOB", "_ANFS_JOB_SAID", "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		env = append(env, kv)

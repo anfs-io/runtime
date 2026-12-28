@@ -23,7 +23,7 @@ type Server struct {
 	Anfs     string // the anfs executable: anfs __rpctable, and anfs rpc for what the table does not answer
 	TokenDir string // $ANFS_STATE_HOME/rpc: token.read, token.write (a TCP connection's first line)
 	Env      []string
-	Max      int           // runs at once over every connection (ANFSD_RPC_MAX)
+	Max      int           // runs at once over every connection (ANFS_ANFSD_RPC_MAX)
 	Timeout  time.Duration // a run's (ANFS_RPC_TIMEOUT); a streaming call has none
 	Tmp      string        // where a run's output is kept until it ends (os.TempDir)
 	Logf     func(string, ...any)

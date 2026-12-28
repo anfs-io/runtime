@@ -87,7 +87,7 @@ func TestHubStorageError(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("want ErrStorage, got %v", err)
 	}
-	for _, w := range []string{"ANFS_NATS_MAX_FILE", "ANFSD_STAGING_MAX_BYTES", "of 1GiB", "ANFS 1GiB"} {
+	for _, w := range []string{"ANFS_NATS_MAX_FILE", "ANFS_ANFSD_STAGING_MAX_BYTES", "of 1GiB", "ANFS 1GiB"} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("no %q in %v", w, err)
 		}
