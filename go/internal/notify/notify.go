@@ -1,7 +1,7 @@
 // Package notify tells the person of the bus's events a space turns on (anfs-hgiui decisions 4, 8
 // and 12): anfsd's durable consumer anfsd-notify, deliver new, explicit ack, on the subjects of
 // the spaces' notify: rules (anfsd.routes: - {on: <event type>, notify: person}). None is on by default:
-// a space with no such rule is told of nothing. The delivery is the kernel's one notifier, `anfs notify`
+// a space with no such rule is told of nothing. The delivery is the kernel's one notifier, `anfs notification send`
 // (terminal-notifier, osascript, notify-send or ANFS_NOTIFY_CMD; ANFS_NOTIFY=off its switch),
 // run with a fixed argv, never through a shell.
 //
@@ -72,7 +72,7 @@ type Sink struct {
 	Logf      func(string, ...any)
 	Window    time.Duration // 10 s
 	Every     time.Duration // 1 min
-	Timeout   time.Duration // anfs notify's run (15 s)
+	Timeout   time.Duration // anfs notification send's run (15 s)
 	Host      string        // this host's name (config.Host): the text names another host's
 	Now       func() time.Time
 
@@ -205,7 +205,7 @@ func (s *Sink) Filters() []string {
 func Config(filters []string) jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
 		Durable:        Consumer,
-		Description:    "anfsd's notify sink: anfs notify for the events a space's anfsd.routes turn on (notify: person)",
+		Description:    "anfsd's notify sink: anfs notification send for the events a space's anfsd.routes turn on (notify: person)",
 		FilterSubjects: filters,
 		DeliverPolicy:  jetstream.DeliverNewPolicy,
 		AckPolicy:      jetstream.AckExplicitPolicy,
@@ -444,20 +444,20 @@ func text(name string, items []*item) (title, msg string) {
 	return title, msg
 }
 
-// Argv is anfs notify's command line for a scope's title and message.
+// Argv is anfs notification send's command line for a scope's title and message.
 func (s *Sink) Argv(scope, title, msg string, dry bool) []string {
 	bin := s.Anfs
 	if bin == "" {
 		bin = "anfs"
 	}
-	argv := []string{bin, "notify", "--json", "--from", "anfsd", "--group", "anfs-" + scope}
+	argv := []string{bin, "notification", "send", "--json", "--from", "anfsd", "--group", "anfs-" + scope}
 	if dry {
 		argv = append(argv, "--dry-run")
 	}
 	return append(argv, "--", title, msg)
 }
 
-// result is anfs notify's: its --json item line (status sent, dropped, failed, would send; the
+// result is anfs notification send's: its --json item line (status sent, dropped, failed, would send; the
 // detail its via or why), else its exit and stderr
 type result struct {
 	Status string `json:"status"`
@@ -485,7 +485,7 @@ func (s *Sink) run(scope, title, msg string, dry bool) result {
 	case errors.As(err, &ee):
 		r.code = ee.ExitCode()
 	case err != nil:
-		r.code, r.Status, r.Detail = 69, "failed", "anfs notify: "+err.Error()
+		r.code, r.Status, r.Detail = 69, "failed", "anfs notification send: "+err.Error()
 	}
 	if r.Status == "" {
 		m := strings.TrimSpace(errb.String())
@@ -495,12 +495,12 @@ func (s *Sink) run(scope, title, msg string, dry bool) result {
 		if m == "" {
 			m = fmt.Sprintf("exit %d", r.code)
 		}
-		r.Status, r.Detail = "failed", "anfs notify: "+m
+		r.Status, r.Detail = "failed", "anfs notification send: "+m
 	}
 	return r
 }
 
-// send runs anfs notify, logs what came of it and keeps the state; its status and detail
+// send runs anfs notification send, logs what came of it and keeps the state; its status and detail
 func (s *Sink) send(scope, title, msg string) (string, string) {
 	r := s.run(scope, title, msg, false)
 	switch r.Status {
@@ -521,7 +521,7 @@ func (s *Sink) send(scope, title, msg string) (string, string) {
 	return r.Status, r.Detail
 }
 
-// Probe is the state at start: anfs notify -n, the notifier there would be (nothing is sent).
+// Probe is the state at start: anfs notification send -n, the notifier there would be (nothing is sent).
 func (s *Sink) Probe() {
 	r := s.run("machine", "probe", "probe", true)
 	switch {
@@ -556,7 +556,7 @@ func (s *Sink) setState(st State, sent bool) {
 		st.Since = now.UTC().Format(time.RFC3339)
 		switch st.State {
 		case "ok":
-			s.logf("notify: %s (anfs notify)", st.Via)
+			s.logf("notify: %s (anfs notification send)", st.Via)
 		default:
 			s.logf("notify: %s (%s)", st.State, st.Error)
 		}

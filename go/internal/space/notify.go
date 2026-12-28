@@ -8,7 +8,7 @@ import (
 )
 
 // Notifications (anfs-hgiui decisions 8 and 12; anfs-gptfs Q33 b): anfsd.routes are the notify
-// routes, anfsd's own: an entry is an event the person is told of, through anfs notify on the host
+// routes, anfsd's own: an entry is an event the person is told of, through anfs notification send on the host
 // that delivers (anfsd's notify sink; the hub, for its leaves' events too). None is on by default:
 // a space turns on what it wants. A route that wakes the coordinator is agm's (agm.routes).
 //

@@ -5,7 +5,7 @@
 // $XDG_STATE_HOME/anfs/tools/anfsd/runs), the lander (04: a run's land: steps as approvals, answered in
 // agm message, performed here; $XDG_STATE_HOME/anfs/tools/anfsd/approvals and policy), the recorder (anfsd-recorder: what a layer
 // published to NATS directly goes into <scope>/<YYYY-MM>.bus.jsonl beside the spool), and the
-// notify sink (anfsd-notify: anfs notify for the events a space's anfsd.routes turn on, notify: person;
+// notify sink (anfsd-notify: anfs notification send for the events a space's anfsd.routes turn on, notify: person;
 // on the hub or a host alone, every host's), the post-merge suite (a space's anfsd.post_merge run on a source's main each time it
 // moves, in the background), the toolkit API's server (anfs rpc's wire, one process for every
 // connection: internal/rpc, anfs-rgori), and the packages' scheduled commands (meta.schedule: cxm
@@ -341,7 +341,7 @@ func daemon(logf func(string, ...any)) int {
 		Runs: sup, RunStore: sup.Store, Sources: cfg.Paths.Sources, Logf: logf, Summary: summary, Host: cfg.Host}
 	sup.Lander = lander
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
-	// anfsd.approvals, and delivers through anfs notify
+	// anfsd.approvals, and delivers through anfs notification send
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
 	// the full suite on a source's main after main moves (anfsd.post_merge, on source.updated)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}

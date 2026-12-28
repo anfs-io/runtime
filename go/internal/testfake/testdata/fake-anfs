@@ -1,5 +1,5 @@
 #!/bin/sh
-# A fake anfs for anfsd's tests (jobs are fake-agm's: agm job): anfs notify (below); anfs
+# A fake anfs for anfsd's tests (jobs are fake-agm's: agm job): anfs notification send (below); anfs
 # __rpctable (a small method table: the denials). Every other call is a line in $FAKE_LOG/anfs.log.
 # FAKE_* default to the directories beside $HOME: anfsd's calls get the allow-list only (02d)
 : "${FAKE_LOG:=${HOME%/*}/log}" "${FAKE_CTL:=${HOME%/*}/ctl}" "${FAKE_JOBS:=${HOME%/*}/jobs}"
@@ -22,8 +22,8 @@ fi
 printf '%s\n' "$*" >> "$FAKE_LOG/anfs.log"
 env > "$FAKE_LOG/anfs.env"
 case "$1 $2" in
-  notify*)
-    # anfs notify [flags] <title> <message>: the call in a new $FAKE_LOG/notify.* (its name, then
+  "notification send")
+    # anfs notification send [flags] <title> <message>: the call in a new $FAKE_LOG/notify.* (its name, then
     # its argv, NUL-separated, as fake-notify's); prints $FAKE_CTL/notify-out and exits with
     # $FAKE_CTL/notify-exit when they exist, else one --json item: sent (would send: -n) via
     # terminal-notifier

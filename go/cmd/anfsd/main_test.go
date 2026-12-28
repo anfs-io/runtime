@@ -305,7 +305,7 @@ func TestPodmanOff(t *testing.T) {
 }
 
 // the notify sink: on, its consumer anfsd-notify (notify.test alone: no space turns anything on)
-// and notify.json ok with the notifier anfs notify -n names (the fake anfs's, never the OS's);
+// and notify.json ok with the notifier anfs notification send -n names (the fake anfs's, never the OS's);
 // the old ANFSD_NOTIFY=off, no consumer and off, said
 func TestNotifyOnAndOff(t *testing.T) {
 	for _, on := range []bool{true, false} {

@@ -42,7 +42,7 @@ func (g *logs) all() string {
 	return strings.Join(g.l, "\n")
 }
 
-// the fakes: anfs notify is the fake anfs's (each call a notify.* file; what it prints and its
+// the fakes: anfs notification send is the fake anfs's (each call a notify.* file; what it prints and its
 // exit from ctl), so no notifier is ever run
 func fakes(t *testing.T) *testfake.Fakes {
 	f := testfake.New(t)
@@ -50,7 +50,7 @@ func fakes(t *testing.T) *testfake.Fakes {
 	return f
 }
 
-// the notifications sent: anfs notify's calls but the probe's (-n)
+// the notifications sent: anfs notification send's calls but the probe's (-n)
 func notes(f *testfake.Fakes) [][]string {
 	var out [][]string
 	for _, n := range f.Notifications() {
@@ -191,7 +191,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 	if n := len(notes(f)); n != 2 {
 		t.Fatalf("%d notifications: %q", n, notes(f))
 	}
-	want := []string{"anfs", "notify", "--json", "--from", "anfsd", "--group", "anfs-" + devID, "--", "anfs-dev: 2 approvals waiting", "agm message ls --to person"}
+	want := []string{"anfs", "notification", "send", "--json", "--from", "anfsd", "--group", "anfs-" + devID, "--", "anfs-dev: 2 approvals waiting", "agm message ls --to person"}
 	if strings.Join(got["anfs-dev: 2 approvals waiting|agm message ls --to person"], " ") != strings.Join(want, " ") {
 		t.Errorf("anfs-dev: %q", got)
 	}
@@ -206,7 +206,7 @@ func TestOnePerSpaceInTheWindow(t *testing.T) {
 		t.Errorf("state %s", raw)
 	}
 	l := g.all()
-	if strings.Count(l, "notify: terminal-notifier (anfs notify)") != 1 || !strings.Contains(l, "notify: sent via terminal-notifier: anfs-dev: 2 approvals waiting") ||
+	if strings.Count(l, "notify: terminal-notifier (anfs notification send)") != 1 || !strings.Contains(l, "notify: sent via terminal-notifier: anfs-dev: 2 approvals waiting") ||
 		!strings.Contains(l, "notify: dropped lgat: merge core +3, stack +1 (approval.refused within the window)") {
 		t.Errorf("log:\n%s", l)
 	}
@@ -318,9 +318,9 @@ func TestTheTest(t *testing.T) {
 	settled(t, ctx, b)
 }
 
-// what anfs notify says becomes the state, logged when it changes and per notification: sent
+// what anfs notification send says becomes the state, logged when it changes and per notification: sent
 // (ok), dropped (off: ANFS_NOTIFY=off), failed with 69 (unavailable), failed (failing), and an
-// anfs notify that is not there; the probe is anfs notify -n
+// anfs notification send that is not there; the probe is anfs notification send -n
 func TestWhatAnfsNotifySays(t *testing.T) {
 	f := fakes(t)
 	g := &logs{}
@@ -374,7 +374,7 @@ func TestWhatAnfsNotifySays(t *testing.T) {
 	}
 	s.Anfs = filepath.Join(t.TempDir(), "no-anfs")
 	s.send(devID, "a", "b")
-	if !strings.HasPrefix(state(), "unavailable anfs notify:") {
+	if !strings.HasPrefix(state(), "unavailable anfs notification send:") {
 		t.Errorf("no anfs: %s", state())
 	}
 	s.Off("a leaf: the hub mbp2 notifies")
@@ -383,7 +383,7 @@ func TestWhatAnfsNotifySays(t *testing.T) {
 	}
 }
 
-// the text is anfs notify's arguments after --, never a shell's: quotes, $(...), a leading dash
+// the text is anfs notification send's arguments after --, never a shell's: quotes, $(...), a leading dash
 // arrive intact and nothing runs
 func TestNoShell(t *testing.T) {
 	f := fakes(t)

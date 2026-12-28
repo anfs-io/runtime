@@ -1,6 +1,6 @@
 // Package testfake sets up the fakes anfsd's tests run instead of real programs: a fake agent CLI
 // linked as claude, opencode, pi and agy (testdata/fake-harness), a fake anfs (testdata/fake-anfs:
-// anfs notify and the method table), a fake agm (testdata/fake-agm: agm job
+// anfs notification send and the method table), a fake agm (testdata/fake-agm: agm job
 // path, new and env, a rule's job:), the projections wsm and agm publish on the bus (WsmRow,
 // SpacesProjection, AgmProjection: a test puts them in its own bus's buckets), and a fake
 // podman (testdata/fake-podman: away unless told to print recorded `podman events` lines), a

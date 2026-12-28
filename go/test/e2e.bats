@@ -440,9 +440,9 @@ SH
 # The notify sink through the kernel (anfs-hgiui), when ANFS_CORE_LIB names a kernel checkout's lib/anfs:
 # the kernel's anfs on anfsd's PATH, its ANFS_NOTIFY_CMD (anfs.local.env) a file the notifications are
 # appended to, never an OS notifier. the kernel's anfs bus test-notify: through the shipper, the stream
-# and the sink to anfs notify, sent; a space's rule (notify: person) on report.created tells of
+# and the sink to anfs notification send, sent; a space's rule (notify: person) on report.created tells of
 # one at its window's end, a type no rule names nothing; each sent one a line of anfs's log
-@test "notify: anfs bus test-notify and a space's notify: rule, through the kernel's anfs notify" {
+@test "notify: anfs bus test-notify and a space's notify: rule, through the kernel's anfs notification send" {
   [[ -n "${ANFS_CORE_LIB:-}" ]] || skip "ANFS_CORE_LIB names no kernel checkout's lib/anfs"
   local core="${ANFS_CORE_LIB%/distro/lib/anfs}" bin="$BATS_TEST_TMPDIR/bin" sp="$HOME/spaces/anfs" i
   local notes="$BATS_TEST_TMPDIR/notes"

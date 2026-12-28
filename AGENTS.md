@@ -74,7 +74,7 @@ go/internal/harness          one file per harness: claude, opencode, pi, antigra
                              limits: pi and antigravity cannot deny a write path, so ~/.config/anfs (claude: denyWrite) is open to them (known gap)
 go/internal/notify           the consumer anfsd-notify: the events a space's notify: rules name (none by
                              default; notify.test always), a 10 s window per space, one a minute;
-                             delivered by the kernel's anfs notify (a fixed argv, its --json answer);
+                             delivered by the kernel's anfs notification send (a fixed argv, its --json answer);
                              notify.json; the hub (or a host alone) for every host's, a leaf none
 go/internal/recorder         the consumer anfsd-recorder: what is on the bus and not in a month's files
                              into <scope>/<YYYY-MM>.bus.jsonl, canonical; invalid or mismatched: Term;
@@ -142,7 +142,7 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
 - **Never a real harness in a test.** Every agent CLI, `anfs`, `agm` and `wsm` a test runs is
   `internal/testfake`'s, on a PATH of the fakes and the system's (`/usr/bin:/bin`); the e2e bats does
   the same. A harness's flags are checked against `--help` only, by hand.
-- **Never a real notification in a test**: the notify sink runs `anfs notify`, and the `anfs` a
+- **Never a real notification in a test**: the notify sink runs `anfs notification send`, and the `anfs` a
   test finds is `testfake`'s (its calls recorded, its answer from ctl/); the e2e bats's is the fake
   or, in its notify test, the kernel's with `ANFS_NOTIFY_CMD` appending to a file, and every other test
   says `ANFS_NOTIFY=off`.

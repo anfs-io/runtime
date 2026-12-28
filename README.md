@@ -216,7 +216,7 @@ space opens a 10 s window; what is still unanswered at its end is one notificati
 <short type> <subject>: <data.title>`; the message `agm message ls --to person` when one waits there, else `anfs event
 ls`), so an `auto` approval (requested, then given at once) is dropped, and the drop logged. An
 approval to someone else than the person is not told. At most one a minute per space: the rest
-are counted into the next. The delivery is the kernel's one notifier, `anfs notify --json --from anfsd
+are counted into the next. The delivery is the kernel's one notifier, `anfs notification send --json --from anfsd
 --group anfs-<scope> -- <title> <message>` (a fixed argv, never a shell; anfs/anfs: terminal-notifier,
 osascript, notify-send or `ANFS_NOTIFY_CMD`; `ANFS_NOTIFY=off` drops them), its answer kept in
 `notify.json` (`ok` with its `via`, `off`, `unavailable`, `failing` with the `error`; how many

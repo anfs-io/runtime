@@ -67,7 +67,7 @@ type Settings struct {
 	RPCMax  int
 	RPCPort int
 	// Notify is false for the old ANFSD_NOTIFY=off, read for a while (anfs-hgiui: notifications
-	// are anfs notify's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
+	// are anfs notification send's, ANFS_NOTIFY and ANFS_NOTIFY_CMD in anfs.env); Warnings say so
 	Notify   bool
 	Warnings []string
 	// HooksPort is ANFSD_HOOKS_PORT (empty: off): the loopback port of the receiver of this
@@ -474,7 +474,7 @@ func ParseSettings(vals map[string]string) (Settings, error) {
 		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY is not read: the switch is ANFS_NOTIFY in anfs.local.env")
 	}
 	if vals["ANFSD_NOTIFY_CMD"] != "" {
-		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY_CMD is not read: anfs notify runs ANFS_NOTIFY_CMD (anfs.local.env; sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE)")
+		s.Warnings = append(s.Warnings, "ANFSD_NOTIFY_CMD is not read: anfs notification send runs ANFS_NOTIFY_CMD (anfs.local.env; sh, the text in ANFS_NOTIFY_TITLE and ANFS_NOTIFY_MESSAGE)")
 	}
 	return s, nil
 }
