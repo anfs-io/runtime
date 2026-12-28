@@ -358,7 +358,7 @@ func TestFallback(t *testing.T) {
 	f := newFixture(t)
 	lines := []string{
 		req(1, "rpc.discover", ""),
-		req(2, "anfs.version", ""),
+		req(2, "anfs.version.show", ""),
 		req(3, "t.old", ""),
 		req(4, "nope.list", ""),
 		req(5, "t.args", `{}`),

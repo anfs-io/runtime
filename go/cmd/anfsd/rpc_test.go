@@ -128,7 +128,7 @@ func TestRunServesTheToolkitAPI(t *testing.T) {
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	fmt.Fprintln(c, `{"token":"tok"}`)
 	fmt.Fprintln(c, `{"jsonrpc":"2.0","id":1,"method":"t.list"}`)
-	fmt.Fprintln(c, `{"jsonrpc":"2.0","id":2,"method":"anfs.version"}`)
+	fmt.Fprintln(c, `{"jsonrpc":"2.0","id":2,"method":"anfs.version.show"}`)
 	sc := bufio.NewScanner(c)
 	got := map[string]bool{}
 	for i := 0; i < 2 && sc.Scan(); i++ {
