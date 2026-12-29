@@ -96,6 +96,7 @@ go/internal/dsmd             dsmd: per document store a snapshot of dsm's SQLite
                              (server.go); answers only what equals the tool's --json, else 69. Read only
                              (its writes after zinc). dsmdtest: the tests' sandbox of a store copy
                              (DSMD_TEST_STORE; testdata/sandbox.sh), where the real dsm runs
+                             How it works: anfs-io/docs notes/dsmd-for-developers.md
 go/internal/podman           podman events -> container.*, pod.* in the machine scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
