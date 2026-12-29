@@ -371,7 +371,7 @@ func daemon(logf func(string, ...any)) int {
 			}
 			return space.Discover(validationEnv(), kv.Lookup(view), cfg.Host)
 		}, Requests: reqs.creates, Answer: reqs.answerCreate, Host: cfg.Host,
-		Loaded:        func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
+		Loaded:       func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
 		SourcePulled: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
