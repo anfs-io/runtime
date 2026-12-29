@@ -92,6 +92,14 @@ K=$kernel PKGS="core dsm wim" bash -c '
       sed -E "s| -- | package=anfs/$p -- |; / package=/!s|\$| package=anfs/$p|"
   done' > "$ANFS_STATE_HOME/kinds/declared"
 
+# the tools' declared views (dsm view list: core's declared cache, lib/anfs/declared.sh), as
+# ppm's installs declare them and dsm's tests/views.bats seeds them: those packages' meta.dsm.view
+mkdir -p "$ANFS_STATE_HOME/declared"
+for p in core dsm wim; do
+  v=$(yq -o json -I0 '.meta.dsm.view // ""' "$kernel/packages/$p/package.yml")
+  [[ -z "$v" || "$v" == '""' ]] || printf 'anfs/%s\t%s\t%s\n' "$p" "$kernel/packages/$p" "$v"
+done > "$ANFS_STATE_HOME/declared/dsm.view"
+
 # the toolkit API's declared tools (anfs rpc's cache): wim and dsm
 mkdir -p "$ANFS_STATE_HOME/rpc"
 printf 'wim\tanfs/wim\ndsm\tanfs/dsm\n' > "$ANFS_STATE_HOME/rpc/declared"

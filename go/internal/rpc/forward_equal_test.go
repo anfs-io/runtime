@@ -77,6 +77,16 @@ func TestForwardEqualsTheTool(t *testing.T) {
 		{"dsm.question.list", `{"store":"` + b.ID + `","state":"open,answered"}`, []string{"question", "list", "--store=" + b.ID, "--state=open,answered"}},
 		{"dsm.store.list", `{"store":"` + b.ID + `"}`, []string{"store", "list", "--store=" + b.ID}},
 	}
+	// wim's view, once the box's dsm has --view (the kernel's contract 5)
+	if _, err := dsmdtest.Try(b.Env, b.Dir, "dsm", "view", "list", "--json"); err == nil {
+		reqs = append(reqs, struct {
+			method, params string
+			args           []string
+		}{"dsm.record.list", `{"store":"` + b.ID + `","view":"wim","where":["state=ready,draft","tags="],"keys":"id,state,nope"}`,
+			[]string{"record", "list", "--store=" + b.ID, "--view=wim", "--where=state=ready,draft", "--where=tags=", "--keys=id,state,nope"}})
+	} else {
+		t.Log("dsm has no --view yet: no view read")
+	}
 	ask := func(i int, method, params string) string {
 		out := (&fixture{srv: srv}).serve(t, "read", req(i, method, params))
 		if len(out) != 1 {

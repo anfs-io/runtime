@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -44,9 +43,8 @@ func wimViews(t testing.TB, b *dsmdtest.Box) string {
 
 // hasViewCommand is whether the box's dsm has dsm view list (the kernel's contract 5)
 func hasViewCommand(b *dsmdtest.Box) bool {
-	cmd := exec.Command("dsm", "view", "list", "--json")
-	cmd.Env, cmd.Dir = b.Env, b.Dir
-	return cmd.Run() == nil
+	_, err := dsmdtest.Try(b.Env, b.Dir, "dsm", "view", "list", "--json")
+	return err == nil
 }
 
 // newEngine is an engine of the box's stores (scope host), wim's views through the seam unless

@@ -560,16 +560,22 @@ func (s *Server) recordList(ctx context.Context, p Params) (json.RawMessage, err
 	if err != nil {
 		return nil, err
 	}
-	keys, body, err := ParseKeys(keysv)
-	if err != nil {
-		return nil, err
-	}
 	view, err := p.str("view")
 	if err != nil {
 		return nil, err
 	}
-	if view != "" && (len(types) > 0 || body) {
-		return nil, unequal("view with type or body: the tool's")
+	if view != "" && len(types) > 0 {
+		return nil, unequal("view with type: the tool's")
+	}
+	var keys []string
+	var body bool
+	if view != "" {
+		keys, err = ParseViewKeys(keysv)
+	} else {
+		keys, body, err = ParseKeys(keysv)
+	}
+	if err != nil {
+		return nil, err
 	}
 	st, sn, release, err := s.snap(ctx, p)
 	if err != nil {
@@ -578,7 +584,7 @@ func (s *Server) recordList(ctx context.Context, p Params) (json.RawMessage, err
 	defer release()
 	var out string
 	if view != "" {
-		out, err = st.ViewList(ctx, sn, ViewQuery{Tool: view, Where: where, Keys: keys})
+		out, err = st.ViewList(ctx, sn, ViewQuery{Tool: view, Where: where, Keys: keys, Project: keysv != ""})
 	} else {
 		var ts []string
 		if ts, err = sn.TypesOf(types); err != nil {

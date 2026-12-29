@@ -107,13 +107,52 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 		t.Log("dsm has no --view yet (the kernel's contract 5): compared with --sql only")
 		return
 	}
-	for _, c := range []struct{ params, args string }{
-		{`{"view":"wim"}`, ""},
-		{`{"view":"wim","where":"id=` + strings.Join(ids, ",") + `"}`, "--where=id=" + strings.Join(ids, ",")},
-		{`{"view":"wim","where":"state=ready","keys":"id,state,blocked"}`, "--where=state=ready --keys=id,state,blocked"},
+	// dsm record list --view wim --json itself, on every item: --where (a scalar, a list's one
+	// value, KEY=, two ANDed, true as 1, a glob-looking value matched as it is) and --keys (in the
+	// order asked, a missing key null, a key twice, none: {})
+	idw := "id=" + strings.Join(ids, ",")
+	for _, c := range []struct {
+		where []string
+		keys  string
+	}{
+		{nil, ""},
+		{[]string{idw}, ""},
+		{[]string{"state=ready"}, ""},
+		{[]string{"state=ready,draft"}, ""},
+		{[]string{"tags=fleet"}, ""},
+		{[]string{"tags=fleet,toolkit"}, ""},
+		{[]string{"unit_id="}, ""},
+		{[]string{"tags="}, ""},
+		{[]string{"needs="}, ""},
+		{[]string{"state=ready", "tags=fleet"}, ""},
+		{[]string{"tags=fleet", "unit_id="}, ""},
+		{[]string{"blocked=1"}, ""},
+		{[]string{"blocked=true"}, ""},
+		{[]string{"merged=0"}, ""},
+		{[]string{"id=" + ids[0][:len(ids[0])-1] + "*"}, ""},
+		{[]string{"state=re?dy,[d]raft"}, ""},
+		{[]string{"title=*"}, ""},
+		{nil, "id,state,blocked"},
+		{nil, "state,id,nope"},
+		{nil, "id,id"},
+		{nil, ","},
+		{[]string{"state=ready", "tags="}, "id,tags,unit_id,nope"},
 	} {
-		p := `{"store":"` + b.ID + `",` + strings.TrimPrefix(c.params, "{")
-		args := append([]string{"record", "list", "--store", b.ID, "--view", "wim"}, strings.Fields(c.args)...)
-		equal(t, p, mustCall(t, srv, "dsm.record.list", p), toolJSON(t, b, nil, args...))
+		p := map[string]any{"store": b.ID, "view": "wim"}
+		args := []string{"record", "list", "--store", b.ID, "--view", "wim"}
+		if c.where != nil {
+			p["where"] = c.where
+			for _, w := range c.where {
+				args = append(args, "--where", w)
+			}
+		}
+		if c.keys != "" {
+			p["keys"] = c.keys
+			args = append(args, "--keys", c.keys)
+		}
+		pj, _ := json.Marshal(p)
+		want := toolJSON(t, b, nil, args...)
+		equal(t, string(pj), mustCall(t, srv, "dsm.record.list", string(pj)), want)
+		t.Logf("%s: %d rows, equal", pj, len(rowsOf(t, want)))
 	}
 }

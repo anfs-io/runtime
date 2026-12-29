@@ -94,9 +94,30 @@ func (e *Engine) loadViews(ctx context.Context) (*viewSet, error) {
 
 // ViewQuery is a dsm.record.list {view: <tool>}: --where and --keys over the view's rows' JSON.
 type ViewQuery struct {
-	Tool  string
-	Where []Where
-	Keys  []string
+	Tool    string
+	Where   []Where
+	Keys    []string // in the order asked; a key twice is there twice, as dsm's json_object has it
+	Project bool     // --keys given: each row's object those keys alone (none: {})
+}
+
+// ParseViewKeys is --view's --keys as dsm reads it: comma-separated keys of the rows' JSON (body
+// one of them; empty ones skipped), in the order asked. A blank or a glob dsm splits or expands its
+// own way: not answered here.
+func ParseViewKeys(v string) ([]string, error) {
+	if strings.ContainsAny(v, " \t\n\r*?[") {
+		return nil, unequal("keys " + v + ": not as dsm splits it")
+	}
+	var keys []string
+	for _, k := range strings.Split(v, ",") {
+		switch {
+		case k == "":
+		case !reKey.MatchString(k):
+			return nil, unequal("keys " + k + ": no key of the view's rows")
+		default:
+			keys = append(keys, k)
+		}
+	}
+	return keys, nil
 }
 
 // ViewList is dsm record list --view <tool> --json's array over the snapshot.
@@ -116,13 +137,14 @@ func (s *Store) ViewList(ctx context.Context, sn *Snapshot, q ViewQuery) (string
 	for _, c := range q.Where {
 		w += " AND " + c.cond("v.json")
 	}
+	// --keys: dsm's json_object of each key asked, in that order, null where a row has none
 	obj := "v.json"
-	if len(q.Keys) > 0 {
-		in := make([]string, len(q.Keys))
+	if q.Project {
+		fl := make([]string, len(q.Keys))
 		for i, k := range q.Keys {
-			in[i] = sqlQ(k)
+			fl[i] = sqlQ(k) + ", json(v.json -> " + sqlQ(`$."`+k+`"`) + ")"
 		}
-		obj = "json((SELECT json_group_object(key, value) FROM json_each(v.json) WHERE key IN (" + strings.Join(in, ", ") + ")))"
+		obj = "json_object(" + strings.Join(fl, ", ") + ")"
 	}
 	sel := "SELECT '[' || coalesce(group_concat(o, ','), '') || ']' FROM (SELECT " + obj + " AS o FROM " + v.Rows +
 		" v WHERE " + w + " ORDER BY v.n)"

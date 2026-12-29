@@ -71,8 +71,13 @@ func Run(t testing.TB, env []string, dir, name string, args ...string) string {
 	return out
 }
 
+// Try is Run's, its failure returned.
+func Try(env []string, dir, name string, args ...string) (string, error) {
+	return run(env, dir, name, args...)
+}
+
 func run(env []string, dir, name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(lookPath(env, name), args...)
 	cmd.Env, cmd.Dir, cmd.Stdin = env, dir, nil
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -210,4 +215,25 @@ func (b *Box) DsmJSON(t testing.TB, args ...string) string {
 func (b *Box) Git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 	return Run(t, b.Env, b.Dir, "git", append([]string{"-C", dir}, args...)...)
+}
+
+// lookPath is name's first executable on env's PATH (the box's tools: exec's own lookup reads the
+// test process's), else name as it is.
+func lookPath(env []string, name string) string {
+	if strings.Contains(name, "/") {
+		return name
+	}
+	path := ""
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, "PATH="); ok {
+			path = v
+		}
+	}
+	for _, d := range filepath.SplitList(path) {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); d != "" && err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+			return p
+		}
+	}
+	return name
 }

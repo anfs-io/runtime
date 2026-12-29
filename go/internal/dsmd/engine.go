@@ -99,7 +99,7 @@ type Engine struct {
 // Start makes the engine ready; Close stops its watchers and frees its snapshots.
 func (e *Engine) Start(ctx context.Context) {
 	if e.Dsm == "" {
-		e.Dsm = "dsm"
+		e.Dsm = e.lookPath("dsm")
 	}
 	if e.Logf == nil {
 		e.Logf = func(string, ...any) {}
@@ -136,6 +136,21 @@ func (e *Engine) getenv(k string) string {
 		}
 	}
 	return ""
+}
+
+// lookPath is name's first executable on the tools' PATH (Env's: exec's own lookup reads the
+// process's), else name as it is (no Env: the process's).
+func (e *Engine) lookPath(name string) string {
+	if e.Env == nil {
+		return name
+	}
+	for _, d := range filepath.SplitList(e.getenv("PATH")) {
+		p := filepath.Join(d, name)
+		if fi, err := os.Stat(p); d != "" && err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0 {
+			return p
+		}
+	}
+	return name
 }
 
 // anfsHome is $ANFS_<KIND>_HOME, else $XDG_<KIND>_HOME/anfs, else ~/<def>/anfs.
