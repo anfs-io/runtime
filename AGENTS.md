@@ -1,6 +1,6 @@
 # runtime: for agents
 
-The toolkit's compiled programs. Today: `anfsd` (Go, `go/`). Plans are in anfs-io/docs
+The toolkit's compiled programs. Today: `anfsd` and `dsmd`, the store engine kept resident (Go, `go/`). Plans are in anfs-io/docs
 (`units/agents/02-daemon/`, `units/agents/05-spec/`); the event profile is anfs-io/events
 (https://github.com/anfs-io/events: SPEC.md, REGISTRY.md, the schema and the conformance examples,
 vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer tag's, with its
@@ -12,6 +12,7 @@ vendored in `go/internal/cloudevent/testdata/spec/`; updating is copying a newer
 ```
 go/go.mod                    module github.com/anfs-io/runtime/go
 go/cmd/anfsd                 run | ship --once | rules | match | render | validate | migrate | version | help
+go/cmd/dsmd                  serve [--socket] [--scope] [--load] | call | version (lifeboat anfs-sujq3, keel anfs-klmu0)
 go/internal/config           anfsd.env (the kernel's settings-file rules), the XDG paths, NATS's port and password,
                              link.env (alone, hub, leaf: spec 0.50.0) and the host's name (Host)
 go/internal/cloudevent       the profile (anfs-io/events, anfsv 1): Parse validates an event (an *Error
@@ -84,7 +85,17 @@ go/internal/rpc              the toolkit API (anfs-rgori): anfs rpc's wire from 
                              method table the CLI's (anfs __rpctable), a mapped method one process
                              (argv.go: __argv's mapping; run.go: the result as anfs rpc makes it), the
                              rest anfs rpc --grant G's, relayed; persistent, concurrent connections;
-                             TCP with the token line, unix sockets, systemd's (listen.go)
+                             TCP with the token line, unix sockets, systemd's (listen.go); a read the
+                             table declares x-anfs-served-by forwarded to that server's socket, the tool
+                             when it refuses (forward.go); one declared x-anfs-cache: store kept by the
+                             versions of the stores it names (cache.go). Names no tool and no server
+go/internal/dsmd             dsmd: per document store a snapshot of dsm's SQLite index in memory
+                             (sqlite.go: modernc.org/sqlite, CGO_ENABLED=0), refreshed by file events and
+                             a 30 s reconcile (watch.go, git.go: blobs, not mtimes), its reads dsm's SQL
+                             (reads.go) and the tools' declared views (views.go), one read socket
+                             (server.go); answers only what equals the tool's --json, else 69. Read only
+                             (its writes after zinc). dsmdtest: the tests' sandbox of a store copy
+                             (DSMD_TEST_STORE; testdata/sandbox.sh), where the real dsm runs
 go/internal/podman           podman events -> container.*, pod.* in the machine scope: kept statuses, health
                              changes only, coalesced per container/status/second, 20/s; the child
                              restarted after 5, 10, 30, 60 s; podman.connected/disconnected; podman.json
@@ -134,7 +145,12 @@ go/test/e2e.bats             the real nats-server and the built anfsd in a temp 
   and a server on a random port. Never `pkill`; kill by pid.
 - Dependencies are pinned in `go.mod`; a new one is a decision in the plan (02b added
   go.yaml.in/yaml/v3 v3.0.5 for space.yml; 05b santhosh-tekuri/jsonschema/v6 v6.0.3, in tests only:
-  the spec's schema over its examples).
+  the spec's schema over its examples; lifeboat Q12 a modernc.org/sqlite v1.64.0 for dsmd).
+- **dsmd answers equal or not at all.** A result is byte for byte what the tool's `--json` gives
+  through anfs rpc; a params shape it does not answer the same way (a filter, a page, `--up`,
+  `--at`, `--sql`, a store in doubt) is 69, and anfsd runs the tool. Its tests compare with the
+  real dsm on a sandbox of a store copy (`DSMD_TEST_STORE`: a `git clone` of a docs store, its
+  remote removed), never a real store or the live index; without it they skip.
 - **An answer is the person's line, never a run's** (anfs-1e99h). The lander acts on
   `message.answered` and `message.sent` (kind approval) only when the line is this host's, no run
   wrote it (no `actorrun`) and its actor is no claim (no `actorclaimed`), never anfsd's; never on
