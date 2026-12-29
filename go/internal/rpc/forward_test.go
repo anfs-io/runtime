@@ -39,6 +39,8 @@ type fakeEngine struct {
 	got      []string // method params
 	answer   map[string]string
 	versions map[string]string
+	moved    uint64        // the versions changed so far (s.index.watch's count)
+	movedCh  chan struct{} // closed at each change
 	delay    time.Duration
 	l        net.Listener
 }
@@ -84,6 +86,10 @@ func (f *fakeEngine) serve(c net.Conn) {
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil {
 			return
+		}
+		if strings.HasSuffix(req.Method, ".index.watch") {
+			f.watchAnswer(c, req.ID, req.Params)
+			continue
 		}
 		f.mu.Lock()
 		f.got = append(f.got, req.Method+" "+string(req.Params))
@@ -131,8 +137,58 @@ func (f *fakeEngine) calls(method string) []string {
 func (f *fakeEngine) set(method, res string) { f.mu.Lock(); f.answer[method] = res; f.mu.Unlock() }
 func (f *fakeEngine) version(store, v string) {
 	f.mu.Lock()
+	if f.versions[store] != v {
+		f.moved++
+		if f.movedCh != nil {
+			close(f.movedCh)
+			f.movedCh = nil
+		}
+	}
 	f.versions[store] = v
 	f.mu.Unlock()
+}
+
+// watchAnswer is dsmd's dsm.index.watch as the fake has it: {moved: n} at once without after,
+// else once n > after or after wait seconds; "nowatch" set: no such method
+func (f *fakeEngine) watchAnswer(c net.Conn, id, params json.RawMessage) {
+	var p struct {
+		After *uint64  `json:"after"`
+		Wait  *float64 `json:"wait"`
+	}
+	_ = json.Unmarshal(params, &p)
+	f.mu.Lock()
+	f.got = append(f.got, "watch "+string(params))
+	_, no := f.answer["nowatch"]
+	f.mu.Unlock()
+	if no {
+		fmt.Fprintf(c, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"no method"}}`+"\n", id)
+		return
+	}
+	d := 60 * time.Second
+	if p.Wait != nil {
+		d = time.Duration(*p.Wait * float64(time.Second))
+	}
+	deadline := time.After(d)
+	for {
+		f.mu.Lock()
+		n := f.moved
+		if p.After == nil || n > *p.After {
+			f.mu.Unlock()
+			fmt.Fprintf(c, `{"jsonrpc":"2.0","id":%s,"result":{"moved":%d}}`+"\n", id, n)
+			return
+		}
+		if f.movedCh == nil {
+			f.movedCh = make(chan struct{})
+		}
+		ch := f.movedCh
+		f.mu.Unlock()
+		select {
+		case <-ch:
+		case <-deadline:
+			fmt.Fprintf(c, `{"jsonrpc":"2.0","id":%s,"result":{"moved":%d}}`+"\n", id, n)
+			return
+		}
+	}
 }
 
 // storeTable is a table of the tool s: records (served by the engine, cacheable), count

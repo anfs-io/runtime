@@ -2,6 +2,7 @@ package dsmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -288,4 +289,63 @@ func TestKindsRegisterIsSeen(t *testing.T) {
 	}
 	eventually(t, 30*time.Second, func() bool { return version(t, srv, b) == v0 })
 	mustCall(t, srv, "dsm.record.list", units)
+}
+
+// dsm.index.watch (anfs-a58qo): without after, the snapshots swapped in so far at once; with it,
+// an answer once a store's version moved (a hand edit), else after wait as it was; its params
+// checked.
+func TestIndexWatchAnswersWhenAVersionMoves(t *testing.T) {
+	b := dsmdtest.Get(t)
+	e := newEngine(t, b, nil)
+	srv := &Server{Eng: e}
+	loaded(t, e, b)
+	var w struct {
+		Moved uint64 `json:"moved"`
+	}
+	if err := jsonUnmarshal(mustCall(t, srv, "dsm.index.watch", `{}`), &w); err != nil {
+		t.Fatal(err)
+	}
+	n := w.Moved
+	if n == 0 {
+		t.Fatal("a loaded store and no snapshot swapped in")
+	}
+	t0 := time.Now()
+	if err := jsonUnmarshal(mustCall(t, srv, "dsm.index.watch", fmt.Sprintf(`{"after":%d,"wait":0.2}`, n)), &w); err != nil {
+		t.Fatal(err)
+	}
+	if w.Moved != n || time.Since(t0) < 150*time.Millisecond {
+		t.Fatalf("nothing moved: %d after %s, want %d after the wait", w.Moved, time.Since(t0), n)
+	}
+	done := make(chan uint64, 1)
+	go func() {
+		var got struct {
+			Moved uint64 `json:"moved"`
+		}
+		res, err := call(t, srv, "dsm.index.watch", fmt.Sprintf(`{"after":%d,"wait":20}`, n))
+		if err == nil {
+			_ = jsonUnmarshal(res, &got)
+		}
+		done <- got.Moved
+	}()
+	v0 := version(t, srv, b)
+	file, title := anItem(t, b)
+	t0 = time.Now()
+	retitle(t, b, file, title, title+" (watched)")
+	select {
+	case got := <-done:
+		if got <= n {
+			t.Fatalf("answered %d, after %d", got, n)
+		}
+		t.Logf("the watch answered %s after a hand edit", time.Since(t0).Round(time.Millisecond))
+	case <-time.After(15 * time.Second):
+		t.Fatal("no answer 15 s after a hand edit")
+	}
+	if version(t, srv, b) == v0 {
+		t.Fatal("answered, and the version did not move")
+	}
+	for _, bad := range []string{`{"after":-1}`, `{"after":"x"}`, `{"wait":"x"}`, `{"store":"x"}`} {
+		if _, err := call(t, srv, "dsm.index.watch", bad); err == nil {
+			t.Fatalf("%s: answered", bad)
+		}
+	}
 }

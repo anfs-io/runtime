@@ -95,6 +95,55 @@ type Engine struct {
 
 	viewMu sync.Mutex
 	views  *viewSet
+
+	movedMu sync.Mutex
+	movedN  uint64        // the snapshots swapped in so far, every store's (a version moved)
+	movedCh chan struct{} // closed, and made again, at each: what WaitMoved waits on
+}
+
+// Moved is how many snapshots were swapped in so far (each a store's version moved).
+func (e *Engine) Moved() uint64 {
+	e.movedMu.Lock()
+	defer e.movedMu.Unlock()
+	return e.movedN
+}
+
+// moved counts a swap and wakes WaitMoved's waiters.
+func (e *Engine) moved() {
+	e.movedMu.Lock()
+	defer e.movedMu.Unlock()
+	e.movedN++
+	if e.movedCh != nil {
+		close(e.movedCh)
+		e.movedCh = nil
+	}
+}
+
+// WaitMoved waits until more than after snapshots were swapped in, at most d (or ctx's end), and
+// is the count then (after itself when nothing moved).
+func (e *Engine) WaitMoved(ctx context.Context, after uint64, d time.Duration) uint64 {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	for {
+		e.movedMu.Lock()
+		n := e.movedN
+		if n > after {
+			e.movedMu.Unlock()
+			return n
+		}
+		if e.movedCh == nil {
+			e.movedCh = make(chan struct{})
+		}
+		ch := e.movedCh
+		e.movedMu.Unlock()
+		select {
+		case <-ch:
+		case <-t.C:
+			return n
+		case <-ctx.Done():
+			return n
+		}
+	}
 }
 
 // Start makes the engine ready; Close stops its watchers and frees its snapshots.
@@ -624,6 +673,7 @@ func (s *Store) swap(n *Snapshot) {
 		old.retire()
 	}
 	s.unknown.Store(false)
+	s.eng.moved()
 }
 
 func (s *Store) close() {

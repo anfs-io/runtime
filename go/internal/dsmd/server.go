@@ -401,6 +401,7 @@ func (s *Server) table() map[string]Method {
 	}}
 	m["dsm.store.list"] = Method{Summary: "dsm store list --json: every store (scope host), or --store's", Run: s.storeList}
 	m["dsm.index.list"] = Method{Summary: "the versions of the stores named, loaded and sure (contract 3)", Run: s.indexList}
+	m["dsm.index.watch"] = Method{Summary: "answers when a store's version moves: the snapshots swapped in so far (anfsd's)", Run: s.indexWatch}
 	m["dsm.record.list"] = Method{Summary: "dsm record list --json: --type, --where, --keys, or a tool's view (view)", Run: s.recordList}
 	m["dsm.question.list"] = Method{Summary: "dsm question list --json: a store's questions, a record's, --state's", Run: s.questionList}
 	for _, n := range []string{"dsm.record.show", "dsm.record.resolve", "dsm.store.show", "dsm.index"} {
@@ -525,6 +526,40 @@ func (s *Server) indexList(ctx context.Context, p Params) (json.RawMessage, erro
 		}
 	}
 	return marshal(map[string]any{"versions": out})
+}
+
+// WatchMost is the longest dsm.index.watch waits (its wait param's ceiling).
+const WatchMost = 60 * time.Second
+
+// dsm.index.watch {after, wait}: {moved: N}, the snapshots swapped in so far, every store's
+// (each a version moved). With after, answered once more than after were (a store's version
+// moved since the caller's last), or after wait seconds (default and at most 60) as it is;
+// without, at once. anfsd's, not a tool's: it learns of a moved version as it moves and reads
+// the versions again (dsm.index.list), rather than at the next read (anfs-a58qo).
+func (s *Server) indexWatch(ctx context.Context, p Params) (json.RawMessage, error) {
+	if err := p.only("after", "wait"); err != nil {
+		return nil, err
+	}
+	var after, wait *float64
+	for k, v := range map[string]**float64{"after": &after, "wait": &wait} {
+		raw, ok := p[k]
+		if !ok || isNull(raw) {
+			continue
+		}
+		var n float64
+		if json.Unmarshal(raw, &n) != nil || n < 0 {
+			return nil, &RPCError{Code: -32602, Message: "invalid params: " + k + " is a number, 0 or more"}
+		}
+		*v = &n
+	}
+	if after == nil {
+		return marshal(map[string]any{"moved": s.Eng.Moved()})
+	}
+	d := WatchMost
+	if wait != nil && time.Duration(*wait*float64(time.Second)) < d {
+		d = time.Duration(*wait * float64(time.Second))
+	}
+	return marshal(map[string]any{"moved": s.Eng.WaitMoved(ctx, uint64(*after), d)})
 }
 
 // visible is whether a read of store from may see store other (the scope, contract 6).

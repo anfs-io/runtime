@@ -156,3 +156,39 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 		t.Logf("%s: %d rows, equal", pj, len(rowsOf(t, want)))
 	}
 }
+
+// A kind's view (a package's meta.dsm.view kinds: wim.units, wim unit list's rows; anfs-a58qo)
+// answered as dsm record list --view <tool>.<kind> --json answers it: every unit, and a preload's
+// units by --where unit=. Skipped while the installed dsm declares no such view.
+func TestAKindsViewEqualsTheTools(t *testing.T) {
+	b := dsmdtest.Get(t)
+	if !hasViewCommand(b) {
+		t.Skip("dsm has no --view")
+	}
+	views := dsmdtest.Run(t, b.Env, b.Dir, "dsm", "view", "list", "--json")
+	if !strings.Contains(views, `"tool":"wim.units"`) {
+		t.Skip("no view wim.units declared here (wim's package.yml: its view's kinds)")
+	}
+	e := newEngine(t, b, nil)
+	srv := &Server{Eng: e}
+	want := toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "wim.units")
+	rows := rowsOf(t, want)
+	if len(rows) == 0 {
+		t.Fatal("the store has no units")
+	}
+	equal(t, "every unit", mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim.units"}`), want)
+	var units []string
+	for i, r := range rows {
+		var o struct {
+			Unit string `json:"unit"`
+		}
+		_ = json.Unmarshal(r, &o)
+		if i%3 == 0 {
+			units = append(units, o.Unit)
+		}
+	}
+	w := "unit=" + strings.Join(units, ",")
+	want = toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "wim.units", "--where", w)
+	equal(t, w, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim.units","where":["`+w+`"]}`), want)
+	t.Logf("%d units, %d by %s: equal", len(rows), len(rowsOf(t, want)), w)
+}

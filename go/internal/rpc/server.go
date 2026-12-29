@@ -44,17 +44,19 @@ type Server struct {
 	loaded  chan struct{} // closed when the first load ends
 	stats   Stats
 	cache   readCache
+	watch   watches
 }
 
 // Stats is what the server counts, for its log line and tests: the requests the table answered
 // (Fast) and the CLI's (Fallback); the reads forwarded to the server that serves them and
 // answered there (Forwarded), or refused there and run by the tool (ForwardRefused); the kept
 // reads answered from the cache (CacheHits) or run (CacheMisses), and run again in the background
-// after a move (Reruns).
+// after a move (Reruns); the moves a version source's watch told of (Watched).
 type Stats struct {
 	Fast, Fallback, Connections    int64
 	Forwarded, ForwardRefused      int64
 	CacheHits, CacheMisses, Reruns int64
+	Watched                        int64
 }
 
 func (s *Server) init() {
@@ -145,6 +147,7 @@ func (s *Server) Start(ctx context.Context) {
 	s.loading = true
 	s.mu.Unlock()
 	go s.reload(ctx, "loaded")
+	go s.watchSources(ctx)
 }
 
 func (s *Server) reload(ctx context.Context, what string) {
