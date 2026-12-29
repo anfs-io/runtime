@@ -3,7 +3,6 @@
 # here fails. Pay a debt, then delete its line. Never add a line without an item that says how
 # it goes away: precedent is not permission.
 go/cmd/anfsd/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
-go/cmd/anfsd/inbox_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/cmd/anfsd/pause_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation (anfsd's harness adapter is the one named)
 go/internal/cloudevent/cloudevent_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/cloudevent/conformance_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
@@ -37,7 +36,6 @@ go/internal/land/land_test.go:claude anfs-6g8un # tests: a harness or stack name
 go/internal/land/outcome_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/land/summary.go:claude anfs-6g8un # code or its comments
-go/internal/sessionwatch/sessionwatch.go:herdr anfs-6g8un # code or its comments
 go/internal/space/space_test.go:antigravity anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/space/space_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/space/space_test.go:firstmate anfs-6g8un # tests: a harness or stack name as sample data or env isolation
