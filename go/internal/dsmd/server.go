@@ -147,27 +147,32 @@ func (s *Server) init() {
 // Methods is the method table (rpc.discover's).
 func (s *Server) Methods() map[string]Method { s.init(); return s.methods }
 
-// DefaultSocket is dsmd's socket (contract 1; the paths register's entry, the kernel's): macOS
-// $ANFS_STATE_HOME/tools/dsmd/dsmd.sock, Linux $XDG_RUNTIME_DIR/anfs/dsmd.sock.
-func DefaultSocket(getenv func(string) string, goos string) string {
-	if goos == "linux" {
+// DefaultSocket is dsmd's socket, the paths register's entry (the kernel's distro/lib/anfs/paths:
+// socket, base runtime, sockets/<name>): the runtime base is ANFS_RUNTIME_HOME, else
+// $XDG_RUNTIME_DIR/anfs, else the state base (ANFS_STATE_HOME, else $XDG_STATE_HOME/anfs, else
+// ~/.local/state/anfs: macOS, which has no runtime directory); then sockets/dsmd.sock.
+func DefaultSocket(getenv func(string) string) string {
+	base := getenv("ANFS_RUNTIME_HOME")
+	if base == "" {
 		if d := getenv("XDG_RUNTIME_DIR"); d != "" {
-			return filepath.Join(d, "anfs", "dsmd.sock")
+			base = filepath.Join(d, "anfs")
 		}
 	}
-	state := getenv("ANFS_STATE_HOME")
-	if state == "" {
-		base := getenv("XDG_STATE_HOME")
-		if base == "" {
+	if base == "" {
+		base = getenv("ANFS_STATE_HOME")
+	}
+	if base == "" {
+		st := getenv("XDG_STATE_HOME")
+		if st == "" {
 			home := getenv("HOME")
 			if home == "" {
 				home, _ = os.UserHomeDir()
 			}
-			base = filepath.Join(home, ".local", "state")
+			st = filepath.Join(home, ".local", "state")
 		}
-		state = filepath.Join(base, "anfs")
+		base = filepath.Join(st, "anfs")
 	}
-	return filepath.Join(state, "tools", "dsmd", "dsmd.sock")
+	return filepath.Join(base, "sockets", "dsmd.sock")
 }
 
 // Listen opens the socket at path (its directory made 0700, the socket 0600) and answers it

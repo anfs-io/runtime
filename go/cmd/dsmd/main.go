@@ -4,8 +4,8 @@
 //	dsmd call [--socket <path>] <method> [<json> | key=value...]
 //	dsmd version
 //
-// serve answers on its socket (the default: macOS $ANFS_STATE_HOME/tools/dsmd/dsmd.sock, Linux
-// $XDG_RUNTIME_DIR/anfs/dsmd.sock; mode 0600), each store loaded on its first ask (--load: at
+// serve answers on its socket (the default: the paths register's, <the runtime base>/sockets/dsmd.sock:
+// Linux $XDG_RUNTIME_DIR/anfs, macOS the state base, ~/.local/state/anfs; mode 0600), each store loaded on its first ask (--load: at
 // once); its scope is machine.yml's dsmd.scope unless --scope (the default organisation). call
 // is a client: one request, its result on stdout; an error's code is the exit status (1 when it
 // is none of the tools'), its message on stderr; 69 when no dsmd answers.
@@ -19,7 +19,6 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -60,7 +59,7 @@ func (l *list) Set(v string) error { *l = append(*l, v); return nil }
 
 func serve(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	sock := fs.String("socket", dsmd.DefaultSocket(os.Getenv, runtime.GOOS), "the socket's path")
+	sock := fs.String("socket", dsmd.DefaultSocket(os.Getenv), "the socket's path")
 	scope := fs.String("scope", "", "host, organisation or space (default: machine.yml's dsmd.scope, else organisation)")
 	var load list
 	fs.Var(&load, "load", "a store to load at once (repeat)")
@@ -114,7 +113,7 @@ func serve(args []string) int {
 
 func call(args []string) int {
 	fs := flag.NewFlagSet("call", flag.ExitOnError)
-	sock := fs.String("socket", dsmd.DefaultSocket(os.Getenv, runtime.GOOS), "the socket's path")
+	sock := fs.String("socket", dsmd.DefaultSocket(os.Getenv), "the socket's path")
 	_ = fs.Parse(args)
 	rest := fs.Args()
 	if len(rest) < 1 {

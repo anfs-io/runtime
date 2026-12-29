@@ -193,15 +193,21 @@ func TestScopeFromMachineYML(t *testing.T) {
 	}
 	env := map[string]string{"HOME": "/h", "ANFS_STATE_HOME": "/s", "XDG_RUNTIME_DIR": "/r"}
 	get := func(k string) string { return env[k] }
-	if p := DefaultSocket(get, "darwin"); p != "/s/tools/dsmd/dsmd.sock" {
-		t.Errorf("macOS: %s", p)
+	if p := DefaultSocket(get); p != "/r/anfs/sockets/dsmd.sock" {
+		t.Errorf("a runtime directory (Linux): %s", p)
 	}
-	if p := DefaultSocket(get, "linux"); p != "/r/anfs/dsmd.sock" {
-		t.Errorf("Linux: %s", p)
+	env["ANFS_RUNTIME_HOME"] = "/a"
+	if p := DefaultSocket(get); p != "/a/sockets/dsmd.sock" {
+		t.Errorf("ANFS_RUNTIME_HOME: %s", p)
+	}
+	delete(env, "ANFS_RUNTIME_HOME")
+	delete(env, "XDG_RUNTIME_DIR")
+	if p := DefaultSocket(get); p != "/s/sockets/dsmd.sock" {
+		t.Errorf("no runtime directory (macOS): %s", p)
 	}
 	delete(env, "ANFS_STATE_HOME")
-	if p := DefaultSocket(get, "darwin"); p != "/h/.local/state/anfs/tools/dsmd/dsmd.sock" {
-		t.Errorf("macOS, no state home: %s", p)
+	if p := DefaultSocket(get); p != "/h/.local/state/anfs/sockets/dsmd.sock" {
+		t.Errorf("no runtime directory, no state home: %s", p)
 	}
 }
 
