@@ -232,3 +232,60 @@ func TestWhatChangesNothingReloadsNothing(t *testing.T) {
 		t.Fatalf("a burst of 20 writes: %d refreshes, want 1 or 2", n)
 	}
 }
+
+// The kinds register is an input of the store's version (the types dsm keeps): a change of it is
+// seen by its file events, the same bytes written again are none.
+func TestKindsRegisterIsSeen(t *testing.T) {
+	b := dsmdtest.Get(t)
+	e := newEngine(t, b, nil)
+	srv := &Server{Eng: e}
+	s := loaded(t, e, b)
+	reg := e.kindsFile()
+	text, err := os.ReadFile(reg)
+	if err != nil {
+		t.Skipf("no kinds register: %v", err)
+	}
+	t.Cleanup(func() { _ = os.WriteFile(reg, text, 0o644) })
+	var kept []string
+	for _, l := range strings.Split(string(text), "\n") {
+		if !strings.HasPrefix(l, "units ") {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == len(strings.Split(string(text), "\n")) {
+		t.Skip("the register declares no units")
+	}
+	units := `{"store":"` + b.ID + `","type":"units"}`
+	mustCall(t, srv, "dsm.record.list", units)
+	quiet(t, s, time.Second, "after the first load")
+	if err := os.WriteFile(reg, text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quiet(t, s, 2*time.Second, "after the register's same bytes written again")
+	v0 := version(t, srv, b)
+	// replaced as kinds.sh does it: a temporary file renamed
+	tmp := reg + ".1"
+	if err := os.WriteFile(tmp, []byte(strings.Join(kept, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := time.Now()
+	if err := os.Rename(tmp, reg); err != nil {
+		t.Fatal(err)
+	}
+	began := eventually(t, time.Second, func() bool {
+		s.statMu.Lock()
+		defer s.statMu.Unlock()
+		return s.LoadBegan.After(w)
+	})
+	// a change of the types is dsm index's whole build
+	took := eventually(t, 30*time.Second, func() bool { return version(t, srv, b) != v0 })
+	t.Logf("a change of the kinds register: its refresh begun in %s, seen in %s", began.Round(time.Millisecond), (began + took).Round(time.Millisecond))
+	if _, err := call(t, srv, "dsm.record.list", units); err == nil || err.Code != CodeUnavailable {
+		t.Fatalf("units with no units kind: %v, want not answered here", err)
+	}
+	if err := os.WriteFile(reg, text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, 30*time.Second, func() bool { return version(t, srv, b) == v0 })
+	mustCall(t, srv, "dsm.record.list", units)
+}

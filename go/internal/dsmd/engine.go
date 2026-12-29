@@ -746,7 +746,7 @@ func (s *Store) load(ctx context.Context, reason, pre string) error {
 	// changed them, takes it after
 	prev := s.Repos()
 	if pre == "" && s.cur.Load() != nil {
-		pre, _ = Fingerprint(ctx, s.eng.Env, s.Info().Source, prev)
+		pre, _ = s.fingerprint(ctx, prev)
 	}
 	var idx struct {
 		DB      string `json:"db"`
@@ -782,7 +782,7 @@ func (s *Store) load(ctx context.Context, reason, pre string) error {
 	if pre != "" && slices.Equal(prev, repos) {
 		n.Finger = pre
 	} else {
-		n.Finger, _ = Fingerprint(ctx, s.eng.Env, s.Info().Source, repos)
+		n.Finger, _ = s.fingerprint(ctx, repos)
 	}
 	if cur := s.cur.Load(); cur != nil && cur.Version == n.Version && !s.unknown.Load() {
 		cur.Finger = n.Finger
@@ -815,11 +815,31 @@ func (s *Store) check(ctx context.Context) (string, bool, error) {
 	if cur == nil {
 		return "", true, nil
 	}
-	f, err := Fingerprint(ctx, s.eng.Env, s.Info().Source, s.Repos())
+	f, err := s.fingerprint(ctx, s.Repos())
 	if err != nil {
 		return "", false, err
 	}
 	return f, f != cur.Finger, nil
+}
+
+// fingerprint is what a snapshot is built from: git's (Fingerprint) and the kinds register's,
+// by its blob (the record types dsm keeps are the register's, and in the store's version: a
+// register read while it was being built kept none, and only its next change undoes that).
+func (s *Store) fingerprint(ctx context.Context, repos []string) (string, error) {
+	f, err := Fingerprint(ctx, s.eng.Env, s.Info().Source, repos)
+	if err != nil {
+		return "", err
+	}
+	k := "-"
+	if b, err := os.ReadFile(s.eng.kindsFile()); err == nil {
+		k = BlobOf(b)[:12]
+	}
+	return f + ":" + k, nil
+}
+
+// kindsFile is the kinds register's cache, as core's kinds.sh finds it ($ANFS_STATE_HOME/kinds/declared).
+func (e *Engine) kindsFile() string {
+	return filepath.Join(e.anfsHome("STATE", ".local/state"), "kinds", "declared")
 }
 
 // Fresh makes sure (fresh: true): the reconcile's check now, and a refresh before answering

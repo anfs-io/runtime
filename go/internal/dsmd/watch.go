@@ -19,8 +19,9 @@ import (
 // blobs, not mtimes; lifeboat Q5). A Chmod alone is no change: kqueue (macOS) reports a read's
 // access as one (NOTE_ATTRIB), so dsm index's own reads were a refresh each, a loop (chive,
 // anfs-550zy). A lost event (inotify's overflow, an error of the watcher) rescans the store: it
-// answers "not loaded" until the rescan is done. The reconcile (Store.run) catches what no event
-// told of (a mode change among them).
+// answers "not loaded" until the rescan is done. The kinds register's cache (its directory: it is
+// replaced by a rename) is watched too: the types dsm keeps are its. The reconcile (Store.run)
+// catches what no event told of (a mode change among them).
 
 // gatherMax is how long a burst of events gathers at most, in Debounces: a steady stream still
 // refreshes.
@@ -101,6 +102,8 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 			return nil
 		})
 	}
+	kinds := s.eng.kindsFile()
+	_ = fw.Add(filepath.Dir(kinds))
 	addTree(src)
 	addGit(src)
 	for _, r := range s.Repos() {
@@ -126,6 +129,9 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 					continue
 				}
 				name := ev.Name
+				if filepath.Dir(name) == filepath.Dir(kinds) && name != kinds {
+					continue // the register's temporary file
+				}
 				inGit := strings.Contains(name, string(filepath.Separator)+".git")
 				if inGit && !gitRelevant(name) {
 					continue
@@ -154,8 +160,13 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 				fire = timer.C
 			case <-fire:
 				fire = nil
-				rel, _ := filepath.Rel(src, first)
-				s.Changed("file events: " + rel)
+				// the store's files by their path in it, the rest (a counted repo's refs, the
+				// kinds register) by theirs
+				what := first
+				if rel, err := filepath.Rel(src, first); err == nil && !strings.HasPrefix(rel, "..") {
+					what = rel
+				}
+				s.Changed("file events: " + what)
 				first = ""
 			case err, ok := <-fw.Errors:
 				if !ok {
