@@ -88,12 +88,15 @@ go/internal/rpc              the toolkit API (anfs-rgori): anfs rpc's wire from 
                              TCP with the token line, unix sockets, systemd's (listen.go); a read the
                              table declares x-anfs-served-by forwarded to that server's socket, the tool
                              when it refuses (forward.go); one declared x-anfs-cache: store kept by the
-                             versions of the stores it names (cache.go). Names no tool and no server
+                             versions of the stores it names (cache.go); a version source's watch
+                             (<ns>.index.watch) tells it of a move, and the recent reads run again
+                             then (watch.go). Names no tool and no server
 go/internal/dsmd             dsmd: per document store a snapshot of dsm's SQLite index in memory
                              (sqlite.go: modernc.org/sqlite, CGO_ENABLED=0), refreshed by file events and
                              a 30 s reconcile (watch.go, git.go: blobs, not mtimes), its reads dsm's SQL
                              (reads.go) and the tools' declared views (views.go), one read socket
-                             (server.go); answers only what equals the tool's --json, else 69. Read only
+                             (server.go); answers only what equals the tool's --json, else 69;
+                             dsm.index.watch answers when a snapshot is swapped in (anfsd's). Read only
                              (its writes after zinc). dsmdtest: the tests' sandbox of a store copy
                              (DSMD_TEST_STORE; testdata/sandbox.sh), where the real dsm runs
                              How it works: anfs-io/docs notes/dsmd-for-developers.md
