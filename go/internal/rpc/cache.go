@@ -26,6 +26,9 @@ import (
 // RecentFor is how long a read asked counts as recent: run again in the background after a move.
 const RecentFor = 10 * time.Minute
 
+// RerunAtOnce is how many of the recent reads run again at once after a move.
+const RerunAtOnce = 4
+
 // planned is a request the table answers: its method, params (streaming taken out), the
 // connection's grant and the run's
 type planned struct {
@@ -304,23 +307,37 @@ func (s *Server) rerunAfter(moved []string, except string) {
 	if len(keys) == 0 {
 		return
 	}
+	// the most recently asked first, RerunAtOnce at a time: the page open now is the one asked
+	// again soonest, and a slow tool's read does not hold up the others behind it
+	c.mu.Lock()
+	sort.SliceStable(keys, func(i, j int) bool { return c.recent[keys[i]].at.After(c.recent[keys[j]].at) })
+	c.mu.Unlock()
+	work := make(chan string)
 	go func() {
-		ctx := context.Background()
 		for _, k := range keys {
-			c.mu.Lock()
-			rr := c.recent[k]
-			c.mu.Unlock()
-			if rr != nil && s.current(ctx) == rr.p.t {
-				if v, _, ok := s.versions(ctx, rr.p.t, rr.names, rr.up); ok {
-					s.mu.Lock()
-					s.stats.Reruns++
-					s.mu.Unlock()
-					s.kept(ctx, k, v, rr.r, rr.p)
-				}
-			}
-			c.mu.Lock()
-			delete(c.rerunning, k)
-			c.mu.Unlock()
+			work <- k
 		}
+		close(work)
 	}()
+	for range min(RerunAtOnce, len(keys)) {
+		go func() {
+			ctx := context.Background()
+			for k := range work {
+				c.mu.Lock()
+				rr := c.recent[k]
+				c.mu.Unlock()
+				if rr != nil && s.current(ctx) == rr.p.t {
+					if v, _, ok := s.versions(ctx, rr.p.t, rr.names, rr.up); ok {
+						s.mu.Lock()
+						s.stats.Reruns++
+						s.mu.Unlock()
+						s.kept(ctx, k, v, rr.r, rr.p)
+					}
+				}
+				c.mu.Lock()
+				delete(c.rerunning, k)
+				c.mu.Unlock()
+			}
+		}()
+	}
 }

@@ -174,3 +174,34 @@ func TestCacheRunsRecentReadsAgainAfterAMove(t *testing.T) {
 		t.Fatalf("stats %+v", st)
 	}
 }
+
+// After a move the recent reads run again RerunAtOnce at a time, the most recently asked first
+// (anfs-a58qo): four slow reads take about one's time, not four's.
+func TestCacheRunsRecentReadsAgainTogether(t *testing.T) {
+	f := newStoreFixture(t)
+	f.eng.version("a", "v1")
+	f.eng.version("b", "w1")
+	f.eng.version("c", "x1")
+	params := []string{`{"store":"a"}`, `{"store":"a","up":true}`, `{"store":["a","b"]}`, `{"store":["a","c"]}`}
+	for i, p := range params {
+		f.serve(t, "read", req(i, "s.count", p))
+	}
+	os.WriteFile(filepath.Join(f.dir, "count.sleep"), []byte("0.6\n"), 0o644)
+	os.WriteFile(filepath.Join(f.dir, "count.json"), []byte(`{"count":7}`+"\n"), 0o644)
+	f.eng.version("a", "v2")
+	t0 := time.Now()
+	f.srv.rerunAfter([]string{"a"}, "")
+	waitFor(t, 5*time.Second, func() bool { return f.toolRuns("count") == 8 })
+	if d := time.Since(t0); d > 1800*time.Millisecond {
+		t.Fatalf("four reads of 0.6 s each run again in %s: one after another", d)
+	}
+	os.Remove(filepath.Join(f.dir, "count.sleep"))
+	for i, p := range params {
+		if got := resultOf(t, f.serve(t, "read", req(10+i, "s.count", p))[0]); got != `{"count":7}` {
+			t.Fatalf("%s after the reruns: %s", p, got)
+		}
+	}
+	if n := f.toolRuns("count"); n != 8 {
+		t.Fatalf("%d runs: not answered from the reruns", n)
+	}
+}
