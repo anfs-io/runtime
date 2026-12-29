@@ -1,0 +1,119 @@
+package dsmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/anfs-io/runtime/go/internal/dsmd/dsmdtest"
+)
+
+// views_test: wim's declared views over the snapshot (contract 5) equal the same SQL run by dsm
+// over the index on disk (dsm record list --sql of views.sql, then SELECT json FROM wim_list_json
+// ORDER BY n) on every item; --where over the rows' JSON (the ids of a preload, a state) and
+// --keys picked from them. Once dsm has --view (the kernel's contract 5), the same against
+// dsm record list --view wim --json itself.
+
+// viaSQL is the view's rows as dsm's --sql prints them (a row's json a line), as one array
+func viaSQL(t *testing.T, b *dsmdtest.Box, views string) []json.RawMessage {
+	t.Helper()
+	sql, err := os.ReadFile(views)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "q.sql")
+	if err := os.WriteFile(f, append(sql, []byte("\nSELECT json FROM wim_list_json ORDER BY n;\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := dsmdtest.Run(t, b.Env, b.Dir, "dsm", "record", "list", "--store", b.ID, "--sql", f)
+	var rows []json.RawMessage
+	for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if l != "" {
+			rows = append(rows, json.RawMessage(l))
+		}
+	}
+	return rows
+}
+
+func rowsOf(t *testing.T, raw json.RawMessage) []json.RawMessage {
+	t.Helper()
+	var rows []json.RawMessage
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatalf("rows: %v: %.200s", err, raw)
+	}
+	return rows
+}
+
+func sameRows(t *testing.T, what string, got, want []json.RawMessage) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("%s: %d rows, dsm's %d", what, len(got), len(want))
+	}
+	for i := range got {
+		if !bytes.Equal(got[i], want[i]) {
+			t.Fatalf("%s: row %d differs\n dsmd: %.400s\n dsm:  %.400s", what, i, got[i], want[i])
+		}
+	}
+}
+
+func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
+	b := dsmdtest.Get(t)
+	e := newEngine(t, b, nil)
+	srv := &Server{Eng: e}
+	want := viaSQL(t, b, wimViews(t, b))
+	if len(want) == 0 {
+		t.Fatal("the view has no rows")
+	}
+	got := rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim"}`))
+	sameRows(t, "every item", got, want)
+
+	// a preload's ids, in the view's order
+	var ids []string
+	var pick []json.RawMessage
+	byState := map[string][]json.RawMessage{}
+	for i, r := range want {
+		var o struct {
+			ID    string  `json:"id"`
+			State *string `json:"state"`
+		}
+		_ = json.Unmarshal(r, &o)
+		if i%7 == 0 {
+			ids = append(ids, o.ID)
+			pick = append(pick, r)
+		}
+		if o.State != nil {
+			byState[*o.State] = append(byState[*o.State], r)
+		}
+	}
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","where":"id=`+strings.Join(ids, ",")+`"}`))
+	sameRows(t, "a preload's ids", got, pick)
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","where":["state=ready"]}`))
+	sameRows(t, "state=ready", got, byState["ready"])
+	// keys: those of each row only
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","keys":"id,state"}`))
+	if len(got) != len(want) {
+		t.Fatalf("keys: %d rows", len(got))
+	}
+	var o map[string]any
+	_ = json.Unmarshal(got[0], &o)
+	if len(o) != 2 || o["id"] == nil {
+		t.Fatalf("keys id,state: %s", got[0])
+	}
+
+	if !hasViewCommand(b) {
+		t.Log("dsm has no --view yet (the kernel's contract 5): compared with --sql only")
+		return
+	}
+	for _, c := range []struct{ params, args string }{
+		{`{"view":"wim"}`, ""},
+		{`{"view":"wim","where":"id=` + strings.Join(ids, ",") + `"}`, "--where=id=" + strings.Join(ids, ",")},
+		{`{"view":"wim","where":"state=ready","keys":"id,state,blocked"}`, "--where=state=ready --keys=id,state,blocked"},
+	} {
+		p := `{"store":"` + b.ID + `",` + strings.TrimPrefix(c.params, "{")
+		args := append([]string{"record", "list", "--store", b.ID, "--view", "wim"}, strings.Fields(c.args)...)
+		equal(t, p, mustCall(t, srv, "dsm.record.list", p), toolJSON(t, b, nil, args...))
+	}
+}
