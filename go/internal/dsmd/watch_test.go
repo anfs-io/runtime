@@ -136,3 +136,99 @@ func TestReconcileAloneCatchesAChange(t *testing.T) {
 		t.Fatal("fresh: true answered from before the edit")
 	}
 }
+
+func refreshes(s *Store) int {
+	s.statMu.Lock()
+	defer s.statMu.Unlock()
+	return s.Refreshes
+}
+
+// quiet fails when the store is loaded again within d
+func quiet(t *testing.T, s *Store, d time.Duration, what string) {
+	t.Helper()
+	n := refreshes(s)
+	for t0 := time.Now(); time.Since(t0) < d; time.Sleep(20 * time.Millisecond) {
+		if m := refreshes(s); m != n {
+			s.statMu.Lock()
+			why := s.LastReason
+			s.statMu.Unlock()
+			t.Fatalf("%s: loaded again %d time(s) in %s (%s)", what, m-n, time.Since(t0).Round(time.Millisecond), why)
+		}
+	}
+}
+
+// chive (anfs-550zy): what changes no content reloads nothing. dsmd's own refresh runs dsm index,
+// which reads the store's files (the commits' map by git hash-object: on macOS kqueue reports the
+// access as a Chmod event); a read, a chmod to the same mode, a touch and the same bytes written
+// again are no change. A real write is seen under 1 s, and a burst of them is one refresh or two.
+func TestWhatChangesNothingReloadsNothing(t *testing.T) {
+	b := dsmdtest.Get(t)
+	e := newEngine(t, b, nil)
+	srv := &Server{Eng: e}
+	s := loaded(t, e, b)
+	quiet(t, s, 2*time.Second, "after the first load")
+	n0 := refreshes(s)
+	s.Refresh("test: a refresh of its own")
+	eventually(t, 5*time.Second, func() bool { return refreshes(s) > n0 })
+	quiet(t, s, 2*time.Second, "after its own refresh (dsm index's reads)")
+
+	file, title := anItem(t, b)
+	p := filepath.Join(b.Store, file)
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(b.Store, ".anfs", "commits-map.tsv")); err == nil {
+		for i := 0; i < 3; i++ {
+			b.Git(t, b.Store, "hash-object", "--", ".anfs/commits-map.tsv")
+		}
+	}
+	b.Git(t, b.Store, "hash-object", "--", file)
+	if err := os.Chmod(p, fi.Mode().Perm()); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := os.Chtimes(p, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, text, fi.Mode().Perm()); err != nil {
+		t.Fatal(err)
+	}
+	quiet(t, s, 2*time.Second, "after reads, a chmod, a touch and the same bytes written again")
+
+	v0 := version(t, srv, b)
+	n1 := refreshes(s)
+	retitle(t, b, file, title, title+" (a real write)")
+	// dsmd's part under 1 s (the events gathered, the fingerprint compared, the load begun); the
+	// load's own is dsm index's
+	w := time.Now()
+	began := eventually(t, time.Second, func() bool {
+		s.statMu.Lock()
+		defer s.statMu.Unlock()
+		return s.LoadBegan.After(w)
+	})
+	took := eventually(t, 5*time.Second, func() bool { return version(t, srv, b) != v0 })
+	t.Logf("a real write: its refresh begun in %s, seen in %s", began.Round(time.Millisecond), (began + took).Round(time.Millisecond))
+	quiet(t, s, 2*time.Second, "after a real write's refresh")
+	if n := refreshes(s) - n1; n != 1 {
+		t.Fatalf("a real write: %d refreshes, want 1", n)
+	}
+
+	n2 := refreshes(s)
+	for i := 0; i < 20; i++ {
+		retitle(t, b, file, title, title+" (a burst "+strings.Repeat("!", i+1)+")")
+		time.Sleep(20 * time.Millisecond)
+	}
+	eventually(t, 3*time.Second, func() bool {
+		res, err := call(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","type":"items","keys":"title"}`)
+		return err == nil && strings.Contains(string(res), "(a burst "+strings.Repeat("!", 20)+")")
+	})
+	quiet(t, s, 2*time.Second, "after a burst")
+	if n := refreshes(s) - n2; n < 1 || n > 2 {
+		t.Fatalf("a burst of 20 writes: %d refreshes, want 1 or 2", n)
+	}
+}

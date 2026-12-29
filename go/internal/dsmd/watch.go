@@ -14,10 +14,17 @@ import (
 
 // Every writer (lifeboat section 4: the tools, a hand edit, a pull, a commit in a
 // counted repo, a branch made): file events on the store's tree and on each repo's git refs
-// (HEAD, refs/heads, packed-refs), gathered for Debounce, then a refresh (dsm index, the snapshot
-// loaded again). A lost event (inotify's overflow, an error of the watcher) rescans the store: it
+// (HEAD, refs/heads, packed-refs), gathered for Debounce (a burst at most gatherMax), then a
+// refresh when the store's content differs from its snapshot's (Store.Changed: the fingerprint,
+// blobs, not mtimes; lifeboat Q5). A Chmod alone is no change: kqueue (macOS) reports a read's
+// access as one (NOTE_ATTRIB), so dsm index's own reads were a refresh each, a loop (chive,
+// anfs-550zy). A lost event (inotify's overflow, an error of the watcher) rescans the store: it
 // answers "not loaded" until the rescan is done. The reconcile (Store.run) catches what no event
-// told of.
+// told of (a mode change among them).
+
+// gatherMax is how long a burst of events gathers at most, in Debounces: a steady stream still
+// refreshes.
+const gatherMax = 10
 
 type watcher struct {
 	w    *fsnotify.Watcher
@@ -106,6 +113,7 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 		var timer *time.Timer
 		var fire <-chan time.Time
 		first := ""
+		var since time.Time
 		for {
 			select {
 			case <-ctx.Done():
@@ -113,6 +121,9 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 			case ev, ok := <-fw.Events:
 				if !ok {
 					return
+				}
+				if ev.Op == fsnotify.Chmod {
+					continue
 				}
 				name := ev.Name
 				inGit := strings.Contains(name, string(filepath.Separator)+".git")
@@ -129,18 +140,22 @@ func startWatch(ctx context.Context, s *Store) *watcher {
 					}
 				}
 				if first == "" {
-					first = name
+					first, since = name, time.Now()
+				}
+				wait := s.eng.Debounce
+				if rest := time.Until(since.Add(gatherMax * s.eng.Debounce)); rest < wait {
+					wait = max(rest, 0)
 				}
 				if timer == nil {
-					timer = time.NewTimer(s.eng.Debounce)
+					timer = time.NewTimer(wait)
 				} else {
-					timer.Reset(s.eng.Debounce)
+					timer.Reset(wait)
 				}
 				fire = timer.C
 			case <-fire:
 				fire = nil
 				rel, _ := filepath.Rel(src, first)
-				s.Refresh("file events: " + rel)
+				s.Changed("file events: " + rel)
 				first = ""
 			case err, ok := <-fw.Errors:
 				if !ok {

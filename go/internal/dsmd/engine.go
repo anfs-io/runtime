@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -558,11 +559,14 @@ type Store struct {
 	loaded  chan struct{} // closed after the first load (ok or not)
 	loadErr atomic.Pointer[error]
 	unknown atomic.Bool // a lost event, a failed refresh, a fault: "not loaded" until reloaded
+	force   atomic.Bool // a refresh asked for whatever the content (Refresh), not only on a change
 
 	statMu     sync.Mutex
 	repos      []string // the counted repos' directories (from the index)
 	LastRescan time.Time
 	Refreshes  int
+	Unchanged  int       // file events that changed no content: no refresh
+	LoadBegan  time.Time // when the last load began
 	LastReason string
 }
 
@@ -630,6 +634,15 @@ func (s *Store) close() {
 
 // Refresh asks for a refresh (dsm index, then the snapshot loaded again from its file), coalesced.
 func (s *Store) Refresh(reason string) {
+	s.force.Store(true)
+	s.ask(reason)
+}
+
+// Changed asks for a refresh if the store's content differs from its snapshot's (file events:
+// the fingerprint compared first, so an event that changed nothing reloads nothing), coalesced.
+func (s *Store) Changed(reason string) { s.ask(reason) }
+
+func (s *Store) ask(reason string) {
 	s.statMu.Lock()
 	s.LastReason = reason
 	s.statMu.Unlock()
@@ -657,7 +670,7 @@ func (s *Store) run(ctx context.Context) {
 			s.unknown.Store(true)
 		}
 	}()
-	err := s.load(ctx, "first ask")
+	err := s.load(ctx, "first ask", "")
 	if err != nil {
 		s.loadErr.Store(&err)
 		s.unknown.Store(true)
@@ -678,19 +691,30 @@ func (s *Store) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-s.kick:
-			s.refreshNow(ctx)
+			pre := ""
+			if !s.force.Swap(false) && s.Sure() {
+				f, changed, err := s.check(ctx)
+				if err == nil && !changed {
+					s.statMu.Lock()
+					s.Unchanged++
+					s.statMu.Unlock()
+					continue
+				}
+				pre = f
+			}
+			s.refreshNow(ctx, pre)
 		case <-tick.C:
-			if changed, _ := s.Check(ctx); changed || s.unknown.Load() {
+			if f, changed, _ := s.check(ctx); changed || s.unknown.Load() {
 				s.statMu.Lock()
 				s.LastReason = "the reconcile"
 				s.statMu.Unlock()
-				s.refreshNow(ctx)
+				s.refreshNow(ctx, f)
 			}
 		}
 	}
 }
 
-func (s *Store) refreshNow(ctx context.Context) {
+func (s *Store) refreshNow(ctx context.Context, pre string) {
 	defer func() {
 		if r := recover(); r != nil {
 			s.eng.Logf("dsmd: %s: a fault while refreshing: %v (marked unknown)", s.ID, r)
@@ -700,7 +724,7 @@ func (s *Store) refreshNow(ctx context.Context) {
 	s.statMu.Lock()
 	reason := s.LastReason
 	s.statMu.Unlock()
-	if err := s.load(ctx, reason); err != nil {
+	if err := s.load(ctx, reason, pre); err != nil {
 		s.eng.Logf("dsmd: %s: refresh failed: %v (marked unknown)", s.ID, err)
 		s.loadErr.Store(&err)
 		s.unknown.Store(true)
@@ -708,11 +732,22 @@ func (s *Store) refreshNow(ctx context.Context) {
 }
 
 // load brings dsm's index current (dsm index) and loads it into a new snapshot, swapped in
-// unless its version is the current one's (then the warm answers stay).
-func (s *Store) load(ctx context.Context, reason string) error {
+// unless its version is the current one's (then the warm answers stay). pre is the store's
+// fingerprint taken just before (the check's), "" none.
+func (s *Store) load(ctx context.Context, reason, pre string) error {
 	s.lmu.Lock()
 	defer s.lmu.Unlock()
 	t0 := time.Now()
+	s.statMu.Lock()
+	s.LoadBegan = t0
+	s.statMu.Unlock()
+	// the fingerprint as of before dsm index (a change during it is a change after it: the next
+	// check sees it); the counted repos are the last load's, so a first load, or one that
+	// changed them, takes it after
+	prev := s.Repos()
+	if pre == "" && s.cur.Load() != nil {
+		pre, _ = Fingerprint(ctx, s.eng.Env, s.Info().Source, prev)
+	}
 	var idx struct {
 		DB      string `json:"db"`
 		Version string `json:"version"`
@@ -744,7 +779,11 @@ func (s *Store) load(ctx context.Context, reason string) error {
 	s.statMu.Lock()
 	s.repos = repos
 	s.statMu.Unlock()
-	n.Finger, _ = Fingerprint(ctx, s.eng.Env, s.Info().Source, repos)
+	if pre != "" && slices.Equal(prev, repos) {
+		n.Finger = pre
+	} else {
+		n.Finger, _ = Fingerprint(ctx, s.eng.Env, s.Info().Source, repos)
+	}
 	if cur := s.cur.Load(); cur != nil && cur.Version == n.Version && !s.unknown.Load() {
 		cur.Finger = n.Finger
 		n.retire()
@@ -766,25 +805,31 @@ func (s *Store) load(ctx context.Context, reason string) error {
 // Check is the reconcile's check: whether git says the store differs from what its snapshot was
 // built from (its fingerprint).
 func (s *Store) Check(ctx context.Context) (bool, error) {
+	_, changed, err := s.check(ctx)
+	return changed, err
+}
+
+// check is Check's, with the fingerprint now ("" when there is no snapshot or git failed).
+func (s *Store) check(ctx context.Context) (string, bool, error) {
 	cur := s.cur.Load()
 	if cur == nil {
-		return true, nil
+		return "", true, nil
 	}
 	f, err := Fingerprint(ctx, s.eng.Env, s.Info().Source, s.Repos())
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	return f != cur.Finger, nil
+	return f, f != cur.Finger, nil
 }
 
 // Fresh makes sure (fresh: true): the reconcile's check now, and a refresh before answering
 // when it differs.
 func (s *Store) Fresh(ctx context.Context) error {
-	changed, err := s.Check(ctx)
+	f, changed, err := s.check(ctx)
 	if err != nil || !changed {
 		return err
 	}
-	return s.load(ctx, "fresh: true")
+	return s.load(ctx, "fresh: true", f)
 }
 
 // Repos is the counted repos' directories now.
