@@ -79,18 +79,31 @@ func (r *run) cmd(ctx context.Context, json bool) *exec.Cmd {
 	return cmd
 }
 
-// once runs it to the end (its output in files, as anfs rpc does: a child left holding its output
-// never holds the response) and makes the response (_rpc_run)
+// once runs it to the end and makes the response (_rpc_run)
 func (r *run) once(ctx context.Context, id []byte) []byte {
+	res, fail := r.exec(ctx)
+	if fail != nil {
+		return fail(id)
+	}
+	return result(id, res)
+}
+
+// exec runs it to the end (its output in files, as anfs rpc does: a child left holding its output
+// never holds the response): the result anfs rpc makes of its output, or the failure's response
+// for an id
+func (r *run) exec(ctx context.Context) ([]byte, func(id []byte) []byte) {
+	failed := func(rc int, msg string) func([]byte) []byte {
+		return func(id []byte) []byte { return exitError(id, rc, r.command(), msg) }
+	}
 	out, err := os.CreateTemp(r.tmp, "anfsd-rpc-out-")
 	if err != nil {
-		return exitError(id, 1, r.command(), "anfsd: "+err.Error())
+		return nil, failed(1, "anfsd: "+err.Error())
 	}
 	defer os.Remove(out.Name())
 	defer out.Close()
 	errf, err := os.CreateTemp(r.tmp, "anfsd-rpc-err-")
 	if err != nil {
-		return exitError(id, 1, r.command(), "anfsd: "+err.Error())
+		return nil, failed(1, "anfsd: "+err.Error())
 	}
 	defer os.Remove(errf.Name())
 	defer errf.Close()
@@ -98,12 +111,12 @@ func (r *run) once(ctx context.Context, id []byte) []byte {
 	cmd := r.cmd(context.Background(), true)
 	devnull, err := os.Open(os.DevNull)
 	if err != nil {
-		return exitError(id, 1, r.command(), "anfsd: "+err.Error())
+		return nil, failed(1, "anfsd: "+err.Error())
 	}
 	defer devnull.Close()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, out, errf
 	if err := cmd.Start(); err != nil {
-		return exitError(id, 126, r.command(), err.Error())
+		return nil, failed(126, err.Error())
 	}
 	done := make(chan struct{})
 	var timedOut atomic.Bool
@@ -126,23 +139,25 @@ func (r *run) once(ctx context.Context, id []byte) []byte {
 	werr := cmd.Wait()
 	close(done)
 	if timedOut.Load() {
-		return rpcError(id, codeTimedOut, "timed out after "+strconv.Itoa(int(r.timeout/time.Second))+"s",
-			[]byte(`{"exit":124,"command":`+string(arr(r.command()))+`}`))
+		return nil, func(id []byte) []byte {
+			return rpcError(id, codeTimedOut, "timed out after "+strconv.Itoa(int(r.timeout/time.Second))+"s",
+				[]byte(`{"exit":124,"command":`+string(arr(r.command()))+`}`))
+		}
 	}
 	rc := 0
 	if werr != nil {
 		var ee *exec.ExitError
 		if !errors.As(werr, &ee) {
-			return exitError(id, 1, r.command(), werr.Error())
+			return nil, failed(1, werr.Error())
 		}
 		rc = status(cmd.ProcessState)
 	}
 	ob, _ := os.ReadFile(out.Name())
 	if rc != 0 {
 		eb, _ := os.ReadFile(errf.Name())
-		return exitError(id, rc, r.command(), lastLine(eb))
+		return nil, failed(rc, lastLine(eb))
 	}
-	return result(id, r.result(ob))
+	return r.result(ob), nil
 }
 
 // result is what anfs rpc makes of a run's output: a read's one JSON value as it is; an action

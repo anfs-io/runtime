@@ -31,6 +31,8 @@ type Server struct {
 	LoadTimeout time.Duration
 	// CheckEvery is how often, at most, a request stats the table's files (5 s)
 	CheckEvery time.Duration
+	// ForwardTimeout bounds a forward to a resident server and a versions call (2 s)
+	ForwardTimeout time.Duration
 
 	once    sync.Once
 	slots   chan struct{}
@@ -41,11 +43,18 @@ type Server struct {
 	checked time.Time
 	loaded  chan struct{} // closed when the first load ends
 	stats   Stats
+	cache   readCache
 }
 
-// Stats is what the server counts, for its log line and tests.
+// Stats is what the server counts, for its log line and tests: the requests the table answered
+// (Fast) and the CLI's (Fallback); the reads forwarded to the server that serves them and
+// answered there (Forwarded), or refused there and run by the tool (ForwardRefused); the kept
+// reads answered from the cache (CacheHits) or run (CacheMisses), and run again in the background
+// after a move (Reruns).
 type Stats struct {
-	Fast, Fallback, Connections int64
+	Fast, Fallback, Connections    int64
+	Forwarded, ForwardRefused      int64
+	CacheHits, CacheMisses, Reruns int64
 }
 
 func (s *Server) init() {
@@ -62,6 +71,9 @@ func (s *Server) init() {
 		if s.CheckEvery <= 0 {
 			s.CheckEvery = 5 * time.Second
 		}
+		if s.ForwardTimeout <= 0 {
+			s.ForwardTimeout = ForwardTimeout
+		}
 		if s.Logf == nil {
 			s.Logf = func(string, ...any) {}
 		}
@@ -71,6 +83,7 @@ func (s *Server) init() {
 		s.Env = runEnv(s.Env)
 		s.slots = make(chan struct{}, s.Max)
 		s.loaded = make(chan struct{})
+		s.cache.init()
 	})
 }
 
@@ -312,17 +325,23 @@ func (s *Server) slot() func() {
 	return func() { <-s.slots }
 }
 
-// request answers one line: the fast path when the table answers it, else the CLI
+// request answers one line: the fast path when the table answers it (a read kept by store
+// version, forwarded to the server that serves it, else the tool's run), else the CLI
 func (s *Server) request(ctx context.Context, line []byte, grant string, c *conn) {
-	if r, id, streaming, drop := s.plan(ctx, line, grant); drop {
+	if r, p, id, streaming, drop := s.plan(ctx, line, grant); drop {
 		return
 	} else if r != nil {
 		s.count(true)
-		defer s.slot()()
 		if streaming {
+			defer s.slot()()
 			r.streaming(id, c.send)
+			return
+		}
+		res, fail := s.answer(ctx, r, p)
+		if fail != nil {
+			c.send(fail(id))
 		} else {
-			c.send(r.once(ctx, id))
+			c.send(result(id, res))
 		}
 		return
 	}
@@ -346,10 +365,10 @@ func (s *Server) count(fast bool) {
 // method, params an object or none, streaming a boolean), a method of the table whose params map,
 // under a grant that allows it. drop: a well-formed JSON-RPC notification (no id), which anfs rpc
 // neither runs nor answers.
-func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, id []byte, streaming bool, drop bool) {
+func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p *planned, id []byte, streaming bool, drop bool) {
 	top, ok := object(line)
 	if !ok {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	var rpcv, idRaw, method, params json.RawMessage
 	hasID := false
@@ -366,45 +385,45 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, i
 		}
 	}
 	if string(bytes.TrimSpace(rpcv)) != `"2.0"` {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	var name string
 	if m := bytes.TrimSpace(method); len(m) == 0 || m[0] != '"' || json.Unmarshal(m, &name) != nil || name == "" {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	var ps []field
 	if p := bytes.TrimSpace(params); len(p) > 0 && string(p) != "null" {
 		if ps, ok = object(p); !ok {
-			return nil, nil, false, false
+			return nil, nil, nil, false, false
 		}
 	}
 	if hasID {
 		idv := bytes.TrimSpace(idRaw)
 		if len(idv) == 0 {
-			return nil, nil, false, false
+			return nil, nil, nil, false, false
 		}
 		switch c := idv[0]; {
 		case c == '"', c == '-', c >= '0' && c <= '9', string(idv) == "null":
 		default:
-			return nil, nil, false, false
+			return nil, nil, nil, false, false
 		}
 		if v, ok := compact(idv); ok {
 			id = v
 		} else {
-			return nil, nil, false, false
+			return nil, nil, nil, false, false
 		}
 	} else {
 		// a notification: anfs rpc checks it as a request (an error is answered) and then runs
 		// nothing, answers nothing
-		return nil, nil, false, true
+		return nil, nil, nil, false, true
 	}
 	t := s.current(ctx)
 	if t == nil {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	m := t.Methods[name]
 	if m == nil {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	rest := ps[:0:0]
 	for _, f := range ps {
@@ -414,7 +433,7 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, i
 				streaming = true
 			case "false", "null":
 			default:
-				return nil, nil, false, false
+				return nil, nil, nil, false, false
 			}
 			continue
 		}
@@ -422,18 +441,19 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, i
 	}
 	argv, g, ok := m.Argv(rest)
 	if !ok {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
 	switch {
 	case g == "read":
 	case g == "write" && grant == "write":
 	default:
-		return nil, nil, false, false // terminal, or a write under the read grant: the CLI refuses it
+		return nil, nil, nil, false, false // terminal, or a write under the read grant: the CLI refuses it
 	}
 	if fi, err := os.Stat(m.Bin); err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
 	}
-	return &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.Timeout, tmp: s.Tmp}, id, streaming, false
+	return &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.Timeout, tmp: s.Tmp},
+		&planned{t: t, m: m, params: rest, grant: grant, runRead: g == "read"}, id, streaming, false
 }
 
 // fallback hands the line to `anfs rpc --grant <grant>` and relays every line it answers with

@@ -12,6 +12,14 @@
 // relayed. So the server only runs what `anfs rpc` would run, as it would run it, and every
 // refusal and message is still the CLI's.
 //
+// Two things the table declares change only where an answer comes from, never what it is
+// (keel, anfs-klmu0; lifeboat Q4): a method a package declares served by a resident server
+// (x-anfs-served-by, the table's servers: its socket) is forwarded there first, and the tool run
+// when the server refuses it in any way (forward.go); a read declared cacheable by store
+// (x-anfs-cache: store) is answered from what an earlier run gave while every store it names is at
+// the version it was read at (cache.go). anfsd names no tool and no server: both are the
+// packages' declarations.
+//
 // A connection serves many requests, several at once (each in its own goroutine; a response is
 // one line, written whole); at most Max runs at once over all connections.
 package rpc
@@ -24,6 +32,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -48,8 +57,23 @@ type Method struct {
 	Grant   string   // read, write or terminal
 	WriteIf string   // the param that makes a read a write (logs follow)
 	Params  []Param
-	byName  map[string]int
-	pass    bool
+	// ServedBy is the resident server a package declares the method served by
+	// (x-anfs-served-by): its read is forwarded to that server's socket, the tool run when the
+	// server refuses it (forward.go)
+	ServedBy string
+	// Cache is how its read may be kept (x-anfs-cache): "store", by the versions of the stores it
+	// names (cache.go)
+	Cache string
+	// ToolVersion is its tool's version (x-anfs-tools.<tool>.version): part of a kept read's key
+	ToolVersion string
+	byName      map[string]int
+	pass        bool
+}
+
+// Resident is a server a package keeps running, as the table names it (servers.<name>): its
+// socket, resolved by core from the paths register.
+type Resident struct {
+	Socket string `json:"socket"`
 }
 
 // Table is the methods by name and what makes them stale.
@@ -61,6 +85,8 @@ type Table struct {
 	Commands []Command
 	// Aliases are anfs's forwarders, `anfs <noun>` for a tool (anfs package: ppm)
 	Aliases map[string]string
+	// Servers are the resident servers the table names (servers), by name
+	Servers map[string]Resident
 	watch   map[string]stamp
 }
 
@@ -142,19 +168,25 @@ type rawTable struct {
 			Version string `json:"version"`
 		} `json:"info"`
 		Methods []rawMethod `json:"methods"`
+		Tools   map[string]struct {
+			Version string `json:"version"`
+		} `json:"x-anfs-tools"`
 	} `json:"discover"`
-	Bins    map[string]string `json:"bins"`
-	Aliases map[string]string `json:"aliases"`
-	Watch   []string          `json:"watch"`
+	Bins    map[string]string   `json:"bins"`
+	Aliases map[string]string   `json:"aliases"`
+	Servers map[string]Resident `json:"servers"`
+	Watch   []string            `json:"watch"`
 }
 
 type rawMethod struct {
-	Name    string     `json:"name"`
-	Command string     `json:"x-anfs-command"`
-	Tool    string     `json:"x-anfs-tool"`
-	Grant   string     `json:"x-anfs-grant"`
-	WriteIf string     `json:"x-anfs-write-if"`
-	Params  []rawParam `json:"params"`
+	Name     string     `json:"name"`
+	Command  string     `json:"x-anfs-command"`
+	Tool     string     `json:"x-anfs-tool"`
+	Grant    string     `json:"x-anfs-grant"`
+	WriteIf  string     `json:"x-anfs-write-if"`
+	ServedBy string     `json:"x-anfs-served-by"`
+	Cache    string     `json:"x-anfs-cache"`
+	Params   []rawParam `json:"params"`
 }
 
 type rawParam struct {
@@ -180,12 +212,22 @@ func ParseTable(data []byte) (*Table, error) {
 	if len(raw.Discover.Methods) == 0 {
 		return nil, errors.New("the method table has no methods")
 	}
-	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases, watch: map[string]stamp{}}
+	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases,
+		Servers: map[string]Resident{}, watch: map[string]stamp{}}
+	for name, r := range raw.Servers {
+		if r.Socket != "" && filepath.IsAbs(r.Socket) {
+			t.Servers[name] = r
+		}
+	}
 	for _, p := range raw.Watch {
 		t.watch[p] = stampOf(p)
 	}
 	for _, rm := range raw.Discover.Methods {
 		if m := method(rm, raw.Bins); m != nil {
+			m.ToolVersion = raw.Discover.Tools[rm.Tool].Version
+			if _, ok := t.Servers[m.ServedBy]; !ok {
+				m.ServedBy = "" // no socket for it: the tool's, as before
+			}
 			t.Methods[m.Name] = m
 		}
 		if line := strings.Join(append(strings.Fields(rm.Tool), strings.Fields(rm.Command)...), " "); rm.Tool != "" && rm.Command != "" {
@@ -210,7 +252,7 @@ func method(rm rawMethod, bins map[string]string) *Method {
 		return nil
 	}
 	m := &Method{Name: rm.Name, Bin: bins[words[0]], Tool: words[0], Prefix: words[1:], Command: cmd,
-		Grant: rm.Grant, WriteIf: rm.WriteIf, byName: map[string]int{}}
+		Grant: rm.Grant, WriteIf: rm.WriteIf, ServedBy: rm.ServedBy, Cache: rm.Cache, byName: map[string]int{}}
 	for _, rp := range rm.Params {
 		if rp.Name == "streaming" && rp.Kind == "" {
 			continue // the API's, not the command's
