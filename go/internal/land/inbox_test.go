@@ -56,8 +56,8 @@ func TestInboxAnswers(t *testing.T) {
 	run := supervise.NewID()
 	for name, line := range map[string][]byte{
 		"another host's":  ans("that", "shell:person", "", nil),
-		"a run's":         ans("this", "claude:5a52abcd", `"actorrun":"`+run+`"`, nil),
-		"a claimed actor": ans("this", "claude:5a52abcd", `"actorclaimed":"shell:person"`, nil),
+		"a run's":         ans("this", "agent:5a52abcd", `"actorrun":"`+run+`"`, nil),
+		"a claimed actor": ans("this", "agent:5a52abcd", `"actorclaimed":"shell:person"`, nil),
 		"anfsd's":         ans("this", "anfsd", "", nil),
 		"a note's":        ans("this", "shell:person", "", map[string]string{"kind": "note", "verb": "done"}),
 		"via auto":        ans("this", "shell:person", "", map[string]string{"via": "auto"}),
@@ -121,7 +121,7 @@ func TestInboxAsk(t *testing.T) {
 	}
 	gitIn(t, filepath.Join(r.f.Jobs, "hand-1", "kernel"), "commit", "-q", "--allow-empty", "-m", "by hand")
 	id := supervise.NewID()
-	line := inboxLine(t, cloudevent.New{Scope: sid, SpacePath: "anfs", Type: "message.sent", Subject: id, Actor: "claude:5a52abcd", Host: "this",
+	line := inboxLine(t, cloudevent.New{Scope: sid, SpacePath: "anfs", Type: "message.sent", Subject: id, Actor: "agent:5a52abcd", Host: "this",
 		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1", "job_dir": filepath.Join(r.f.Jobs, "hand-1"), "repos": "kernel"}}, "")
 	for i := 0; i < 2; i++ {
 		if err := r.l.HandleLine(line); err != nil {
@@ -129,7 +129,7 @@ func TestInboxAsk(t *testing.T) {
 		}
 	}
 	a, err := r.l.Store.Load(id)
-	if err != nil || a.Step != "merge" || a.State != Requested || a.RequestedBy != "claude:5a52abcd" || a.SpaceID != sid || a.Space != "anfs" || len(a.Repos) != 1 {
+	if err != nil || a.Step != "merge" || a.State != Requested || a.RequestedBy != "agent:5a52abcd" || a.SpaceID != sid || a.Space != "anfs" || len(a.Repos) != 1 {
 		t.Fatalf("%+v %v\n%s", a, err, r.logs)
 	}
 	if n := strings.Count(strings.Join(r.evs("step"), "\n"), "approval.requested"); n != 1 {
@@ -138,7 +138,7 @@ func TestInboxAsk(t *testing.T) {
 	// a run's ask: refused
 	run := supervise.NewID()
 	other := supervise.NewID()
-	r.l.HandleLine(inboxLine(t, cloudevent.New{Type: "message.sent", Subject: other, Actor: "claude:5a52abcd", Host: "this",
+	r.l.HandleLine(inboxLine(t, cloudevent.New{Type: "message.sent", Subject: other, Actor: "agent:5a52abcd", Host: "this",
 		Data: map[string]string{"kind": "approval", "step": "merge", "job": "hand-1"}}, `"actorrun":"`+run+`"`))
 	if _, err := r.l.Store.Load(other); err == nil {
 		t.Error("a run's ask taken")

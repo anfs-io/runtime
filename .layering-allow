@@ -4,6 +4,7 @@
 # it goes away: precedent is not permission.
 go/cmd/anfsd/dispatch_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/cmd/anfsd/inbox_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
+go/cmd/anfsd/pause_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation (anfsd's harness adapter is the one named)
 go/internal/cloudevent/cloudevent_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/cloudevent/conformance_test.go:claude anfs-6g8un # tests: a harness or stack name as sample data or env isolation
 go/internal/config/config.go:claude anfs-6g8un # code or its comments

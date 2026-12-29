@@ -22,7 +22,7 @@ func TestStateOnTheBus(t *testing.T) {
 	at := func(d time.Duration) string { return now.Add(-d).Format("2006-01-02T15:04:05.000Z") }
 	runs := []*supervise.Record{
 		{ID: "r1", Route: "fix", Space: "anfs", SpaceID: sid, Event: "e1", EventType: "report.created", State: supervise.Working,
-			Submitted: at(time.Hour), Argv: []string{"claude", "-p", strings.Repeat("x", 500)}},
+			Submitted: at(time.Hour), Argv: []string{"harness", "-p", strings.Repeat("x", 500)}},
 		{ID: "r2", Route: "fix", Space: "anfs", SpaceID: sid, Event: "e2", EventType: "report.created", State: supervise.Completed,
 			Submitted: at(40 * 24 * time.Hour), Ended: at(40 * 24 * time.Hour)},
 		{ID: "r3", Route: "fix", Space: "anfs", SpaceID: sid, Event: "e3", EventType: "report.created", State: supervise.Rejected,
