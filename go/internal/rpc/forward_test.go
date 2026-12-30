@@ -211,7 +211,7 @@ func storeTable(dir, socket, toolVersion string) string {
 		m("s.fail", "fail", "read", served, store),
 		m("s.write", "write", "write", served, store),
 	}
-	return fmt.Sprintf(`{"discover":{"openrpc":"1.3.2","info":{"version":"0.52.0"},"methods":[%s],"x-anfs-tools":{"s":{"version":%q}}},"bins":{"s":%q,"anfs":%q},"servers":{"engine":{"socket":%q}},"watch":[]}`,
+	return fmt.Sprintf(`{"discover":{"openrpc":"1.3.2","info":{"version":"0.52.0","x-anfs-timeout":60},"methods":[%s],"x-anfs-tools":{"s":{"version":%q}}},"bins":{"s":%q,"anfs":%q},"servers":{"engine":{"socket":%q}},"watch":[]}`,
 		strings.Join(methods, ","), toolVersion, filepath.Join(dir, "s"), filepath.Join(dir, "anfs"), socket)
 }
 

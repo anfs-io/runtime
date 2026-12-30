@@ -66,8 +66,11 @@ type Method struct {
 	Cache string
 	// ToolVersion is its tool's version (x-anfs-tools.<tool>.version): part of a kept read's key
 	ToolVersion string
-	byName      map[string]int
-	pass        bool
+	// Timeout is the most a call of it may ask to run (x-anfs-timeout, cli_cmd --timeout); 0: the
+	// table's default is its most
+	Timeout time.Duration
+	byName  map[string]int
+	pass    bool
 }
 
 // Resident is a server a package keeps running, as the table names it (servers.<name>): its
@@ -80,6 +83,9 @@ type Resident struct {
 type Table struct {
 	Methods map[string]*Method
 	Version string // info.version
+	// Timeout is a call's limit unless it asks (info.x-anfs-timeout: the CLI's ANFS_RPC_TIMEOUT,
+	// the one place the default is said)
+	Timeout time.Duration
 	// Commands are every method of the document, the ones the server leaves to the CLI too: the
 	// command line each is (its tool's words, then the command's) and its grant
 	Commands []Command
@@ -166,6 +172,7 @@ type rawTable struct {
 	Discover struct {
 		Info struct {
 			Version string `json:"version"`
+			Timeout *int   `json:"x-anfs-timeout"`
 		} `json:"info"`
 		Methods []rawMethod `json:"methods"`
 		Tools   map[string]struct {
@@ -186,6 +193,7 @@ type rawMethod struct {
 	WriteIf  string     `json:"x-anfs-write-if"`
 	ServedBy string     `json:"x-anfs-served-by"`
 	Cache    string     `json:"x-anfs-cache"`
+	Timeout  int        `json:"x-anfs-timeout"`
 	Params   []rawParam `json:"params"`
 }
 
@@ -212,8 +220,12 @@ func ParseTable(data []byte) (*Table, error) {
 	if len(raw.Discover.Methods) == 0 {
 		return nil, errors.New("the method table has no methods")
 	}
+	if raw.Discover.Info.Timeout == nil || *raw.Discover.Info.Timeout < 0 {
+		return nil, errors.New("the method table says no default time limit (info.x-anfs-timeout)")
+	}
 	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases,
-		Servers: map[string]Resident{}, watch: map[string]stamp{}}
+		Servers: map[string]Resident{}, watch: map[string]stamp{},
+		Timeout: time.Duration(*raw.Discover.Info.Timeout) * time.Second}
 	for name, r := range raw.Servers {
 		if r.Socket != "" && filepath.IsAbs(r.Socket) {
 			t.Servers[name] = r
@@ -253,8 +265,11 @@ func method(rm rawMethod, bins map[string]string) *Method {
 	}
 	m := &Method{Name: rm.Name, Bin: bins[words[0]], Tool: words[0], Prefix: words[1:], Command: cmd,
 		Grant: rm.Grant, WriteIf: rm.WriteIf, ServedBy: rm.ServedBy, Cache: rm.Cache, byName: map[string]int{}}
+	if rm.Timeout > 0 {
+		m.Timeout = time.Duration(rm.Timeout) * time.Second
+	}
 	for _, rp := range rm.Params {
-		if rp.Name == "streaming" && rp.Kind == "" {
+		if (rp.Name == "streaming" || rp.Name == "timeout") && rp.Kind == "" {
 			continue // the API's, not the command's
 		}
 		if !kinds[rp.Kind] || rp.Name == "" {

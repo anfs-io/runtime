@@ -51,7 +51,7 @@ func TestRPCCommandLine(t *testing.T) {
 // CLI's answer for the rest
 const rpcFakeAnfs = `#!/bin/sh
 case "$1" in
-  __rpctable) printf '{"discover":{"info":{"version":"0.51.0"},"methods":[{"name":"t.list","x-anfs-command":"list","x-anfs-tool":"t","x-anfs-grant":"read","params":[{"name":"yes","x-anfs-param":"yes"}]}]},"bins":{"t":"%s/t"},"watch":[]}\n' "$(dirname "$0")" ;;
+  __rpctable) printf '{"discover":{"info":{"version":"0.51.0","x-anfs-timeout":60},"methods":[{"name":"t.list","x-anfs-command":"list","x-anfs-tool":"t","x-anfs-grant":"read","params":[{"name":"yes","x-anfs-param":"yes"}]}]},"bins":{"t":"%s/t"},"watch":[]}\n' "$(dirname "$0")" ;;
   rpc) IFS= read -r line; printf '{"jsonrpc":"2.0","id":2,"result":{"cli":"%s"}}\n' "$3" ;;
   *) exit 64 ;;
 esac

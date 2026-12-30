@@ -8,7 +8,7 @@ export _FAKE_LOG _FAKE_CTL _FAKE_JOBS
 # the forwarders
 if [ "$1" = __rpctable ]; then
     cat <<'JSON'
-{"discover":{"info":{"version":"0.0.0-fake"},"methods":[
+{"discover":{"info":{"version":"0.0.0-fake","x-anfs-timeout":60},"methods":[
  {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
  {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[]},
  {"name":"anfs.source.add","x-anfs-tool":"anfs","x-anfs-command":"source add","x-anfs-grant":"write","params":[]},

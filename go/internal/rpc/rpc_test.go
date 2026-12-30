@@ -73,6 +73,10 @@ func tableJSON(dir string) string {
 		m("t.quiet", "quiet", "write"), m("t.fail", "fail", "read"), m("t.ask", "ask", "read"),
 		m("t.hang", "hang", "read"), m("t.env", "env", "read"), m("t.install", "install", "write"),
 		m("t.slow", "slow", "read", `{"name":"secs","required":false,"schema":{"x-anfs-arg":"[secs]"},"x-anfs-param":"arg"}`),
+		// may ask for up to 3 s (cli_cmd --timeout 3), and the API's own timeout param
+		strings.Replace(m("t.wait", "slow", "read", `{"name":"secs","required":false,"schema":{"x-anfs-arg":"[secs]"},"x-anfs-param":"arg"}`,
+			`{"name":"timeout","required":false,"schema":{"type":"integer","minimum":1}}`), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
+		strings.Replace(m("t.hang3", "hang", "read"), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
 		m("t.stream", "stream", "write", `{"name":"how","required":false,"schema":{"x-anfs-arg":"[how]"},"x-anfs-param":"arg"}`),
 		m("t.sign_in", "sign-in", "terminal"),
 		`{"name":"t.logs","x-anfs-command":"logs","x-anfs-tool":"t","x-anfs-grant":"read","x-anfs-write-if":"follow","params":[` +
@@ -92,7 +96,7 @@ func tableJSON(dir string) string {
 		`{"name":"gone.list","x-anfs-command":"list","x-anfs-tool":"gone","x-anfs-grant":"read","params":[]}`,
 		`{"name":"rpc.discover","summary":"x","params":[],"x-anfs-grant":"read","x-anfs-tool":"anfs"}`,
 	}
-	return fmt.Sprintf(`{"discover":{"openrpc":"1.3.2","info":{"version":"0.51.0"},"methods":[%s]},"bins":{"t":%q,"anfs":%q},"watch":[%q]}`,
+	return fmt.Sprintf(`{"discover":{"openrpc":"1.3.2","info":{"version":"0.51.0","x-anfs-timeout":60},"methods":[%s]},"bins":{"t":%q,"anfs":%q},"watch":[%q]}`,
 		strings.Join(methods, ","), filepath.Join(dir, "t"), filepath.Join(dir, "anfs"), filepath.Join(dir, "t"))
 }
 
@@ -181,6 +185,58 @@ func TestTable(t *testing.T) {
 	}
 	if _, err := ParseTable([]byte(`{"discover":{"methods":[]}}`)); err == nil {
 		t.Error("an empty table parsed")
+	}
+	// the default limit is the table's, said once (the CLI's ANFS_RPC_TIMEOUT); a method's most its own
+	if tb.Timeout != 60*time.Second || tb.Methods["t.wait"].Timeout != 3*time.Second || tb.Methods["t.list"].Timeout != 0 {
+		t.Errorf("limits: table %v, t.wait %v, t.list %v", tb.Timeout, tb.Methods["t.wait"].Timeout, tb.Methods["t.list"].Timeout)
+	}
+	if _, ok := tb.Methods["t.wait"].byName["timeout"]; ok {
+		t.Error("timeout is the API's param, not the command's")
+	}
+	if _, err := ParseTable([]byte(`{"discover":{"info":{"version":"1"},"methods":[{"name":"rpc.discover","params":[],"x-anfs-grant":"read","x-anfs-tool":"anfs"}]}}`)); err == nil {
+		t.Error("a table with no default time limit parsed")
+	}
+}
+
+// A call's limit: the default unless it asks, never more than its method's most (a method that
+// declares none: the default); the error names it, as anfs rpc's does
+func TestCallTimeLimit(t *testing.T) {
+	f := newFixture(t)
+	f.srv.Timeout = time.Second
+	timedOut := func(id, secs int, cmd string) string {
+		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":124,"message":"timed out after %ds","data":{"exit":124,"command":%s}}}`, id, secs, cmd)
+	}
+	got := f.serve(t, "read", req(1, "t.hang3", ""))
+	if want := timedOut(1, 1, `["t","hang"]`); len(got) != 1 || got[0] != want {
+		t.Errorf("not asked: %q", got)
+	}
+	got = f.serve(t, "read", req(2, "t.hang3", `{"timeout":30}`))
+	if want := timedOut(2, 3, `["t","hang"]`); len(got) != 1 || got[0] != want {
+		t.Errorf("asked past its most: %q", got)
+	}
+	got = f.serve(t, "read", req(3, "t.hang", `{"timeout":30}`))
+	if want := timedOut(3, 1, `["t","hang"]`); len(got) != 1 || got[0] != want {
+		t.Errorf("none declared: %q", got)
+	}
+	// asked for more than the default, within its most: the result
+	got = f.serve(t, "read", req(4, "t.wait", `{"secs":"2","timeout":3}`))
+	if want := `{"jsonrpc":"2.0","id":4,"result":["slow"]}`; len(got) != 1 || got[0] != want {
+		t.Errorf("within its most: %q", got)
+	}
+	// not seconds: the CLI's to refuse (here, the fake's fallback)
+	for _, v := range []string{`0`, `"5"`, `1.5`, `true`, `-3`, `0012`} {
+		got = f.serve(t, "read", req(5, "t.wait", `{"timeout":`+v+`}`))
+		if len(got) == 0 || !strings.Contains(got[len(got)-1], `"fallback"`) {
+			t.Errorf("timeout %s: %q", v, got)
+		}
+	}
+	// without a test's default, the table's
+	srv := &Server{}
+	if d := srv.limit(f.srv.table, f.srv.table.Methods["t.list"], 0); d != 60*time.Second {
+		t.Errorf("the table's default: %v", d)
+	}
+	if d := srv.limit(f.srv.table, f.srv.table.Methods["t.wait"], 0); d != 3*time.Second {
+		t.Errorf("a most below the default: %v", d)
 	}
 }
 
@@ -780,7 +836,7 @@ var syscallZero = syscall.Signal(0)
 // Writes: every method the read grant does not run, mapped or not, through the forwarders too,
 // and every tool's implode (anfs-x11ls: a dispatched run's denials)
 func TestWrites(t *testing.T) {
-	tb, err := ParseTable([]byte(`{"discover":{"methods":[
+	tb, err := ParseTable([]byte(`{"discover":{"info":{"x-anfs-timeout":60},"methods":[
 	 {"name":"ppm.list","x-anfs-tool":"ppm","x-anfs-command":"list","x-anfs-grant":"read","params":[]},
 	 {"name":"ppm.install","x-anfs-tool":"ppm","x-anfs-command":"install","x-anfs-grant":"write","params":[{"name":"x"}]},
 	 {"name":"anfs.bus.logs","x-anfs-tool":"anfs bus","x-anfs-command":"logs","x-anfs-grant":"read","x-anfs-write-if":"follow","params":[]},

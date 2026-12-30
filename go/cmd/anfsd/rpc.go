@@ -19,21 +19,15 @@ import (
 	"github.com/anfs-io/runtime/go/internal/rpc"
 )
 
-// rpcTimeout is anfs rpc's ANFS_RPC_TIMEOUT (seconds, 60)
-func rpcTimeout() time.Duration {
-	if v, err := strconv.Atoi(os.Getenv("ANFS_RPC_TIMEOUT")); err == nil && v > 0 {
-		return time.Duration(v) * time.Second
-	}
-	return 60 * time.Second
-}
-
-// rpcServer is the toolkit API's server for these paths and settings; anfs from PATH
+// rpcServer is the toolkit API's server for these paths and settings; anfs from PATH. A call's
+// time limit is the method table's (info.x-anfs-timeout: the CLI's ANFS_RPC_TIMEOUT), a method's
+// most its x-anfs-timeout
 func rpcServer(p config.Paths, s config.Settings, logf func(string, ...any)) (*rpc.Server, error) {
 	anfs, err := exec.LookPath("anfs")
 	if err != nil {
 		return nil, fmt.Errorf("no anfs on PATH: %w", err)
 	}
-	return &rpc.Server{Anfs: anfs, TokenDir: p.AnfsRPC, Max: s.RPCMax, Timeout: rpcTimeout(), Logf: logf}, nil
+	return &rpc.Server{Anfs: anfs, TokenDir: p.AnfsRPC, Max: s.RPCMax, Logf: logf}, nil
 }
 
 // rpcPlaces is where anfsd listens: macOS TCP 127.0.0.1:<port> (ANFS_ANFSD_RPC_PORT, the port anfs/anfs

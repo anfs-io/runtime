@@ -18,15 +18,17 @@ import (
 	"time"
 )
 
-// Server answers connections. The zero values are anfsd's: 16 runs at once, anfs rpc's 60 s.
+// Server answers connections. The zero values are anfsd's: 16 runs at once, the table's time limit.
 type Server struct {
 	Anfs     string // the anfs executable: anfs __rpctable, and anfs rpc for what the table does not answer
 	TokenDir string // $ANFS_STATE_HOME/rpc: token.read, token.write (a TCP connection's first line)
 	Env      []string
-	Max      int           // runs at once over every connection (ANFS_ANFSD_RPC_MAX)
-	Timeout  time.Duration // a run's (ANFS_RPC_TIMEOUT); a streaming call has none
-	Tmp      string        // where a run's output is kept until it ends (os.TempDir)
-	Logf     func(string, ...any)
+	Max      int // runs at once over every connection (ANFS_ANFSD_RPC_MAX)
+	// Timeout, when set, is a run's default limit over the table's (info.x-anfs-timeout, the CLI's
+	// ANFS_RPC_TIMEOUT): a test's. A call asks for more up to its method's; a streaming call has none
+	Timeout time.Duration
+	Tmp     string // where a run's output is kept until it ends (os.TempDir)
+	Logf    func(string, ...any)
 	// LoadTimeout bounds anfs __rpctable (2 min)
 	LoadTimeout time.Duration
 	// CheckEvery is how often, at most, a request stats the table's files (5 s)
@@ -63,9 +65,6 @@ func (s *Server) init() {
 	s.once.Do(func() {
 		if s.Max <= 0 {
 			s.Max = 16
-		}
-		if s.Timeout <= 0 {
-			s.Timeout = 60 * time.Second
 		}
 		if s.LoadTimeout <= 0 {
 			s.LoadTimeout = 2 * time.Minute
@@ -429,7 +428,21 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 		return nil, nil, nil, false, false
 	}
 	rest := ps[:0:0]
+	var asked time.Duration
 	for _, f := range ps {
+		if f.Key == "timeout" {
+			// the API's: seconds, a whole number above 0; anything else is the CLI's to refuse
+			v := string(bytes.TrimSpace(f.Raw))
+			if v == "null" {
+				continue
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || len(v) > 9 || v[0] == '0' {
+				return nil, nil, nil, false, false
+			}
+			asked = time.Duration(n) * time.Second
+			continue
+		}
 		if f.Key == "streaming" {
 			switch string(bytes.TrimSpace(f.Raw)) {
 			case "true":
@@ -455,8 +468,25 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 	if fi, err := os.Stat(m.Bin); err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
 		return nil, nil, nil, false, false
 	}
-	return &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.Timeout, tmp: s.Tmp},
+	return &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.limit(t, m, asked), tmp: s.Tmp},
 		&planned{t: t, m: m, params: rest, grant: grant, runRead: g == "read"}, id, streaming, false
+}
+
+// limit is a call's time limit: what it asked for, else the default (Timeout, else the table's),
+// and never more than its method's most (else the default): anfs rpc's _rpc_call
+func (s *Server) limit(t *Table, m *Method, asked time.Duration) time.Duration {
+	def := s.Timeout
+	if def <= 0 {
+		def = t.Timeout
+	}
+	most := m.Timeout
+	if most <= 0 {
+		most = def
+	}
+	if asked <= 0 {
+		asked = def
+	}
+	return min(asked, most)
 }
 
 // fallback hands the line to `anfs rpc --grant <grant>` and relays every line it answers with
