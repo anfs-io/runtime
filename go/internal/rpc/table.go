@@ -269,7 +269,7 @@ func method(rm rawMethod, bins map[string]string) *Method {
 		m.Timeout = time.Duration(rm.Timeout) * time.Second
 	}
 	for _, rp := range rm.Params {
-		if (rp.Name == "streaming" || rp.Name == "timeout") && rp.Kind == "" {
+		if (rp.Name == "streaming" || rp.Name == "rpc_timeout") && rp.Kind == "" {
 			continue // the API's, not the command's
 		}
 		if !kinds[rp.Kind] || rp.Name == "" {

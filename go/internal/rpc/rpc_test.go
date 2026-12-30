@@ -43,6 +43,8 @@ case "$cmd" in
   text) printf 'one\ttab\nline "two"\n' ;;
   fail) echo first >&2; echo "the last line" >&2; echo >&2; exit 3 ;;
   ask) echo "needs a terminal to confirm" >&2; exit 77 ;;
+  refuse) echo "checking x" >&2; echo '{"error":"no tenant '"'"'x'"'"'","field":"what","code":"unknown"}' >&2; exit 75 ;;
+  missing) echo "t: no package 'x'" >&2; echo "next: t list" >&2; exit 1 ;;
   hang) sh -c 'echo $$ > "$DIR/hang.pid"; exec sleep 30' ; echo never ;;
   slow) sleep "${1:-2}"; echo '["slow"]' ;;
   env) printf '{"rpc":"%s","log":"%s","scope":"%s","listen":"%s"}\n' "$ANFS_RPC" "$ANFS_LOG" "$ANFS_SCOPE_RUN" "$LISTEN_FDS" ;;
@@ -71,11 +73,14 @@ func tableJSON(dir string) string {
 		m("t.list", "list", "read", p("all", "flag", "--all", ""), p("state", "filter", "--state", ""), p("sort", "list", "--sort", "")),
 		m("t.pretty", "pretty", "read"), m("t.lines", "lines", "read"), m("t.text", "text", "read"),
 		m("t.quiet", "quiet", "write"), m("t.fail", "fail", "read"), m("t.ask", "ask", "read"),
+		m("t.refuse", "refuse", "read"), m("t.missing", "missing", "read"),
+		// a param of its own named timeout (agm.session.wait's): the command's, never the limit
+		m("t.own", "args", "read", p("timeout", "value", "--timeout", `"x-anfs-repeat":false`)),
 		m("t.hang", "hang", "read"), m("t.env", "env", "read"), m("t.install", "install", "write"),
 		m("t.slow", "slow", "read", `{"name":"secs","required":false,"schema":{"x-anfs-arg":"[secs]"},"x-anfs-param":"arg"}`),
 		// may ask for up to 3 s (cli_cmd --timeout 3), and the API's own timeout param
 		strings.Replace(m("t.wait", "slow", "read", `{"name":"secs","required":false,"schema":{"x-anfs-arg":"[secs]"},"x-anfs-param":"arg"}`,
-			`{"name":"timeout","required":false,"schema":{"type":"integer","minimum":1}}`), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
+			`{"name":"rpc_timeout","required":false,"schema":{"type":"integer","minimum":1}}`), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
 		strings.Replace(m("t.hang3", "hang", "read"), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
 		m("t.stream", "stream", "write", `{"name":"how","required":false,"schema":{"x-anfs-arg":"[how]"},"x-anfs-param":"arg"}`),
 		m("t.sign_in", "sign-in", "terminal"),
@@ -87,6 +92,9 @@ func tableJSON(dir string) string {
 			p("n", "value", "-n", `"x-anfs-repeat":false`),
 			`{"name":"what","required":true,"schema":{"x-anfs-arg":"what"},"x-anfs-param":"arg"}`,
 			`{"name":"more","required":false,"schema":{"x-anfs-arg":"[more...]"},"x-anfs-param":"arg"}`),
+		// as pcm exec: a passthrough command whose last argument is the command it runs
+		m("t.exec", "args", "read", `{"name":"container","required":true,"schema":{"x-anfs-arg":"container"},"x-anfs-param":"arg"}`,
+			`{"name":"cmd","required":true,"schema":{"x-anfs-arg":"cmd..."},"x-anfs-param":"arg"}`, p("passthrough", "passthrough", "", "")),
 		m("t.pass", "args", "read", `{"name":"what","required":false,"schema":{"x-anfs-arg":"[what]"},"x-anfs-param":"arg"}`,
 			p("passthrough", "passthrough", "", "")),
 		// no annotations (an older methods.sh): the CLI's
@@ -190,7 +198,13 @@ func TestTable(t *testing.T) {
 	if tb.Timeout != 60*time.Second || tb.Methods["t.wait"].Timeout != 3*time.Second || tb.Methods["t.list"].Timeout != 0 {
 		t.Errorf("limits: table %v, t.wait %v, t.list %v", tb.Timeout, tb.Methods["t.wait"].Timeout, tb.Methods["t.list"].Timeout)
 	}
-	if _, ok := tb.Methods["t.wait"].byName["timeout"]; ok {
+	if _, ok := tb.Methods["t.own"].byName["timeout"]; !ok {
+		t.Error("t.own's own timeout param is not its")
+	}
+	if argv, _, ok := tb.Methods["t.own"].Argv([]field{{Key: "timeout", Raw: []byte(`"7"`)}}); !ok || strings.Join(argv, "|") != "args|--timeout=7" {
+		t.Errorf("t.own's timeout: %q %v", argv, ok)
+	}
+	if _, ok := tb.Methods["t.wait"].byName["rpc_timeout"]; ok {
 		t.Error("timeout is the API's param, not the command's")
 	}
 	if _, err := ParseTable([]byte(`{"discover":{"info":{"version":"1"},"methods":[{"name":"rpc.discover","params":[],"x-anfs-grant":"read","x-anfs-tool":"anfs"}]}}`)); err == nil {
@@ -210,22 +224,22 @@ func TestCallTimeLimit(t *testing.T) {
 	if want := timedOut(1, 1, `["t","hang"]`); len(got) != 1 || got[0] != want {
 		t.Errorf("not asked: %q", got)
 	}
-	got = f.serve(t, "read", req(2, "t.hang3", `{"timeout":30}`))
+	got = f.serve(t, "read", req(2, "t.hang3", `{"rpc_timeout":30}`))
 	if want := timedOut(2, 3, `["t","hang"]`); len(got) != 1 || got[0] != want {
 		t.Errorf("asked past its most: %q", got)
 	}
-	got = f.serve(t, "read", req(3, "t.hang", `{"timeout":30}`))
+	got = f.serve(t, "read", req(3, "t.hang", `{"rpc_timeout":30}`))
 	if want := timedOut(3, 1, `["t","hang"]`); len(got) != 1 || got[0] != want {
 		t.Errorf("none declared: %q", got)
 	}
 	// asked for more than the default, within its most: the result
-	got = f.serve(t, "read", req(4, "t.wait", `{"secs":"2","timeout":3}`))
+	got = f.serve(t, "read", req(4, "t.wait", `{"secs":"2","rpc_timeout":3}`))
 	if want := `{"jsonrpc":"2.0","id":4,"result":["slow"]}`; len(got) != 1 || got[0] != want {
 		t.Errorf("within its most: %q", got)
 	}
 	// not seconds: the CLI's to refuse (here, the fake's fallback)
 	for _, v := range []string{`0`, `"5"`, `1.5`, `true`, `-3`, `0012`} {
-		got = f.serve(t, "read", req(5, "t.wait", `{"timeout":`+v+`}`))
+		got = f.serve(t, "read", req(5, "t.wait", `{"rpc_timeout":`+v+`}`))
 		if len(got) == 0 || !strings.Contains(got[len(got)-1], `"fallback"`) {
 			t.Errorf("timeout %s: %q", v, got)
 		}
@@ -244,6 +258,7 @@ func TestArgv(t *testing.T) {
 	f := newFixture(t)
 	args := f.srv.table.Methods["t.args"]
 	pass := f.srv.table.Methods["t.pass"]
+	exec := f.srv.table.Methods["t.exec"]
 	list := f.srv.table.Methods["t.list"]
 	cases := []struct {
 		m      *Method
@@ -263,6 +278,11 @@ func TestArgv(t *testing.T) {
 		{list, `{"state":["ready","draft"],"sort":["-a","b"],"all":true}`, "list|--state=ready|--state=draft|--sort=-a,b|--all"},
 		{list, `{"sort":[]}`, "list|--sort="},
 		{pass, `{"passthrough":["-a","b"],"what":"-w"}`, "args|-w|-a|b"},
+		// a passthrough command's: a -- before the argument that has a value starting with -, so
+		// the command it runs keeps its options (pcm exec s -- wget -qO- url)
+		{exec, `{"container":"s","cmd":["wget","-qO-","http://x"]}`, "args|s|--|wget|-qO-|http://x"},
+		{exec, `{"container":"s","cmd":["-v"]}`, "args|s|--|-v"},
+		{exec, `{"container":"s","cmd":["echo","hi"]}`, "args|s|echo|hi"},
 		// not as __argv maps them: the CLI answers (and says why)
 		{args, `{}`, ""},                          // a missing argument
 		{args, `{"more":"m"}`, ""},                // missing what
@@ -361,10 +381,14 @@ func TestRunEnvironment(t *testing.T) {
 
 func TestErrors(t *testing.T) {
 	f := newFixture(t)
-	got := strings.Join(f.serve(t, "read", req(1, "t.fail", ""), req(2, "t.ask", "")), "\n")
+	got := strings.Join(f.serve(t, "read", req(1, "t.fail", ""), req(2, "t.ask", ""), req(3, "t.refuse", ""), req(4, "t.missing", "")), "\n")
 	for _, w := range []string{
-		`{"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"the last line","data":{"exit":3,"command":["t","fail"]}}}`,
-		`{"jsonrpc":"2.0","id":2,"error":{"code":77,"message":"needs a terminal to confirm","data":{"exit":77,"needs":"terminal","command":["t","ask"]}}}`,
+		// the message the last line, data.stderr all of it (the cause above a next:)
+		`{"jsonrpc":"2.0","id":1,"error":{"code":3,"message":"the last line","data":{"exit":3,"command":["t","fail"],"stderr":"first\nthe last line\n"}}}`,
+		`{"jsonrpc":"2.0","id":2,"error":{"code":77,"message":"needs a terminal to confirm","data":{"exit":77,"needs":"terminal","command":["t","ask"],"stderr":"needs a terminal to confirm"}}}`,
+		// a refusal is the tool's own field error; a next: hint its own member (rws 480487d4, a7274f21)
+		`{"jsonrpc":"2.0","id":3,"error":{"code":75,"message":"no tenant 'x'","data":{"exit":75,"command":["t","refuse"],"stderr":"checking x\n{\"error\":\"no tenant 'x'\",\"field\":\"what\",\"code\":\"unknown\"}","field":"what","code":"unknown"}}}`,
+		`{"jsonrpc":"2.0","id":4,"error":{"code":1,"message":"t: no package 'x'","data":{"exit":1,"command":["t","missing"],"stderr":"t: no package 'x'\nnext: t list","next":"t list"}}}`,
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %s in\n%s", w, got)
@@ -484,17 +508,28 @@ func TestStreaming(t *testing.T) {
 			two = append(two, l)
 		}
 	}
+	// each line with its stream, each stream in order (between the two, as they came)
+	var out, errs []string
+	for _, l := range one {
+		if strings.Contains(l, `"stream":"stderr"`) {
+			errs = append(errs, l)
+		} else {
+			out = append(out, l)
+		}
+	}
 	want := []string{
-		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"out one"}}`,
-		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"err one"}}`,
-		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"data":{"item":"x","status":"ok"}}}`,
-		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"done"}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stdout","out":"out one"}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stdout","data":{"item":"x","status":"ok"}}}`,
+		`{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stdout","out":"done"}}`,
 		`{"jsonrpc":"2.0","id":1,"result":{"exit":0}}`,
 	}
-	if strings.Join(one, "\n") != strings.Join(want, "\n") {
-		t.Errorf("got\n%s\nwant\n%s", strings.Join(one, "\n"), strings.Join(want, "\n"))
+	if strings.Join(out, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(out, "\n"), strings.Join(want, "\n"))
 	}
-	if n := len(two); n == 0 || two[n-1] != `{"jsonrpc":"2.0","id":2,"error":{"code":4,"message":"exit 4","data":{"exit":4,"command":["t","stream","fail"]}}}` {
+	if w := `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stderr","out":"err one"}}`; len(errs) != 1 || errs[0] != w {
+		t.Errorf("stderr %q", errs)
+	}
+	if n := len(two); n == 0 || two[n-1] != `{"jsonrpc":"2.0","id":2,"error":{"code":4,"message":"err one","data":{"exit":4,"command":["t","stream","fail"],"stderr":"err one"}}}` {
 		t.Errorf("failed stream %q", two)
 	}
 	if a := f.argv(); len(a) != 2 || !strings.HasPrefix(a[0], "stream") {

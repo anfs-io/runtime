@@ -79,6 +79,79 @@ func rpcError(id []byte, code int, msg string, data []byte) []byte {
 // exitError is a run's failure (_rpc_exit): the code its exit status, data {exit, command}, 77's
 // needs: terminal
 func exitError(id []byte, rc int, command []string, msg string) []byte {
+	return exitErrorData(id, rc, command, msg, nil)
+}
+
+// StderrMax is how much of a failed run's stderr its error's data carries: its last 64 KiB
+const StderrMax = 64 << 10
+
+// failure is what a failed run's stderr says (anfs rpc's _rpc_failure, the same): the reason, the
+// tool's own field error's members, and its next: hint. A field error ({"error", "field",
+// "code"}: cli_field_err under --json) gives the reason and the two; else the reason is the last
+// line that is not white space or a next:. The hint is the last next: line's command.
+type failure struct {
+	reason, field, code, next string
+}
+
+func failureOf(stderr []byte) failure {
+	var f failure
+	var jsonErr bool
+	for _, l := range bytes.Split(stderr, []byte{'\n'}) {
+		t := bytes.TrimSpace(l)
+		switch {
+		case len(t) == 0:
+		case bytes.HasPrefix(t, []byte("next: ")):
+			f.next = string(bytes.TrimSpace(t[len("next: "):]))
+		case t[0] == '{' && t[len(t)-1] == '}':
+			var e struct {
+				Error *string         `json:"error"`
+				Field json.RawMessage `json:"field"`
+				Code  json.RawMessage `json:"code"`
+			}
+			if json.Unmarshal(t, &e) == nil && e.Error != nil {
+				f.reason, f.field, f.code, jsonErr = *e.Error, jsonString(e.Field), jsonString(e.Code), true
+				continue
+			}
+			fallthrough
+		default:
+			if !jsonErr {
+				f.reason = string(l)
+			}
+		}
+	}
+	return f
+}
+
+// jsonString is a JSON string's value; "" for anything else
+func jsonString(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// exitErrorStderr is a run's failure from its stderr: the message its reason (failureOf), data
+// its stderr whole (its last StderrMax bytes, one newline off its end), and the field error's
+// field and code and the next: hint each a member, so a caller has the tool's own refusal
+// (anfs rpc's _rpc_exit)
+func exitErrorStderr(id []byte, rc int, command []string, stderr []byte) []byte {
+	if len(stderr) > StderrMax {
+		stderr = stderr[len(stderr)-StderrMax:]
+	}
+	stderr = bytes.TrimSuffix(stderr, []byte{'\n'})
+	f := failureOf(stderr)
+	extra := fmt.Appendf(nil, `,"stderr":%s`, str(string(stderr)))
+	for _, m := range [][2]string{{"field", f.field}, {"code", f.code}, {"next", f.next}} {
+		if m[1] != "" {
+			extra = fmt.Appendf(extra, `,"%s":%s`, m[0], str(m[1]))
+		}
+	}
+	return exitErrorData(id, rc, command, f.reason, extra)
+}
+
+// exitErrorData is a run's failure: data {exit, needs (77), command, then extra's members}
+func exitErrorData(id []byte, rc int, command []string, msg string, extra []byte) []byte {
 	needs := ""
 	if rc == codeTerminal {
 		needs = `,"needs":"terminal"`
@@ -89,14 +162,20 @@ func exitError(id []byte, rc int, command []string, msg string) []byte {
 	if msg == "" {
 		msg = fmt.Sprintf("exit %d", rc)
 	}
-	data := fmt.Appendf(nil, `{"exit":%d%s,"command":%s}`, rc, needs, arr(command))
+	data := fmt.Appendf(nil, `{"exit":%d%s,"command":%s`, rc, needs, arr(command))
+	data = append(data, extra...)
+	data = append(data, '}')
 	return rpcError(id, rc, msg, data)
 }
 
-func output(id []byte, member string, v []byte) []byte {
+// output is a streaming call's line: its stream (stdout, stderr), then out (text) or data (an
+// action's JSON object)
+func output(id []byte, stream, member string, v []byte) []byte {
 	b := []byte(`{"jsonrpc":"2.0","method":"call.output","params":{"id":`)
 	b = append(b, id...)
-	b = append(b, ',', '"')
+	b = append(b, `,"stream":"`...)
+	b = append(b, stream...)
+	b = append(b, '"', ',', '"')
 	b = append(b, member...)
 	b = append(b, '"', ':')
 	b = append(b, v...)

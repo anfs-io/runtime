@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -113,8 +114,10 @@ func isNull(raw json.RawMessage) bool { return string(bytes.TrimSpace(raw)) == "
 
 // Argv maps params (streaming taken out) to the command's argv after the tool, as `<tool> __argv`
 // does (methods.sh, cli_method_argv): the tool's other words and the command's, the options in
-// the order given, a -- when an argument starts with - (no passthrough), the arguments in the
-// order declared, the passthrough words. It also says the grant of this run (a read with its
+// the order given, a -- when an argument starts with - (a passthrough command's: before the first
+// argument with such a value, unless it is the first, so `exec s -- wget -qO- url`), the
+// arguments in the order declared,
+// the passthrough words. It also says the grant of this run (a read with its
 // --grant-write-if param given is a write). false: not as __argv would map it (an unknown param,
 // a wrong type, a missing or out-of-order argument): the CLI answers that request.
 func (m *Method) Argv(params []field) (argv []string, grant string, ok bool) {
@@ -203,9 +206,14 @@ func (m *Method) Argv(params []field) (argv []string, grant string, ok bool) {
 		if gap {
 			return nil, "", false
 		}
-		for _, v := range args[p.Name] {
-			if strings.HasPrefix(v, "-") {
+		for i, v := range args[p.Name] {
+			if strings.HasPrefix(v, "-") && !dash {
 				dash = true
+				if at := len(pos) - i; m.pass && at > 0 {
+					// before this argument's values, after the command's own first ones: what
+					// follows is the passed command's (exec s -- wget -qO- url)
+					pos = slices.Insert(pos, at, "--")
+				}
 			}
 			pos = append(pos, v)
 		}

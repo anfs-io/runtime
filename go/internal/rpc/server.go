@@ -465,8 +465,8 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 	rest := ps[:0:0]
 	var asked time.Duration
 	for _, f := range ps {
-		if f.Key == "timeout" {
-			// the API's: seconds, a whole number above 0; anything else is the CLI's to refuse
+		if f.Key == "rpc_timeout" {
+			// the API's (a command's own param is never so named: cli.sh refuses it): seconds, a whole number above 0; anything else is the CLI's to refuse
 			v := string(bytes.TrimSpace(f.Raw))
 			if v == "null" {
 				continue

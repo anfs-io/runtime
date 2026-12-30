@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -178,7 +179,7 @@ func (r *run) exec(ctx context.Context) ([]byte, func(id []byte) []byte) {
 	ob, _ := readAll(out)
 	if rc != 0 {
 		eb, _ := readAll(errf)
-		return nil, failed(rc, lastLine(eb))
+		return nil, func(id []byte) []byte { return exitErrorStderr(id, rc, r.command(), eb) }
 	}
 	return r.result(ob), nil
 }
@@ -238,48 +239,80 @@ func jsonLines(out []byte) ([]byte, bool) {
 	return append(b, ']'), true
 }
 
-// streaming runs it with each line of stdout and stderr sent as it comes (call.output: an
-// action's JSON object as data, else out), then the response {"exit":0} or the failure; no
-// timeout. A read's streaming call is its text (no --json).
+// streaming runs it with each line of stdout and stderr sent as it comes, with its stream
+// (call.output: stream stdout or stderr; an action's JSON object on stdout as data, else out), then the
+// response {"exit":0} or the failure; no timeout. A read's streaming call is its text (no
+// --json). Each stream's lines are in order; between the two, as they came.
 func (r *run) streaming(id []byte, send func([]byte)) {
 	cmd := r.cmd(context.Background(), !r.read)
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		send(exitError(id, 1, r.command(), "anfsd: "+err.Error()))
-		return
-	}
 	devnull, err := os.Open(os.DevNull)
 	if err != nil {
-		pr.Close()
-		pw.Close()
 		send(exitError(id, 1, r.command(), "anfsd: "+err.Error()))
 		return
 	}
 	defer devnull.Close()
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, pw, pw
+	type pipe struct {
+		name string
+		r, w *os.File
+	}
+	var pipes []pipe
+	for _, name := range []string{"stdout", "stderr"} {
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			for _, p := range pipes {
+				p.r.Close()
+				p.w.Close()
+			}
+			send(exitError(id, 1, r.command(), "anfsd: "+err.Error()))
+			return
+		}
+		pipes = append(pipes, pipe{name, pr, pw})
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = devnull, pipes[0].w, pipes[1].w
 	if err := cmd.Start(); err != nil {
-		pr.Close()
-		pw.Close()
+		for _, p := range pipes {
+			p.r.Close()
+			p.w.Close()
+		}
 		send(exitError(id, 126, r.command(), err.Error()))
 		return
 	}
-	pw.Close()
-	rd := bufio.NewReader(pr)
-	for {
-		line, err := rd.ReadBytes('\n')
-		if len(line) > 0 {
-			line = bytes.TrimSuffix(line, []byte{'\n'})
-			if obj, ok := r.dataLine(line); ok {
-				send(output(id, "data", obj))
-			} else {
-				send(output(id, "out", str(string(line))))
+	// stderr kept too (its last StderrMax bytes), for the failure: the tool's own refusal
+	var errMu sync.Mutex
+	var errb []byte
+	var wg sync.WaitGroup
+	for _, p := range pipes {
+		p.w.Close()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer p.r.Close()
+			rd := bufio.NewReader(p.r)
+			for {
+				line, err := rd.ReadBytes('\n')
+				if len(line) > 0 && p.name == "stderr" {
+					errMu.Lock()
+					errb = append(errb, line...)
+					if len(errb) > 2*StderrMax {
+						errb = append([]byte(nil), errb[len(errb)-StderrMax:]...)
+					}
+					errMu.Unlock()
+				}
+				if len(line) > 0 {
+					line = bytes.TrimSuffix(line, []byte{'\n'})
+					if obj, ok := r.dataLine(line); ok && p.name == "stdout" {
+						send(output(id, p.name, "data", obj))
+					} else {
+						send(output(id, p.name, "out", str(string(line))))
+					}
+				}
+				if err != nil {
+					return // io.EOF: every writer closed
+				}
 			}
-		}
-		if err != nil {
-			break // io.EOF: every writer closed
-		}
+		}()
 	}
-	pr.Close()
+	wg.Wait()
 	werr := cmd.Wait()
 	rc := 0
 	if werr != nil {
@@ -289,7 +322,7 @@ func (r *run) streaming(id []byte, send func([]byte)) {
 		send(result(id, []byte(`{"exit":0}`)))
 		return
 	}
-	send(exitError(id, rc, r.command(), ""))
+	send(exitErrorStderr(id, rc, r.command(), errb))
 }
 
 // dataLine is an action's line that is one JSON object, compacted
