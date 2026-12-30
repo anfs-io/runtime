@@ -27,7 +27,8 @@ func rpcServer(p config.Paths, s config.Settings, logf func(string, ...any)) (*r
 	if err != nil {
 		return nil, fmt.Errorf("no anfs on PATH: %w", err)
 	}
-	return &rpc.Server{Anfs: anfs, TokenDir: p.AnfsRPC, Max: s.RPCMax, Logf: logf}, nil
+	return &rpc.Server{Anfs: anfs, TokenDir: p.AnfsRPC, Max: s.RPCMax, Logf: logf,
+		Sweep: []string{os.TempDir(), "/tmp"}}, nil
 }
 
 // rpcPlaces is where anfsd listens: macOS TCP 127.0.0.1:<port> (ANFS_ANFSD_RPC_PORT, the port anfs/anfs

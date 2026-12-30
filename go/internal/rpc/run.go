@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -28,6 +29,28 @@ func killGroup(cmd *exec.Cmd, term bool) error {
 		return err
 	}
 	return nil
+}
+
+// unnamedTemp is a temporary file in dir whose name is already removed: open, written and read
+// through f alone
+func unnamedTemp(dir, prefix string) (*os.File, error) {
+	f, err := os.CreateTemp(dir, prefix)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Remove(f.Name()); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// readAll is what was written to f, from its start
+func readAll(f *os.File) ([]byte, error) {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
 }
 
 // status is a finished process's exit status as bash's wait has it (128+N for a signal)
@@ -95,17 +118,17 @@ func (r *run) exec(ctx context.Context) ([]byte, func(id []byte) []byte) {
 	failed := func(rc int, msg string) func([]byte) []byte {
 		return func(id []byte) []byte { return exitError(id, rc, r.command(), msg) }
 	}
-	out, err := os.CreateTemp(r.tmp, "anfsd-rpc-out-")
+	// unnamed: each file's name is removed as soon as it is made, so what a run prints (a secret
+	// an exec or a bind prints too) is never on disk by name, nor left there if anfsd is killed
+	out, err := unnamedTemp(r.tmp, "anfsd-rpc-out-")
 	if err != nil {
 		return nil, failed(1, "anfsd: "+err.Error())
 	}
-	defer os.Remove(out.Name())
 	defer out.Close()
-	errf, err := os.CreateTemp(r.tmp, "anfsd-rpc-err-")
+	errf, err := unnamedTemp(r.tmp, "anfsd-rpc-err-")
 	if err != nil {
 		return nil, failed(1, "anfsd: "+err.Error())
 	}
-	defer os.Remove(errf.Name())
 	defer errf.Close()
 
 	cmd := r.cmd(context.Background(), true)
@@ -152,9 +175,9 @@ func (r *run) exec(ctx context.Context) ([]byte, func(id []byte) []byte) {
 		}
 		rc = status(cmd.ProcessState)
 	}
-	ob, _ := os.ReadFile(out.Name())
+	ob, _ := readAll(out)
 	if rc != 0 {
-		eb, _ := os.ReadFile(errf.Name())
+		eb, _ := readAll(errf)
 		return nil, failed(rc, lastLine(eb))
 	}
 	return r.result(ob), nil

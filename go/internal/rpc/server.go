@@ -27,8 +27,11 @@ type Server struct {
 	// Timeout, when set, is a run's default limit over the table's (info.x-anfs-timeout, the CLI's
 	// ANFS_RPC_TIMEOUT): a test's. A call asks for more up to its method's; a streaming call has none
 	Timeout time.Duration
-	Tmp     string // where a run's output is kept until it ends (os.TempDir)
-	Logf    func(string, ...any)
+	Tmp     string // where a run's output is kept until it ends (os.TempDir), unnamed
+	// Sweep is where Start removes what gone `anfs rpc` processes left (anfsd: TMPDIR and /tmp;
+	// none: nothing is swept): rpc.Sweep
+	Sweep []string
+	Logf  func(string, ...any)
 	// LoadTimeout bounds anfs __rpctable (2 min)
 	LoadTimeout time.Duration
 	// CheckEvery is how often, at most, a request stats the table's files (5 s)
@@ -139,9 +142,19 @@ func (s *Server) closeLoaded() {
 	}
 }
 
-// Start loads the table in the background (the first requests go to the CLI meanwhile).
+// Start loads the table in the background (the first requests go to the CLI meanwhile), first
+// sweeping what gone `anfs rpc` processes left (Sweep).
 func (s *Server) Start(ctx context.Context) {
 	s.init()
+	if len(s.Sweep) > 0 {
+		n, err := Sweep(s.Sweep, time.Now())
+		if n > 0 {
+			s.Logf("rpc: removed %d directories that gone anfs rpc processes left", n)
+		}
+		if err != nil {
+			s.Logf("rpc: the sweep: %v", err)
+		}
+	}
 	s.mu.Lock()
 	s.loading = true
 	s.mu.Unlock()
