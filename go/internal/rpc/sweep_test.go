@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -75,6 +76,25 @@ func TestStartSweeps(t *testing.T) {
 	if _, err := os.Lstat(left); !os.IsNotExist(err) {
 		t.Error("Start did not sweep")
 	}
+}
+
+// A running server sweeps again: what an anfs rpc KILLed after the start's sweep left
+func TestSweepEvery(t *testing.T) {
+	dir := t.TempDir()
+	srv := &Server{Logf: t.Logf, Sweep: []string{dir}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go srv.sweepEvery(ctx, 50*time.Millisecond)
+	left := filepath.Join(dir, "anfs-rpc."+strconv.Itoa(deadPid(t))+".zz")
+	os.MkdirAll(left, 0o700)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Lstat(left); os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the server did not sweep again")
 }
 
 // A run's output is never on disk by name: during the run and after it

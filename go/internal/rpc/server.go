@@ -147,19 +147,41 @@ func (s *Server) closeLoaded() {
 func (s *Server) Start(ctx context.Context) {
 	s.init()
 	if len(s.Sweep) > 0 {
-		n, err := Sweep(s.Sweep, time.Now())
-		if n > 0 {
-			s.Logf("rpc: removed %d directories that gone anfs rpc processes left", n)
-		}
-		if err != nil {
-			s.Logf("rpc: the sweep: %v", err)
-		}
+		s.sweep()
+		go s.sweepEvery(ctx, SweepEvery)
 	}
 	s.mu.Lock()
 	s.loading = true
 	s.mu.Unlock()
 	go s.reload(ctx, "loaded")
 	go s.watchSources(ctx)
+}
+
+// SweepEvery is how often a running anfsd sweeps again: an anfs rpc KILLed while it runs (its
+// own anfsd's restart, a client's) leaves its directory after the start's sweep
+const SweepEvery = 10 * time.Minute
+
+func (s *Server) sweep() {
+	n, err := Sweep(s.Sweep, time.Now())
+	if n > 0 {
+		s.Logf("rpc: removed %d directories that gone anfs rpc processes left", n)
+	}
+	if err != nil {
+		s.Logf("rpc: the sweep: %v", err)
+	}
+}
+
+func (s *Server) sweepEvery(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.sweep()
+		}
+	}
 }
 
 func (s *Server) reload(ctx context.Context, what string) {
