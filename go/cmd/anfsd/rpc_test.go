@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anfs-io/runtime/go/internal/cloudevent"
 	"github.com/anfs-io/runtime/go/internal/testnats"
 )
 
@@ -101,6 +102,7 @@ func TestRunServesTheToolkitAPI(t *testing.T) {
 		env = append(env, "XDG_RUNTIME_DIR="+rt)
 		dial = func() (net.Conn, error) { return net.Dial("unix", filepath.Join(rt, "anfs", "rpc.sock")) }
 	}
+	os.MkdirAll(filepath.Join(h, ".local/state/anfs/events"), 0o755) // watched from the start
 	cmd := exec.Command(bin, "run")
 	cmd.Env = env
 	var stderr safeBuffer
@@ -138,6 +140,26 @@ func TestRunServesTheToolkitAPI(t *testing.T) {
 		if !got[w] {
 			t.Errorf("no %s in %v\n%s", w, got, stderr.String())
 		}
+	}
+	// a source pulled reads the table again (a tool's library may have moved, which no stamp of
+	// the table's shows), once the dispatcher's consumer reads the bus
+	deadline = time.Now().Add(20 * time.Second)
+	for !strings.Contains(stderr.String(), "consumer anfsd-dispatch: ready") {
+		if time.Now().After(deadline) {
+			t.Fatalf("no dispatch consumer:\n%s", stderr.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if _, err := cloudevent.Append(filepath.Join(h, ".local/state/anfs/events"), cloudevent.New{Scope: "machine", Type: "source.pulled",
+		Subject: "anfs/kernel", Actor: "shell:t", Data: map[string]string{"from": strings.Repeat("0", 40), "to": strings.Repeat("1", 40)}}); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(20 * time.Second)
+	for !strings.Contains(stderr.String(), "rpc: the method table read again") {
+		if time.Now().After(deadline) {
+			t.Fatalf("a source pulled did not read the table again:\n%s", stderr.String())
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	cmd.Process.Signal(syscall.SIGTERM)
 	if err := cmd.Wait(); err != nil {

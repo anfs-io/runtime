@@ -357,6 +357,18 @@ func daemon(logf func(string, ...any)) int {
 	// notifications (anfs-hgiui): the sink follows each load's notify: rules, as the lander its
 	// anfsd.approvals, and delivers through anfs notification send
 	ns := &notify.Sink{StateFile: filepath.Join(cfg.Paths.State, "notify.json"), Logf: logf, Host: cfg.Host}
+	// the toolkit API (anfs-rgori; ANFS_ANFSD_RPC): one server for every connection, the method
+	// table the CLI's (internal/rpc); made here, served below, so a source pulled reads its
+	// table again (a tool's library moved: no stamp of the table's shows it)
+	var rpcSrv *rpc.Server
+	if cfg.Settings.RPC {
+		if rpcSrv, err = rpcServer(cfg.Paths, cfg.Settings, logf); err != nil {
+			logf("rpc: %v (off until anfsd restarts)", err)
+			rpcSrv = nil
+		}
+	} else {
+		logf("rpc: off (ANFS_ANFSD_RPC=off)")
+	}
 	// the full suite on a source's main after main moves (anfsd.post_merge, on source.pulled)
 	pm := &postmerge.Runner{Dir: filepath.Join(cfg.Paths.State, "post-merge"), Sources: cfg.Paths.Sources, Events: cfg.Paths.Events, Logf: logf}
 	if !cfg.Settings.Schedule {
@@ -371,8 +383,13 @@ func daemon(logf func(string, ...any)) int {
 			}
 			return space.Discover(validationEnv(), kv.Lookup(view), cfg.Host)
 		}, Requests: reqs.creates, Answer: reqs.answerCreate, Host: cfg.Host,
-		Loaded:       func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
-		SourcePulled: func(ev cloudevent.Event) { pm.Updated(ev.Subject, ev.Data["to"], ev.ID) }}
+		Loaded: func(s []*space.Space) { lander.Spaces(s); ns.Spaces(s); pm.Spaces(s) },
+		SourcePulled: func(ev cloudevent.Event) {
+			pm.Updated(ev.Subject, ev.Data["to"], ev.ID)
+			if rpcSrv != nil {
+				rpcSrv.Reload(ctx)
+			}
+		}}
 	// a verify: that failed for the first time is redispatched through the dispatcher (outcomes)
 	sup.Redispatch = func(line []byte, rule, by, note string) (string, error) {
 		return d.RedispatchNow(dispatch.Request{Event: string(line), Route: rule, By: by, Again: true, Note: note})
@@ -437,19 +454,9 @@ func daemon(logf func(string, ...any)) int {
 			}
 		}()
 	}
-	// the toolkit API (anfs-rgori; ANFS_ANFSD_RPC): one server for every connection, the method
-	// table the CLI's (internal/rpc)
-	var rpcSrv *rpc.Server
-	if cfg.Settings.RPC {
-		if rpcSrv, err = rpcServer(cfg.Paths, cfg.Settings, logf); err != nil {
-			logf("rpc: %v (off until anfsd restarts)", err)
-			rpcSrv = nil
-		} else {
-			wg.Add(1)
-			go func() { defer wg.Done(); serveRPC(ctx, rpcSrv, rpcPlaces(cfg.Paths, cfg.Settings), logf) }()
-		}
-	} else {
-		logf("rpc: off (ANFS_ANFSD_RPC=off)")
+	if rpcSrv != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); serveRPC(ctx, rpcSrv, rpcPlaces(cfg.Paths, cfg.Settings), logf) }()
 	}
 	pw := &podman.Watcher{Events: cfg.Paths.Events, StateFile: filepath.Join(cfg.Paths.State, "podman.json"), Logf: logf}
 	if cfg.Settings.Podman {

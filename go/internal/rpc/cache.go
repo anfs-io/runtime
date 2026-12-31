@@ -37,6 +37,8 @@ type planned struct {
 	params  []field
 	grant   string // the connection's
 	runRead bool   // the run's grant is read
+	// doc: rpc.discover with no params, answered with the table's document (discover); no run
+	doc json.RawMessage
 }
 
 type keptRead struct {

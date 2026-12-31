@@ -440,13 +440,14 @@ func alive(pid int) bool {
 	return p.Signal(syscallZero) == nil
 }
 
-// The CLI answers what the table does not: the built-ins, a method it lacks, params that do not
-// map, a refusal, a malformed request; the line as it came, under the connection's grant, every
-// line it answers relayed
+// The CLI answers what the table does not: the built-ins (rpc.discover with params: with none
+// it is the table's document, discover_test.go), a method it lacks, params that do not map, a
+// refusal, a malformed request; the line as it came, under the connection's grant, every line it
+// answers relayed
 func TestFallback(t *testing.T) {
 	f := newFixture(t)
 	lines := []string{
-		req(1, "rpc.discover", ""),
+		req(1, "rpc.discover", `{"method":"t.*"}`),
 		req(2, "anfs.version.show", ""),
 		req(3, "t.old", ""),
 		req(4, "nope.list", ""),

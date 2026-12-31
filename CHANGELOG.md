@@ -7,6 +7,13 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **rpc.discover from the table** (jersey, anfs-6deiy): with no params it is the method table's
+  document, the CLI's byte for byte (`anfs __rpctable`'s discover), so a read runs no tool's
+  `__schema` (each went to `anfs rpc` before: 7.6-8.7 s warm, now 0.01 s; cold 15.5 to 7.9 s at
+  load 8). Kept by the table's stamps, read again on a `source.pulled` too (a tool's library moved
+  where no stamp shows it); while a load runs it waits for that load instead of the CLI composing
+  it beside it; a Reload asked mid-load reads it once more after. With params (a method's name or
+  glob, `rpc_timeout`, `streaming`) it is still the CLI's.
 - **The event renames** (anfs-gptfs step 9, events Unreleased): the post-merge suite and the routes' reload run on `source.pulled` (was `source.updated`), and the lander writes `source.pulled` for each source a merge moved; the notify sink's always-told test is `bus.tested` (was `notify.test`; `anfs bus test`). No aliases: a `source.updated` or `notify.test` line already in the log is not acted on.
 - **anfsd's state on the bus, the tools' requests as keys** (anfs-1e99h Q7 a, b; nothing in
   production, no compatibility): anfsd publishes in its own bucket `summary.<host>`,

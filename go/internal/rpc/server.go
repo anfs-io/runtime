@@ -44,7 +44,11 @@ type Server struct {
 	mu      sync.Mutex
 	table   *Table
 	loading bool
-	failed  time.Time // the last load that failed: the next is tried 30 s later
+	// again: a reload asked for while one was running (a source pulled mid-load): read once more
+	// after it, since the one running may have read the files before they moved
+	again   bool
+	loadEnd chan struct{} // closed when the load running now ends (begin makes it)
+	failed  time.Time     // the last load that failed: the next is tried 30 s later
 	checked time.Time
 	loaded  chan struct{} // closed when the first load ends
 	stats   Stats
@@ -53,12 +57,13 @@ type Server struct {
 }
 
 // Stats is what the server counts, for its log line and tests: the requests the table answered
-// (Fast) and the CLI's (Fallback); the reads forwarded to the server that serves them and
+// (Fast; Discovered of them rpc.discover's, from the table's document) and the CLI's (Fallback); the reads forwarded to the server that serves them and
 // answered there (Forwarded), or refused there and run by the tool (ForwardRefused); the kept
 // reads answered from the cache (CacheHits) or run (CacheMisses), and run again in the background
 // after a move (Reruns); the moves a version source's watch told of (Watched).
 type Stats struct {
 	Fast, Fallback, Connections    int64
+	Discovered                     int64
 	Forwarded, ForwardRefused      int64
 	CacheHits, CacheMisses, Reruns int64
 	Watched                        int64
@@ -120,10 +125,17 @@ func (s *Server) Stats() Stats {
 // Load reads the method table now, waiting for it; Start's background load is the same.
 func (s *Server) Load(ctx context.Context) error {
 	s.init()
+	s.mu.Lock()
+	if !s.loading {
+		s.begin()
+	}
+	end := s.loadEnd
+	s.mu.Unlock()
 	t, err := LoadTable(ctx, s.Anfs, s.Env, s.LoadTimeout)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loading = false
+	defer closed(end)
 	if err != nil {
 		s.failed = time.Now()
 		s.closeLoaded()
@@ -132,6 +144,22 @@ func (s *Server) Load(ctx context.Context) error {
 	s.table, s.checked, s.failed = t, time.Now(), time.Time{}
 	s.closeLoaded()
 	return nil
+}
+
+// begin marks a load as running (s.mu held): the requests the table answers go to the CLI until
+// it ends, but rpc.discover's, which waits for it (discover)
+func (s *Server) begin() {
+	s.loading = true
+	s.loadEnd = make(chan struct{})
+}
+
+// closed closes c unless it is (two loads at once share one)
+func closed(c chan struct{}) {
+	select {
+	case <-c:
+	default:
+		close(c)
+	}
 }
 
 func (s *Server) closeLoaded() {
@@ -151,7 +179,7 @@ func (s *Server) Start(ctx context.Context) {
 		go s.sweepEvery(ctx, SweepEvery)
 	}
 	s.mu.Lock()
-	s.loading = true
+	s.begin()
 	s.mu.Unlock()
 	go s.reload(ctx, "loaded")
 	go s.watchSources(ctx)
@@ -185,26 +213,41 @@ func (s *Server) sweepEvery(ctx context.Context, every time.Duration) {
 }
 
 func (s *Server) reload(ctx context.Context, what string) {
-	start := time.Now()
-	if err := s.Load(ctx); err != nil {
-		s.Logf("rpc: the method table: %v (anfs rpc answers every request until it loads)", err)
-		return
+	for {
+		start := time.Now()
+		if err := s.Load(ctx); err != nil {
+			s.Logf("rpc: the method table: %v (anfs rpc answers every request until it loads)", err)
+		} else {
+			s.mu.Lock()
+			n := len(s.table.Methods)
+			s.mu.Unlock()
+			s.Logf("rpc: the method table %s: %d methods (%s)", what, n, time.Since(start).Round(time.Millisecond))
+		}
+		s.mu.Lock()
+		if !s.again || ctx.Err() != nil {
+			s.again = false
+			s.mu.Unlock()
+			return
+		}
+		s.again = false
+		s.begin()
+		s.mu.Unlock()
+		what = "read again (asked while it was read)"
 	}
-	s.mu.Lock()
-	n := len(s.table.Methods)
-	s.mu.Unlock()
-	s.Logf("rpc: the method table %s: %d methods (%s)", what, n, time.Since(start).Round(time.Millisecond))
 }
 
-// Reload reads the table again in the background (SIGHUP); the old one serves meanwhile.
+// Reload reads the table again in the background (SIGHUP, a source pulled: a tool's files may
+// have moved where no stamp of the table's shows it, its libraries); asked while one is read, it
+// is read once more after. The CLI answers meanwhile (rpc.discover waits for it).
 func (s *Server) Reload(ctx context.Context) {
 	s.init()
 	s.mu.Lock()
 	if s.loading {
+		s.again = true
 		s.mu.Unlock()
 		return
 	}
-	s.loading = true
+	s.begin()
 	s.mu.Unlock()
 	go s.reload(ctx, "read again")
 }
@@ -219,7 +262,7 @@ func (s *Server) current(ctx context.Context) *Table {
 	}
 	if s.table == nil {
 		if !s.failed.IsZero() && time.Since(s.failed) > 30*time.Second {
-			s.loading = true
+			s.begin()
 			go s.reload(ctx, "loaded")
 		}
 		return nil
@@ -227,7 +270,7 @@ func (s *Server) current(ctx context.Context) *Table {
 	if time.Since(s.checked) >= s.CheckEvery {
 		s.checked = time.Now()
 		if s.table.Stale() {
-			s.loading = true
+			s.begin()
 			go s.reload(ctx, "read again (a tool or its library changed)")
 			return nil
 		}
@@ -367,6 +410,13 @@ func (s *Server) slot() func() {
 func (s *Server) request(ctx context.Context, line []byte, grant string, c *conn) {
 	if r, p, id, streaming, drop := s.plan(ctx, line, grant); drop {
 		return
+	} else if p != nil && p.doc != nil {
+		s.mu.Lock()
+		s.stats.Fast++
+		s.stats.Discovered++
+		s.mu.Unlock()
+		c.send(result(id, p.doc))
+		return
 	} else if r != nil {
 		s.count(true)
 		if streaming {
@@ -400,8 +450,9 @@ func (s *Server) count(fast bool) {
 // plan is the run a request stands for, when the server may run it itself: a request as
 // _rpc_request checks one (an object, jsonrpc "2.0", an id that is a string, a number or null, a
 // method, params an object or none, streaming a boolean), a method of the table whose params map,
-// under a grant that allows it. drop: a well-formed JSON-RPC notification (no id), which anfs rpc
-// neither runs nor answers.
+// under a grant that allows it; or rpc.discover with no params, the table's document (p.doc: no
+// run). drop: a well-formed JSON-RPC notification (no id), which anfs rpc neither runs nor
+// answers.
 func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p *planned, id []byte, streaming bool, drop bool) {
 	top, ok := object(line)
 	if !ok {
@@ -453,6 +504,12 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 		// a notification: anfs rpc checks it as a request (an error is answered) and then runs
 		// nothing, answers nothing
 		return nil, nil, nil, false, true
+	}
+	if name == "rpc.discover" && len(ps) == 0 {
+		if doc := s.discover(ctx); doc != nil {
+			return nil, &planned{doc: doc}, id, false, false
+		}
+		return nil, nil, nil, false, false
 	}
 	t := s.current(ctx)
 	if t == nil {
@@ -506,6 +563,34 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 	r = &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.limit(t, m, asked), tmp: s.Tmp}
 	return r.masked(m.Sensitive),
 		&planned{t: t, m: m, params: rest, grant: grant, runRead: g == "read"}, id, streaming, false
+}
+
+// discover is rpc.discover's document with no params: the CLI's own, from the table (`anfs
+// __rpctable` composes every tool's __schema once a load, the answer `anfs rpc` would give
+// byte for byte), so a read runs no tool. It is kept by what would change it: the table's stamps
+// (each tool's executable, anfs's commands from packages, ppm's tracker, the libraries that
+// build __schema: current's check), and a reload on a source pulled or SIGHUP. While a load runs
+// (anfsd's start, a tool changed) it waits for that load rather than have the CLI compose it a
+// second time beside it; nil (the CLI's) when no load runs and there is no table, or when the
+// load fails.
+func (s *Server) discover(ctx context.Context) json.RawMessage {
+	for range 3 {
+		if t := s.current(ctx); t != nil {
+			return t.Discover
+		}
+		s.mu.Lock()
+		loading, end := s.loading, s.loadEnd
+		s.mu.Unlock()
+		if !loading || end == nil {
+			return nil
+		}
+		select {
+		case <-end:
+		case <-ctx.Done():
+			return nil
+		}
+	}
+	return nil
 }
 
 // limit is a call's time limit: what it asked for, else the default (Timeout, else the table's),

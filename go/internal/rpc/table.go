@@ -4,8 +4,9 @@
 //
 // The CLI keeps the logic. The method table is the CLI's own (`anfs __rpctable`: rpc.discover's
 // OpenRPC document, each tool's executable, the files whose change makes it stale), loaded once
-// and again when one of those files changed or on Reload (SIGHUP). A request the table answers
-// (a tool's method, its params mapped as the declaration says, under a grant that allows it) runs
+// and again when one of those files changed or on Reload (SIGHUP, a source pulled), and the
+// answer to rpc.discover with no params. A request the table answers (a tool's method, its
+// params mapped as the declaration says, under a grant that allows it) runs
 // exactly one process, the tool with --json and its argv, and the tool's JSON is passed through;
 // every other line (the built-ins, a refusal, a param that does not map, a malformed request, a
 // method the table lacks) goes to `anfs rpc --grant <the connection's>` as it is, its lines
@@ -97,7 +98,11 @@ type Table struct {
 	Aliases map[string]string
 	// Servers are the resident servers the table names (servers), by name
 	Servers map[string]Resident
-	watch   map[string]stamp
+	// Discover is rpc.discover's document as the CLI gave it, byte for byte (`anfs __rpctable`'s
+	// discover: what `anfs rpc` answers rpc.discover with no params, every tool's __schema
+	// composed): the answer to that request while the table is current (server.go, discover)
+	Discover json.RawMessage
+	watch    map[string]stamp
 }
 
 // Command is one method as a command line says it, and the grant it needs.
@@ -228,7 +233,13 @@ func ParseTable(data []byte) (*Table, error) {
 	if raw.Discover.Info.Timeout == nil || *raw.Discover.Info.Timeout < 0 {
 		return nil, errors.New("the method table says no default time limit (info.x-anfs-timeout)")
 	}
-	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases,
+	var doc struct {
+		Discover json.RawMessage `json:"discover"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("the method table: %w", err)
+	}
+	t := &Table{Methods: map[string]*Method{}, Version: raw.Discover.Info.Version, Aliases: raw.Aliases, Discover: doc.Discover,
 		Servers: map[string]Resident{}, watch: map[string]stamp{},
 		Timeout: time.Duration(*raw.Discover.Info.Timeout) * time.Second}
 	for name, r := range raw.Servers {
