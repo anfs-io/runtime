@@ -69,8 +69,12 @@ type Method struct {
 	// Timeout is the most a call of it may ask to run (x-anfs-timeout, cli_cmd --timeout); 0: the
 	// table's default is its most
 	Timeout time.Duration
-	byName  map[string]int
-	pass    bool
+	// Sensitive are the options whose value its command line masks wherever it leaves the server
+	// (x-anfs-sensitive, cli_cmd --sensitive): every one its tool declares, whichever command, as
+	// the tool's log masks them (cli.sh's _cli_log_argv; mask.go)
+	Sensitive map[string]bool
+	byName    map[string]int
+	pass      bool
 }
 
 // Resident is a server a package keeps running, as the table names it (servers.<name>): its
@@ -198,11 +202,12 @@ type rawMethod struct {
 }
 
 type rawParam struct {
-	Name     string `json:"name"`
-	Required bool   `json:"required"`
-	Kind     string `json:"x-anfs-param"`
-	Option   string `json:"x-anfs-option"`
-	Schema   struct {
+	Name      string `json:"name"`
+	Required  bool   `json:"required"`
+	Kind      string `json:"x-anfs-param"`
+	Option    string `json:"x-anfs-option"`
+	Sensitive bool   `json:"x-anfs-sensitive"`
+	Schema    struct {
 		Arg    string `json:"x-anfs-arg"`
 		Repeat bool   `json:"x-anfs-repeat"`
 	} `json:"schema"`
@@ -234,9 +239,24 @@ func ParseTable(data []byte) (*Table, error) {
 	for _, p := range raw.Watch {
 		t.watch[p] = stampOf(p)
 	}
+	// each tool's secrets (its words, anfs bus apart from anfs): the options any of its methods
+	// declares sensitive, the ones the server leaves to the CLI too
+	sensitive := map[string]map[string]bool{}
+	for _, rm := range raw.Discover.Methods {
+		for _, rp := range rm.Params {
+			if rp.Sensitive && strings.HasPrefix(rp.Option, "--") {
+				tool := strings.Join(strings.Fields(rm.Tool), " ")
+				if sensitive[tool] == nil {
+					sensitive[tool] = map[string]bool{}
+				}
+				sensitive[tool][rp.Option] = true
+			}
+		}
+	}
 	for _, rm := range raw.Discover.Methods {
 		if m := method(rm, raw.Bins); m != nil {
 			m.ToolVersion = raw.Discover.Tools[rm.Tool].Version
+			m.Sensitive = sensitive[strings.Join(strings.Fields(rm.Tool), " ")]
 			if _, ok := t.Servers[m.ServedBy]; !ok {
 				m.ServedBy = "" // no socket for it: the tool's, as before
 			}

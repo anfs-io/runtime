@@ -78,8 +78,12 @@ func lastLine(b []byte) string {
 
 // a run's argv and how it runs
 type run struct {
-	bin     string
-	args    []string // after the tool: what the error's command shows, without --json
+	bin  string
+	args []string // after the tool, without --json
+	// shown is args as the error's command shows them, a sensitive option's value <sensitive>;
+	// secrets those values, masked in its stderr (mask.go)
+	shown   []string
+	secrets *scrubber
 	tool    string
 	read    bool
 	env     []string
@@ -87,7 +91,22 @@ type run struct {
 	tmp     string
 }
 
-func (r *run) command() []string { return append([]string{r.tool}, r.args...) }
+// masked is r with its command line masked as its method's tool declares (Method.Sensitive)
+func (r *run) masked(sensitive map[string]bool) *run {
+	var values []string
+	r.shown, values = maskArgv(r.args, sensitive)
+	r.secrets = newScrubber(values)
+	return r
+}
+
+// command is the command line as it leaves the server: the tool, then its args masked
+func (r *run) command() []string {
+	shown := r.shown
+	if shown == nil {
+		shown = r.args
+	}
+	return append([]string{r.tool}, shown...)
+}
 
 func (r *run) cmd(ctx context.Context, json bool) *exec.Cmd {
 	args := r.args
@@ -179,7 +198,7 @@ func (r *run) exec(ctx context.Context) ([]byte, func(id []byte) []byte) {
 	ob, _ := readAll(out)
 	if rc != 0 {
 		eb, _ := readAll(errf)
-		return nil, func(id []byte) []byte { return exitErrorStderr(id, rc, r.command(), eb) }
+		return nil, func(id []byte) []byte { return exitErrorStderr(id, rc, r.command(), r.secrets.text(eb)) }
 	}
 	return r.result(ob), nil
 }
@@ -300,6 +319,9 @@ func (r *run) streaming(id []byte, send func([]byte)) {
 				}
 				if len(line) > 0 {
 					line = bytes.TrimSuffix(line, []byte{'\n'})
+					if p.name == "stderr" {
+						line = r.secrets.text(line)
+					}
 					if obj, ok := r.dataLine(line); ok && p.name == "stdout" {
 						send(output(id, p.name, "data", obj))
 					} else {
@@ -322,7 +344,7 @@ func (r *run) streaming(id []byte, send func([]byte)) {
 		send(result(id, []byte(`{"exit":0}`)))
 		return
 	}
-	send(exitErrorStderr(id, rc, r.command(), errb))
+	send(exitErrorStderr(id, rc, r.command(), r.secrets.text(errb)))
 }
 
 // dataLine is an action's line that is one JSON object, compacted

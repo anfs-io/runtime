@@ -50,9 +50,15 @@ case "$cmd" in
   env) printf '{"rpc":"%s","log":"%s","scope":"%s","listen":"%s"}\n' "$ANFS_RPC" "$ANFS_LOG" "$ANFS_SCOPE_RUN" "$LISTEN_FDS" ;;
   stream) echo "out one"; echo "err one" >&2; echo '{"item":"x","status":"ok"}'; [ "$1" = fail ] && exit 4; echo done ;;
   install) echo '{"item":"pkg","status":"installed"}' ;;
+  login) tok=""; label=""
+         for a in "$@"; do case "$a" in --token=*) tok=${a#--token=} ;; --label=*) label=${a#--label=} ;; esac; done
+         echo "checking $label" >&2; echo "bad token $tok" >&2; echo "next: t login --token $tok" >&2; exit 3 ;;
   args) printf '['; sep=""; for a in "$@"; do printf '%s"%s"' "$sep" "$a"; sep=,; done; printf ']\n' ;;
 esac
 `
+
+// a param cli_cmd --sensitive declares (methods.sh: x-anfs-sensitive)
+const sensitiveToken = `{"name":"token","required":false,"schema":{"x-anfs-repeat":false},"x-anfs-param":"value","x-anfs-option":"--token","x-anfs-sensitive":true}`
 
 // the table: a method per kind of param, a write, a terminal, a write-if
 func tableJSON(dir string) string {
@@ -84,6 +90,9 @@ func tableJSON(dir string) string {
 		strings.Replace(m("t.hang3", "hang", "read"), `"params"`, `"x-anfs-timeout":3,"params"`, 1),
 		m("t.stream", "stream", "write", `{"name":"how","required":false,"schema":{"x-anfs-arg":"[how]"},"x-anfs-param":"arg"}`),
 		m("t.sign_in", "sign-in", "terminal"),
+		// a secret (cli_cmd --sensitive token): masked wherever a call leaves (report 5fb2155f)
+		m("t.login", "login", "write", sensitiveToken, p("label", "value", "--label", `"x-anfs-repeat":false`)),
+		m("t.hangs", "hang", "read", sensitiveToken),
 		`{"name":"t.logs","x-anfs-command":"logs","x-anfs-tool":"t","x-anfs-grant":"read","x-anfs-write-if":"follow","params":[` +
 			p("follow", "flag", "--follow", "") + `]}`,
 		m("t.args", "args", "read",

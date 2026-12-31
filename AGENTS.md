@@ -83,7 +83,9 @@ go/internal/recorder         the consumer anfsd-recorder: what is on the bus and
                              per joined hub also anfsd-recorder-<host>-<space> on its ANFS (RunJoin)
 go/internal/rpc              the toolkit API (anfs-rgori): anfs rpc's wire from one resident server; the
                              method table the CLI's (anfs __rpctable), a mapped method one process
-                             (argv.go: __argv's mapping; run.go: the result as anfs rpc makes it), the
+                             (argv.go: __argv's mapping; run.go: the result as anfs rpc makes it;
+                             mask.go: a call's command line and stderr with its tool's
+                             x-anfs-sensitive values <sensitive>, as anfs rpc masks them), the
                              rest anfs rpc --grant G's, relayed; persistent, concurrent connections;
                              TCP with the token line, unix sockets, systemd's (listen.go); a read the
                              table declares x-anfs-served-by forwarded to that server's socket, the tool

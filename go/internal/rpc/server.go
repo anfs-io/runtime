@@ -503,7 +503,8 @@ func (s *Server) plan(ctx context.Context, line []byte, grant string) (r *run, p
 	if fi, err := os.Stat(m.Bin); err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 {
 		return nil, nil, nil, false, false
 	}
-	return &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.limit(t, m, asked), tmp: s.Tmp},
+	r = &run{bin: m.Bin, args: argv, tool: m.Tool, read: g == "read", env: s.Env, timeout: s.limit(t, m, asked), tmp: s.Tmp}
+	return r.masked(m.Sensitive),
 		&planned{t: t, m: m, params: rest, grant: grant, runRead: g == "read"}, id, streaming, false
 }
 
