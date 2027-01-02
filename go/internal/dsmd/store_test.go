@@ -91,6 +91,16 @@ func TestListEqualsTheTool(t *testing.T) {
 		{`{"store":"` + b.ID + `","type":"item","keys":"body,state"}`, []string{"--type=item", "--keys=body,state"}},
 		{`{"store":"` + b.ID + `","keys":"nothere"}`, []string{"--keys=nothere"}},
 		{`{"store":"` + b.ID + `","where":"state=nothere"}`, []string{"--where=state=nothere"}},
+		// each place a field is kept (schema.go): a list, a list of ids, a map, a list of maps,
+		// a unit's (its kind's table), a key no type declares, an extension key
+		{`{"store":"` + b.ID + `","where":"tags=fleet,toolkit"}`, []string{"--where=tags=fleet,toolkit"}},
+		{`{"store":"` + b.ID + `","where":["blocked_by_ids=","needs=person"]}`, []string{"--where=blocked_by_ids=", "--where=needs=person"}},
+		{`{"store":"` + b.ID + `","where":"generated="}`, []string{"--where=generated="}},
+		{`{"store":"` + b.ID + `","where":"refs="}`, []string{"--where=refs="}},
+		{`{"store":"` + b.ID + `","type":"units","where":"state=active,done"}`, []string{"--type=units", "--where=state=active,done"}},
+		{`{"store":"` + b.ID + `","where":"nothere="}`, []string{"--where=nothere="}},
+		{`{"store":"` + b.ID + `","where":"x-nothere=1"}`, []string{"--where=x-nothere=1"}},
+		{`{"store":"` + b.ID + `","keys":"generated,refs,tags,needs"}`, []string{"--keys=generated,refs,tags,needs"}},
 	}
 	for _, c := range cases {
 		got := mustCall(t, srv, "dsm.record.list", c.params)
@@ -115,7 +125,7 @@ func TestNotAnsweredHere(t *testing.T) {
 		`{` + s + `,"at":"HEAD~1"}`, `{` + s + `,"sql":"x.sql"}`, `{` + s + `,"limit":"5"}`, `{` + s + `,"sort":"id"}`,
 		`{` + s + `,"title":"x*"}`, `{` + s + `,"dir":"/tmp"}`, `{` + s + `,"keys":"git"}`, `{` + s + `,"keys":"items:body"}`,
 		`{` + s + `,"type":"nope"}`, `{` + s + `,"type":"it*"}`, `{` + s + `,"where":"bad"}`, `{` + s + `,"where":"state=a,,b"}`,
-		`{` + s + `,"store":1}`, `{` + s + `,"view":"nope"}`, `{` + s + `,"view":"wim","type":"items"}`} {
+		`{` + s + `,"store":1}`, `{` + s + `,"view":"nope"}`, `{` + s + `,"view":"dsm","type":"items"}`} {
 		if _, e := call(t, srv, "dsm.record.list", p); e == nil || e.Code != CodeUnavailable {
 			t.Errorf("%s: %v, want 69", p, e)
 		}

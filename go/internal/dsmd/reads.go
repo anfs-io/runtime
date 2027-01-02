@@ -6,7 +6,7 @@ import (
 )
 
 // The store engine's reads over a snapshot: dsm's own SQL over the same schema (records.sh's
-// _rec_list_sql and _rec_list_query, qa.sh's _qa_rows), its JSON made by SQLite as dsm's is, so a
+// _rec_list_sql and _rec_list_query, qa.sh's _qa_rows; the fields' places schema.go's), its JSON made by SQLite as dsm's is, so a
 // result is dsm's result. Every option a read takes here is checked as dsm checks it; one that
 // dsm would refuse, or that dsm reads in a way not done here, is not answered here (69): the
 // tool's run answers it, its error the tool's.
@@ -45,19 +45,6 @@ func ParseWhere(line string) (Where, error) {
 	return w, nil
 }
 
-// cond is the --where's SQL over the JSON object col (dsm's, over the records' front matter)
-func (w Where) cond(col string) string {
-	path := sqlQ(`$."` + w.Key + `"`)
-	if len(w.Values) == 0 {
-		return "COALESCE(CAST(json_extract(" + col + ", " + path + ") AS TEXT), '') IN ('', '[]')"
-	}
-	in := make([]string, len(w.Values))
-	for i, v := range w.Values {
-		in[i] = sqlQ(v)
-	}
-	return "EXISTS (SELECT 1 FROM json_each(" + col + ", " + path + ") e WHERE CAST(e.value AS TEXT) IN (" + strings.Join(in, ", ") + "))"
-}
-
 // ParseKeys is a --keys value as dsm reads it: its front matter keys, and body. git, text, files
 // and a type's own (<type>:<key>) are not answered here.
 func ParseKeys(v string) (keys []string, body bool, err error) {
@@ -88,8 +75,8 @@ type ListQuery struct {
 	Body  bool     // its body too
 }
 
-// TypesOf is --type's words (a type or its noun, comma lists) as the snapshot's types: dsm's
-// check (a word that is none is dsm's usage error: not answered here).
+// TypesOf is --type's words (a type or its noun, comma lists) as the record types dsm keeps:
+// dsm's check (a word that is none is dsm's usage error: not answered here).
 func (sn *Snapshot) TypesOf(words []string) ([]string, error) {
 	var out []string
 	for _, w := range words {
@@ -98,15 +85,15 @@ func (sn *Snapshot) TypesOf(words []string) ([]string, error) {
 				return nil, unequal("type " + t + ": not as dsm reads it")
 			}
 			got := ""
-			for _, have := range sn.Types {
-				if have == t {
-					got = have
+			for _, k := range sn.rules.Kinds {
+				if k.Kind == t {
+					got = k.Kind
 				}
 			}
 			if got == "" {
-				for _, have := range sn.Types {
-					if strings.TrimSuffix(have, "s") == t {
-						got = have
+				for _, k := range sn.rules.Kinds {
+					if k.Noun == t {
+						got = k.Kind
 					}
 				}
 			}
@@ -136,7 +123,7 @@ func uiBase(url string, i StoreInfo) string {
 	return b + "/admin"
 }
 
-func (q ListQuery) sql(src, store, base string) string {
+func (q ListQuery) sql(sn *Snapshot, src, store, base string) (string, error) {
 	w := "1"
 	if len(q.Types) > 0 {
 		in := make([]string, len(q.Types))
@@ -144,11 +131,17 @@ func (q ListQuery) sql(src, store, base string) string {
 			in[i] = sqlQ(t)
 		}
 		w += " AND r.type IN (" + strings.Join(in, ", ") + ")"
+	} else {
+		// the documents are records of the index too, listed by dsm document list
+		w += " AND r.type <> 'docs'"
 	}
 	for _, c := range q.Where {
-		w += " AND " + c.cond("r.front_matter")
+		if sn.spec == nil && c.Key != "id" {
+			return "", unequal("where " + c.Key + ": no spec of the records' tables to read it by")
+		}
+		w += " AND " + sn.spec.whereSQL("r", c)
 	}
-	fields := "json(r.front_matter)"
+	fields := "json((SELECT rf.fields FROM record_fields rf WHERE rf.path = r.path))"
 	if len(q.Keys) > 0 {
 		in := make([]string, len(q.Keys))
 		for i, k := range q.Keys {
@@ -156,7 +149,7 @@ func (q ListQuery) sql(src, store, base string) string {
 		}
 		// json(): a scalar subquery's value keeps no JSON subtype in every build (modernc's 3.54.1
 		// drops it, Apple's 3.54.0 keeps it), so the object would be nested as a string
-		fields = "json((SELECT json_group_object(key, value) FROM json_each(r.front_matter) WHERE key IN (" + strings.Join(in, ", ") + ")))"
+		fields = "json((SELECT json_group_object(e.key, e.value) FROM record_fields rf, json_each(rf.fields) e WHERE rf.path = r.path AND e.key IN (" + strings.Join(in, ", ") + ")))"
 	}
 	links := "(SELECT json_group_object(field, json(ts)) FROM (SELECT field, json_group_array(target_id) AS ts FROM (SELECT field, target_id FROM record_links l WHERE l.path = r.path ORDER BY field, position) GROUP BY field))"
 	url := "NULL"
@@ -171,13 +164,16 @@ func (q ListQuery) sql(src, store, base string) string {
   'path', ` + sqlQ(src) + ` || r.path, 'url', ` + url + `, 'store', ` + sqlQ(store) + `, 'fields', ` + fields + `,
   'markers', json(r.markers), 'done_tasks_count', r.done_tasks_count, 'tasks_count', r.tasks_count, 'links', json(COALESCE(` + links + `, '{}')),
   'commit', r.commit_sha, 'blob', r.blob_sha, 'file', r.path` + body + `) AS o
-  FROM records r WHERE ` + w + ` ORDER BY r.path)`
+  FROM records r WHERE ` + w + ` ORDER BY r.path)`, nil
 }
 
 // List is dsm record list --json's array over the snapshot.
 func (s *Store) List(sn *Snapshot, q ListQuery) (string, error) {
 	i := s.Info()
-	sql := q.sql(i.Source+"/", i.Label, uiBase(s.eng.url(), i))
+	sql, err := q.sql(sn, i.Source+"/", i.Label, uiBase(s.eng.url(), i))
+	if err != nil {
+		return "", err
+	}
 	return sn.Cached(cacheKey("list", sql), func() (string, error) {
 		var out string
 		err := sn.With(func(c *Conn) (e error) { out, e = c.Value(sql); return })
@@ -209,17 +205,20 @@ func (s *Store) Questions(sn *Snapshot, id string, states []string) (string, err
 		}
 		where += " AND q.state IN (" + strings.Join(in, ", ") + ")"
 	}
+	if sn.spec == nil {
+		return "", unequal("questions: no spec of the records' tables to read their records' state and unit by")
+	}
 	base := "NULL"
 	if b := uiBase(s.eng.url(), s.Info()); b != "" {
 		base = sqlQ(b + "/")
 	}
 	sql := `SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
   SELECT json_object('record_id', q.record_id, 'record_type', i.type, 'title', NULLIF(i.title, ''),
-    'item_state', NULLIF(CAST(json_extract(i.front_matter, '$.state') AS TEXT), ''), 'unit_id', NULLIF(CAST(json_extract(i.front_matter, '$.unit_id') AS TEXT), ''),
+    'item_state', NULLIF(CAST(` + sn.roleSQL("i", "state") + ` AS TEXT), ''), 'unit_id', NULLIF(CAST(` + sn.roleSQL("i", "unit") + ` AS TEXT), ''),
     'url', ` + base + ` || i.type || '/' || q.record_id, 'file', q.path, 'round', q.round, 'id', q.label,
     'prompt', q.prompt, 'kind', q.kind, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
     'note', q.note, 'asked_by', q.asked_by, 'session_id', q.session_id, 'asked_at', q.asked_at,
-    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json(i.front_matter)) AS r
+    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json((SELECT rf.fields FROM record_fields rf WHERE rf.path = i.path))) AS r
   FROM questions q JOIN records i ON i.path = (SELECT min(path) FROM records WHERE id = q.record_id)
   WHERE 1` + where + `
   ORDER BY COALESCE(q.asked_at, ''), q.record_id, CAST(substr(q.label, 2) AS INTEGER), q.path, q.position)`

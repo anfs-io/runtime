@@ -181,7 +181,7 @@ func (c *Conn) Serialize() (*Image, error) {
 }
 
 // OpenImage opens a read-only connection on im's bytes, shared, never copied: a reader of a
-// snapshot. Its TEMP schema is its own (wim's views write there).
+// snapshot. Its TEMP schema is its own (the tools' views write there).
 func OpenImage(im *Image) (*Conn, error) {
 	c, err := OpenMemory()
 	if err != nil {
@@ -347,7 +347,7 @@ func (c *Conn) each(sql string, args []string, row func(uintptr, int)) error {
 	return nil
 }
 
-// ResetTemp drops what a request made in the connection's TEMP schema (wim's views' tables),
+// ResetTemp drops what a request made in the connection's TEMP schema (the tools' views' tables),
 // so the next request on it starts clean.
 func (c *Conn) ResetTemp() error {
 	c.clearAuth()

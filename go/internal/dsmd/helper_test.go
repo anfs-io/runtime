@@ -22,42 +22,10 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// wimViews is wim's views.sql (DSMD_TEST_VIEWS, else beside the wim the box's PATH finds): the
-// declared view until the kernel's dsm view list has it (contract 5)
-func wimViews(t testing.TB, b *dsmdtest.Box) string {
-	t.Helper()
-	if p := os.Getenv("DSMD_TEST_VIEWS"); p != "" {
-		return p
-	}
-	wim := dsmdtest.Run(t, b.Env, b.Dir, "bash", "-c", "command -v wim")
-	real, err := filepath.EvalSymlinks(strings.TrimSpace(wim))
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(filepath.Dir(real), "..", "lib", "anfs", "tools", "wim", "views.sql")
-	if _, err := os.Stat(p); err != nil {
-		t.Skipf("no views.sql beside %s", real)
-	}
-	return p
-}
-
-// hasViewCommand is whether the box's dsm has dsm view list (the kernel's contract 5)
-func hasViewCommand(b *dsmdtest.Box) bool {
-	_, err := dsmdtest.Try(b.Env, b.Dir, "dsm", "view", "list", "--json")
-	return err == nil
-}
-
-// newEngine is an engine of the box's stores (scope host), wim's views through the seam unless
-// dsm declares them, closed after the test.
+// newEngine is an engine of the box's stores (scope host), closed after the test.
 func newEngine(t *testing.T, b *dsmdtest.Box, tune func(*Engine)) *Engine {
 	t.Helper()
 	e := &Engine{Env: b.Env, Scope: Scope{Kind: "host", Where: "test"}, Logf: t.Logf}
-	if !hasViewCommand(b) {
-		file := wimViews(t, b)
-		e.Views = func(context.Context) ([]View, error) {
-			return []View{{Tool: "wim", Package: "anfs/wim", File: file, Rows: "wim_list_json"}}, nil
-		}
-	}
 	if tune != nil {
 		tune(e)
 	}

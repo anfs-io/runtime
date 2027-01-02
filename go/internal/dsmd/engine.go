@@ -1,5 +1,5 @@
 // Package dsmd is the store engine kept resident (lifeboat, anfs-sujq3; keel, anfs-klmu0): per
-// document store a snapshot of dsm's SQLite index in memory (lifeboat Q7: the same schema, wim's
+// document store a snapshot of dsm's SQLite index in memory (lifeboat Q7: the same schema, the tools'
 // views run over it as over the file), loaded from the index dsm keeps (`dsm index`, the one code
 // that builds it), swapped whole after a refresh, never half of one. Read only: its writes come
 // after zinc (anfs-o3ny7).
@@ -12,6 +12,7 @@ package dsmd
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -80,9 +81,6 @@ type Engine struct {
 	Debounce time.Duration
 	// NoWatch: no file events (tests of the reconcile alone)
 	NoWatch bool
-	// Views are the tools' declared views (contract 5); nil: `dsm view list --json`'s. A test
-	// seam until the kernel's dsm has the command.
-	Views func(ctx context.Context) ([]View, error)
 
 	mu     sync.Mutex
 	stores map[string]*Store
@@ -460,9 +458,11 @@ type Snapshot struct {
 	Version string
 	Finger  string
 	Built   time.Time
-	Records int
-	Types   []string // the record types dsm keeps in it (its types metadata's first words)
+	Records int      // its records, the documents apart (dsm index's count)
+	Types   []string // the record types dsm keeps (dsm index's rules: their kinds, dsm's order)
 
+	rules   rules // dsm index's rules of the record types: their nouns, roles, schema types
+	spec    *spec // the records' tables' spec the index was built from (nil: none to read)
 	img     *Image
 	mu      sync.Mutex
 	refs    int
@@ -473,24 +473,29 @@ type Snapshot struct {
 
 const poolMax = 4
 
-func newSnapshot(e *Engine, img *Image) (*Snapshot, error) {
-	s := &Snapshot{Gen: e.gen.Add(1), img: img, Built: time.Now()}
+// newSnapshot is a snapshot of img, dsm index's db and rules beside it; an index of a schema
+// other than the one dsmd's SQL is written for (IndexSchema) is refused: its reads are the tool's.
+func newSnapshot(e *Engine, img *Image, db string, r rules) (*Snapshot, error) {
+	s := &Snapshot{Gen: e.gen.Add(1), img: img, Built: time.Now(), rules: r}
 	c, err := OpenImage(img)
 	if err != nil {
 		return nil, err
+	}
+	if v, _ := c.Value("SELECT coalesce((SELECT value FROM internal_metadata WHERE key = 'schema_version'), '')"); v != IndexSchema {
+		c.Close()
+		return nil, fmt.Errorf("the index is of schema %s, dsmd's reads are written for %s (dsmd is behind dsm: its reads are the tool's)", cmp.Or(v, "none"), IndexSchema)
 	}
 	if s.Version, err = versionOf(c); err != nil {
 		c.Close()
 		return nil, err
 	}
-	n, _ := c.Value("SELECT count(*) FROM records")
+	n, _ := c.Value("SELECT count(*) FROM records WHERE type <> 'docs'")
 	fmt.Sscan(n, &s.Records)
-	types, _ := c.Value("SELECT coalesce((SELECT value FROM internal_metadata WHERE key = 'types'), '')")
-	for _, l := range strings.Split(types, "\n") {
-		if f := strings.Fields(l); len(f) > 0 {
-			s.Types = append(s.Types, f[0])
-		}
+	for _, k := range r.Kinds {
+		s.Types = append(s.Types, k.Kind)
 	}
+	types, _ := c.Value("SELECT coalesce((SELECT value FROM internal_metadata WHERE key = 'types'), '')")
+	s.spec = loadSpec(db, schemaKey(types))
 	s.pool = append(s.pool, c)
 	return s, nil
 }
@@ -801,6 +806,7 @@ func (s *Store) load(ctx context.Context, reason, pre string) error {
 	var idx struct {
 		DB      string `json:"db"`
 		Version string `json:"version"`
+		Rules   rules  `json:"rules"`
 	}
 	if err := s.eng.dsm(ctx, &idx, "index", "--store", s.ID); err != nil {
 		return err
@@ -810,7 +816,7 @@ func (s *Store) load(ctx context.Context, reason, pre string) error {
 	if err != nil {
 		return err
 	}
-	n, err := newSnapshot(s.eng, img)
+	n, err := newSnapshot(s.eng, img, idx.DB, idx.Rules)
 	if err != nil {
 		img.Free()
 		return err

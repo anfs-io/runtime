@@ -11,21 +11,37 @@ import (
 	"github.com/anfs-io/runtime/go/internal/dsmd/dsmdtest"
 )
 
-// views_test: wim's declared views over the snapshot (contract 5) equal the same SQL run by dsm
-// over the index on disk (dsm record list --sql of views.sql, then SELECT json FROM wim_list_json
-// ORDER BY n) on every item; --where over the rows' JSON (the ids of a preload, a state) and
-// --keys picked from them. Once dsm has --view (the kernel's contract 5), the same against
-// dsm record list --view wim --json itself.
+// views_test: dsm's declared views over the snapshot (contract 5: its item engine's
+// commands/item-views.sql, rows itm_list_json) equal the same SQL run by dsm over the index on
+// disk (dsm record list --sql of the view's file, then SELECT json FROM its rows ORDER BY n) on
+// every item; --where over the rows' JSON (the ids of a preload, a state) and --keys picked from
+// them; and dsm record list --view dsm --json itself.
+
+// dsmView is the view tool declares, as the box's dsm view list gives it (the test fails without)
+func dsmView(t *testing.T, b *dsmdtest.Box, tool string) View {
+	t.Helper()
+	var vs []View
+	if err := json.Unmarshal([]byte(dsmdtest.Run(t, b.Env, b.Dir, "dsm", "view", "list", "--json")), &vs); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vs {
+		if v.Tool == tool {
+			return v
+		}
+	}
+	t.Fatalf("dsm view list: no view %s", tool)
+	return View{}
+}
 
 // viaSQL is the view's rows as dsm's --sql prints them (a row's json a line), as one array
-func viaSQL(t *testing.T, b *dsmdtest.Box, views string) []json.RawMessage {
+func viaSQL(t *testing.T, b *dsmdtest.Box, v View) []json.RawMessage {
 	t.Helper()
-	sql, err := os.ReadFile(views)
+	sql, err := os.ReadFile(v.File)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := filepath.Join(t.TempDir(), "q.sql")
-	if err := os.WriteFile(f, append(sql, []byte("\nSELECT json FROM wim_list_json ORDER BY n;\n")...), 0o644); err != nil {
+	if err := os.WriteFile(f, append(sql, []byte("\nSELECT json FROM "+v.Rows+" ORDER BY n;\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out := dsmdtest.Run(t, b.Env, b.Dir, "dsm", "record", "list", "--store", b.ID, "--sql", f)
@@ -63,11 +79,11 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 	b := dsmdtest.Get(t)
 	e := newEngine(t, b, nil)
 	srv := &Server{Eng: e}
-	want := viaSQL(t, b, wimViews(t, b))
+	want := viaSQL(t, b, dsmView(t, b, "dsm"))
 	if len(want) == 0 {
 		t.Fatal("the view has no rows")
 	}
-	got := rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim"}`))
+	got := rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm"}`))
 	sameRows(t, "every item", got, want)
 
 	// a preload's ids, in the view's order
@@ -88,12 +104,12 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 			byState[*o.State] = append(byState[*o.State], r)
 		}
 	}
-	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","where":"id=`+strings.Join(ids, ",")+`"}`))
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm","where":"id=`+strings.Join(ids, ",")+`"}`))
 	sameRows(t, "a preload's ids", got, pick)
-	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","where":["state=ready"]}`))
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm","where":["state=ready"]}`))
 	sameRows(t, "state=ready", got, byState["ready"])
 	// keys: those of each row only
-	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim","keys":"id,state"}`))
+	got = rowsOf(t, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm","keys":"id,state"}`))
 	if len(got) != len(want) {
 		t.Fatalf("keys: %d rows", len(got))
 	}
@@ -103,11 +119,7 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 		t.Fatalf("keys id,state: %s", got[0])
 	}
 
-	if !hasViewCommand(b) {
-		t.Log("dsm has no --view yet (the kernel's contract 5): compared with --sql only")
-		return
-	}
-	// dsm record list --view wim --json itself, on every item: --where (a scalar, a list's one
+	// dsm record list --view dsm --json itself, on every item: --where (a scalar, a list's one
 	// value, KEY=, two ANDed, true as 1, a glob-looking value matched as it is) and --keys (in the
 	// order asked, a missing key null, a key twice, none: {})
 	idw := "id=" + strings.Join(ids, ",")
@@ -138,8 +150,8 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 		{nil, ","},
 		{[]string{"state=ready", "tags="}, "id,tags,unit_id,nope"},
 	} {
-		p := map[string]any{"store": b.ID, "view": "wim"}
-		args := []string{"record", "list", "--store", b.ID, "--view", "wim"}
+		p := map[string]any{"store": b.ID, "view": "dsm"}
+		args := []string{"record", "list", "--store", b.ID, "--view", "dsm"}
 		if c.where != nil {
 			p["where"] = c.where
 			for _, w := range c.where {
@@ -157,38 +169,35 @@ func TestViewsEqualTheSQLOnEveryItem(t *testing.T) {
 	}
 }
 
-// A kind's view (a package's meta.dsm.view kinds: wim.units, wim unit list's rows; anfs-a58qo)
-// answered as dsm record list --view <tool>.<kind> --json answers it: every unit, and a preload's
-// units by --where unit=. Skipped while the installed dsm declares no such view.
+// A kind's view (a package's meta.dsm.view kinds: dsm.units, dsm document list --kind unit's
+// rows; anfs-a58qo) answered as dsm record list --view dsm.units --json answers it: every unit, and
+// a preload's units by --where id=.
 func TestAKindsViewEqualsTheTools(t *testing.T) {
 	b := dsmdtest.Get(t)
-	if !hasViewCommand(b) {
-		t.Skip("dsm has no --view")
-	}
-	views := dsmdtest.Run(t, b.Env, b.Dir, "dsm", "view", "list", "--json")
-	if !strings.Contains(views, `"tool":"wim.units"`) {
-		t.Skip("no view wim.units declared here (wim's package.yml: its view's kinds)")
-	}
+	dsmView(t, b, "dsm.units")
 	e := newEngine(t, b, nil)
 	srv := &Server{Eng: e}
-	want := toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "wim.units")
+	want := toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "dsm.units")
 	rows := rowsOf(t, want)
 	if len(rows) == 0 {
 		t.Fatal("the store has no units")
 	}
-	equal(t, "every unit", mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim.units"}`), want)
+	equal(t, "every unit", mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm.units"}`), want)
 	var units []string
 	for i, r := range rows {
 		var o struct {
-			Unit string `json:"unit"`
+			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(r, &o)
-		if i%3 == 0 {
-			units = append(units, o.Unit)
+		if i%3 == 0 && o.ID != "" {
+			units = append(units, o.ID)
 		}
 	}
-	w := "unit=" + strings.Join(units, ",")
-	want = toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "wim.units", "--where", w)
-	equal(t, w, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"wim.units","where":["`+w+`"]}`), want)
+	if len(units) == 0 {
+		t.Fatalf("the units' rows have no id: %.200s", rows[0])
+	}
+	w := "id=" + strings.Join(units, ",")
+	want = toolJSON(t, b, nil, "record", "list", "--store", b.ID, "--view", "dsm.units", "--where", w)
+	equal(t, w, mustCall(t, srv, "dsm.record.list", `{"store":"`+b.ID+`","view":"dsm.units","where":["`+w+`"]}`), want)
 	t.Logf("%d units, %d by %s: equal", len(rows), len(rowsOf(t, want)), w)
 }

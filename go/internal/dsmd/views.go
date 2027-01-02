@@ -8,10 +8,10 @@ import (
 )
 
 // The tools' declared views over the index (keel's contract 5, lifeboat Q2 b): a tool's SQL
-// (wim's views.sql: its rules) and the view whose rows a list gives (wim_list_json: columns n, id,
-// json). `dsm record list --view <tool>` runs it over the index on disk; dsmd runs the same SQL
-// over its snapshot, read at start from `dsm view list --json` and again when a file changes, so
-// dsm.record.list {view: <tool>} answers equal: the view's rows' objects in n's order, --where
+// (dsm's commands/item-views.sql: its item engine's rules) and the view whose rows a list gives
+// (itm_list_json: columns n, id, json). `dsm record list --view <tool>` runs it over the index on
+// disk; dsmd runs the same SQL over its snapshot, read at start from `dsm view list --json` and
+// again when a file changes, so dsm.record.list {view: <tool>} answers equal: the view's rows' objects in n's order, --where
 // and --keys over each row's JSON.
 
 // View is one declared view, as dsm view list --json gives it.
@@ -65,15 +65,9 @@ func (e *Engine) view(ctx context.Context, tool string) (View, string, error) {
 
 func (e *Engine) loadViews(ctx context.Context) (*viewSet, error) {
 	var vs []View
-	var err error
-	if e.Views != nil {
-		vs, err = e.Views(ctx)
-	} else if err = e.dsm(ctx, &vs, "view", "list"); err != nil {
+	if err := e.dsm(ctx, &vs, "view", "list"); err != nil {
 		// a dsm with no views: none declared (every view read is the tool's)
-		vs, err = nil, nil
-	}
-	if err != nil {
-		return nil, err
+		vs = nil
 	}
 	set := &viewSet{sql: map[string]string{}, stamps: map[string]stamp{}}
 	for _, v := range vs {
@@ -135,7 +129,7 @@ func (s *Store) ViewList(ctx context.Context, sn *Snapshot, q ViewQuery) (string
 		sqlQ(i.Source+"/") + "), ('store', " + sqlQ(i.Label) + "), ('url', " + url + ");\n" + script
 	w := "1"
 	for _, c := range q.Where {
-		w += " AND " + c.cond("v.json")
+		w += " AND " + c.jsonCond("v.json")
 	}
 	// --keys: dsm's json_object of each key asked, in that order, null where a row has none
 	obj := "v.json"
@@ -160,4 +154,17 @@ func (s *Store) ViewList(ctx context.Context, sn *Snapshot, q ViewQuery) (string
 		})
 		return out, err
 	})
+}
+
+// jsonCond is a --where over the JSON object col (dsm's --view's, over its rows' JSON)
+func (w Where) jsonCond(col string) string {
+	path := sqlQ(`$."` + w.Key + `"`)
+	if len(w.Values) == 0 {
+		return "COALESCE(CAST(json_extract(" + col + ", " + path + ") AS TEXT), '') IN ('', '[]')"
+	}
+	in := make([]string, len(w.Values))
+	for i, v := range w.Values {
+		in[i] = sqlQ(v)
+	}
+	return "EXISTS (SELECT 1 FROM json_each(" + col + ", " + path + ") e WHERE CAST(e.value AS TEXT) IN (" + strings.Join(in, ", ") + "))"
 }
