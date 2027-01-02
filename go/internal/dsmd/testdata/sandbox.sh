@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dsmd's tests' sandbox (the quire-orm spike's bin/sandbox, in bash): homes of its own under DIR
-# where the real dsm, wim and wsm see only copies of stores, each a space of the organisation
+# where the real dsm and wsm see only copies of stores, each a space of the organisation
 # `sandbox`. HOME and every XDG and ANFS home are DIR's; the tools are this machine's (PATH, their
 # packages through ANFS_PACKAGE_ROOT), read, never written; no nats state (nothing reaches a bus).
 #
@@ -49,7 +49,7 @@ esac
 
 [[ -f "$dir/.built" ]] && exit 0
 real_state=$(real_xdg STATE)
-kernel=$(cd "$(dirname "$(readlink -f "$real_home/.local/bin/wim")")/../../../../.." && pwd)
+kernel=$(cd "$(dirname "$(readlink -f "$real_home/.local/bin/dsm")")/../../../../.." && pwd)
 mkdir -p "$dir"/{home,config/anfs/organizations,data,state,cache,tmp}
 while IFS='=' read -r k v; do
   if [[ -z "$v" ]]; then unset "$k"; else export "$k=$v"; fi
@@ -73,18 +73,22 @@ git -C "$src" init -q -b main
 git -C "$src" add -A
 git -C "$src" commit -q -m "the sandbox's spaces"
 ln -sf "$src/organization.yml" "$dir/config/anfs/organizations/$org.yml"
-printf 'organizations:\n  %s: {resolve: auto}\n' "$org" > "$dir/config/anfs/machine.yml"
+# the schemas' catalog dsm reads every record through: the kernel as organisation anfs's source
+# kernel, as anfs source update links it (read only)
+mkdir -p "$dir/data/anfs/sources/anfs"
+ln -sfn "$kernel" "$dir/data/anfs/sources/anfs/kernel"
+printf 'organizations:\n  %s: {resolve: auto}\n  anfs: {resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$org" "$kernel" > "$dir/config/anfs/machine.yml"
 
 # what ppm says is installed: copies of the trackers of the tools the tests run
 mkdir -p "$ANFS_STATE_HOME/tools/ppm/installed/anfs"
-for t in core dsm wim wsm; do
+for t in core dsm wsm; do
   [[ -f "$real_state/anfs/tools/ppm/installed/anfs/$t.yml" ]] &&
     cp "$real_state/anfs/tools/ppm/installed/anfs/$t.yml" "$ANFS_STATE_HOME/tools/ppm/installed/anfs/"
 done
 
 # the kinds register's cache, as core's tests seed it (core/tests/kinds.bash)
 mkdir -p "$ANFS_STATE_HOME/kinds"
-K=$kernel PKGS="core dsm wim" bash -c '
+K=$kernel PKGS="core dsm" bash -c '
   source "$K/distro/lib/anfs/kinds.sh"
   for p in $PKGS; do printf "#watch %s\n" "$K/packages/$p/package.yml"; done
   for p in $PKGS; do
@@ -95,14 +99,14 @@ K=$kernel PKGS="core dsm wim" bash -c '
 # the tools' declared views (dsm view list: core's declared cache, lib/anfs/declared.sh), as
 # ppm's installs declare them and dsm's tests/views.bats seeds them: those packages' meta.dsm.view
 mkdir -p "$ANFS_STATE_HOME/declared"
-for p in core dsm wim; do
+for p in core dsm; do
   v=$(yq -o json -I0 '.meta.dsm.view // ""' "$kernel/packages/$p/package.yml")
   [[ -z "$v" || "$v" == '""' ]] || printf 'anfs/%s\t%s\t%s\n' "$p" "$kernel/packages/$p" "$v"
 done > "$ANFS_STATE_HOME/declared/dsm.view"
 
-# the toolkit API's declared tools (anfs rpc's cache): wim and dsm
+# the toolkit API's declared tools (anfs rpc's cache): dsm
 mkdir -p "$ANFS_STATE_HOME/rpc"
-printf 'wim\tanfs/wim\ndsm\tanfs/dsm\n' > "$ANFS_STATE_HOME/rpc/declared"
+printf 'dsm\tanfs/dsm\n' > "$ANFS_STATE_HOME/rpc/declared"
 
 (cd "$dir" && wsm install -y "$org" "${spaces[@]}" </dev/null >"$dir/install.log" 2>&1) ||
   { tail -5 "$dir/install.log" >&2; exit 1; }
