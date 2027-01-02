@@ -114,10 +114,16 @@ func listenOnce(p Place) (Listener, error) {
 				return Listener{}, err
 			}
 		}
-		old := syscall.Umask(0o177)
+		// 0600 by chmod, never a umask: the umask is the process's, and a child started meanwhile
+		// (the method table's anfs __rpctable, at the same start) inherited 0177, its tools' new
+		// directories 0600, unusable: no method loaded (tspkdu43yn). Until the chmod, the
+		// directory (0700) and the mode's missing write bit for others keep anyone else out.
 		l, err := net.Listen("unix", p.Addr)
-		syscall.Umask(old)
 		if err != nil {
+			return Listener{}, err
+		}
+		if err := os.Chmod(p.Addr, 0o600); err != nil {
+			l.Close()
 			return Listener{}, err
 		}
 		l.(*net.UnixListener).SetUnlinkOnClose(true)
