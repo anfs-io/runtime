@@ -108,7 +108,8 @@ func (c *Conn) Close() {
 }
 
 // LoadFile is the index file at path, read whole into an Image under SQLite's own lock (the
-// backup API: a consistent copy even while dsm writes it).
+// backup API: a consistent copy even while dsm writes it; of a WAL index a snapshot that neither
+// waits for a refresh's transaction nor delays its commit).
 func LoadFile(path string) (*Image, error) {
 	src, err := OpenFile(path)
 	if err != nil {
@@ -141,7 +142,29 @@ func LoadFile(path string) (*Image, error) {
 	if rc := sqlite3.Xsqlite3_backup_finish(dst.tls, b); rc != sqlite3.SQLITE_OK {
 		return nil, dst.err(rc)
 	}
-	return dst.Serialize()
+	im, err := dst.Serialize()
+	if err != nil {
+		return nil, err
+	}
+	im.rollback()
+	return im, nil
+}
+
+// rollback marks the image's header as a rollback-journal database (its file format's write and
+// read versions, bytes 18 and 19, 1): the backup of a WAL index (chowder, anfs-48dbt) copies
+// them as 2, and a connection on an image so marked looks for a -wal and -shm that memory has
+// none of ("unable to open database file", dsmd's every load of a WAL index on 2026-12-31).
+func (im *Image) rollback() {
+	if im.n < 20 {
+		return
+	}
+	h := unsafe.Slice((*byte)(cptr(im.p)), 20)
+	if h[18] == 2 {
+		h[18] = 1
+	}
+	if h[19] == 2 {
+		h[19] = 1
+	}
 }
 
 // Serialize is the connection's main database as a new Image.

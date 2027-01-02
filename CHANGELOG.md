@@ -7,6 +7,13 @@ tagged together with one version, runtime too when it did not change.
 
 ## Unreleased
 
+- **dsmd reads a WAL index** (chowder, anfs-48dbt): its snapshot of dsm's index is marked a
+  rollback database (the file format's version bytes, 18 and 19, 1) before a connection opens it.
+  The backup of a WAL index copied them as 2, and every connection on the image then looked for a
+  -wal and -shm memory has none of: "unable to open database file" on every load (anfs/technical's
+  store, 2026-12-31 22:06-22:10, when dsm's index was first in WAL). The file is still opened
+  read-only. Measured on a copy of anfs/technical's store under three readers and dsm's refreshes:
+  a load p50 30 ms, p99 38 ms in WAL against 377 ms (max 879) in rollback mode.
 - **rpc.discover from the table** (jersey, anfs-6deiy): with no params it is the method table's
   document, the CLI's byte for byte (`anfs __rpctable`'s discover), so a read runs no tool's
   `__schema` (each went to `anfs rpc` before: 7.6-8.7 s warm, now 0.01 s; cold 15.5 to 7.9 s at
