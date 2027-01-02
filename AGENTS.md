@@ -98,7 +98,9 @@ go/internal/rpc              the toolkit API (anfs-rgori): anfs rpc's wire from 
 go/internal/dsmd             dsmd: per document store a snapshot of dsm's SQLite index in memory
                              (sqlite.go: modernc.org/sqlite, CGO_ENABLED=0), refreshed by file events and
                              a 30 s reconcile (watch.go, git.go: blobs, not mtimes), its reads dsm's SQL
-                             (reads.go) and the tools' declared views (views.go), one read socket
+                             (reads.go; the fields' places by the spec the index was built from,
+                             schema.go: IndexSchema, the index schema they are written for, another
+                             one never loaded) and the tools' declared views (views.go), one read socket
                              (server.go); answers only what equals the tool's --json, else 69;
                              dsm.index.watch answers when a snapshot is swapped in (anfsd's). Read only
                              (its writes after zinc). dsmdtest: the tests' sandbox of a store copy
